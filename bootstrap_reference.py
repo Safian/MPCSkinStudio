@@ -33,21 +33,6 @@ def prepare_preview_api(reference):
     header.write_text(source.replace(constructor, constructor + '\n' + accessor, 1), encoding='utf-8')
 
 
-def prepare_win32_headers(reference):
-    header = reference / 'core/engine/dsp/helper_thread.h'
-    source = header.read_text(encoding='utf-8')
-    if '#include <windows.h>' in source:
-        return
-    anchor = ' #include <dispatch/dispatch.h>\n#else\n #error "WakeSignal'
-    win32 = (' #include <dispatch/dispatch.h>\n#elif defined(_WIN32)\n'
-             ' #ifndef NOMINMAX\n  #define NOMINMAX\n #endif\n'
-             ' #ifndef WIN32_LEAN_AND_MEAN\n  #define WIN32_LEAN_AND_MEAN\n #endif\n'
-             ' #include <windows.h>\n#else\n #error "WakeSignal')
-    if source.count(anchor) != 1:
-        raise ValueError('Update the Win32 semaphore header adapter for this reference')
-    header.write_text(source.replace(anchor, win32, 1), encoding='utf-8')
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--checkout', type=Path, help='Use a local Git checkout holding the pinned commit')
@@ -56,7 +41,6 @@ def main():
     stamp = CACHE / 'revision'
     if stamp.is_file() and stamp.read_text().strip() == revision and all((ROOT / path).exists() for path in PATHS):
         prepare_preview_api(ROOT)
-        prepare_win32_headers(ROOT)
         print(f'SynthyBoy reference already prepared at {revision[:12]}')
         return
     if any((ROOT / path).exists() for path in PATHS):
@@ -88,7 +72,6 @@ def main():
                 with bundle.extractfile(member) as source, target.open('wb') as output:
                     shutil.copyfileobj(source, output)
         prepare_preview_api(staged)
-        prepare_win32_headers(staged)
         for path in PATHS:
             target = ROOT / path
             target.parent.mkdir(exist_ok=True, parents=True)

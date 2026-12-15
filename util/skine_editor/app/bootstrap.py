@@ -10,6 +10,28 @@ import subprocess
 import tempfile
 
 
+def prepare_linux_runner(root):
+    cmake = root / "linux/CMakeLists.txt"
+    contents = cmake.read_text(encoding="utf-8")
+    marker = "include(flutter/generated_plugins.cmake)"
+    if "SKIN_STUDIO_HAS_LITERAL_WARNING" in contents:
+        return
+    if contents.count(marker) != 1:
+        raise ValueError("Update the Linux runner for this Flutter template")
+    # The locked libsecret adapter vendors an older nlohmann/json header.
+    # New Clang versions warn on its literal syntax; keep all other -Werror checks.
+    settings = """
+if(TARGET flutter_secure_storage_linux_plugin AND CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+  include(CheckCXXCompilerFlag)
+  check_cxx_compiler_flag("-Wno-error=deprecated-literal-operator" SKIN_STUDIO_HAS_LITERAL_WARNING)
+  if(SKIN_STUDIO_HAS_LITERAL_WARNING)
+    target_compile_options(flutter_secure_storage_linux_plugin PRIVATE -Wno-error=deprecated-literal-operator)
+  endif()
+endif()
+"""
+    cmake.write_text(contents.replace(marker, marker + "\n" + settings, 1), encoding="utf-8")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--flutter", default="flutter")
@@ -37,6 +59,7 @@ def main():
             if data.get("keychain-access-groups") == []:
                 data.pop("keychain-access-groups")
             entitlements.write_bytes(plistlib.dumps(data))
+    prepare_linux_runner(root)
     command = [flutter, "pub", "get"]
     if args.offline:
         command.append("--offline")
