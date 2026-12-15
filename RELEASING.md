@@ -18,3 +18,29 @@ MPC Skin Studio is delivered as a desktop app through GitHub Releases. An export
 Create a draft GitHub pre-release for the candidate version. Attach only tested files and the checksums computed after any signing or repackaging. Record known limitations before publishing. [GitHub Releases documentation](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository)
 
 CI artifacts are unsigned build candidates. The community download requires the platform smoke tests and packaging checks above.
+
+## Open MPC Companion apps
+
+After a stable GitHub Release is public, open a pull request in `open-mpc/mpc-vst-plugins` adding one object to `catalog/apps.json`. List only platforms with tested downloads. This is the Companion apps registry, so the listing links to the desktop release. [Open MPC submission rules](https://github.com/open-mpc/mpc-vst-plugins/blob/main/catalog/README.md#companion-apps)
+
+The current archive names can be matched with these rules. Update labels to the actual verified architectures before submitting.
+
+```json
+{
+  "id": "mpc-skin-studio",
+  "title": "MPC Skin Studio",
+  "summary": "Desktop editor for previewing, editing and exporting MPC plugin skins.",
+  "author": "Safian Szabolcs",
+  "license": "AGPL-3.0-or-later",
+  "repo": "Safian/MPCSkinStudio",
+  "release": "https://github.com/Safian/MPCSkinStudio/releases/latest",
+  "platforms": ["macos", "windows", "linux"],
+  "assets": [
+    {"platform": "macos", "label": "macOS (ZIP)", "pattern": "SynthyBoy-Skin-Studio-macos.zip"},
+    {"platform": "windows", "label": "Windows (ZIP)", "pattern": "SynthyBoy-Skin-Studio-windows.zip"},
+    {"platform": "linux", "label": "Linux (tar.gz)", "pattern": "SynthyBoy-Skin-Studio-linux.tar.gz"}
+  ]
+}
+```
+
+Open MPC follows the latest stable release and resolves links, version and checksums from GitHub asset digests or a `SHA256SUMS` release asset. Use `tools/app_check.py` in the catalog checkout to validate the proposed registry change. [Open MPC release workflow](https://open-mpc.github.io/workflow.html#a-desktop-tool-not-a-plugin)
