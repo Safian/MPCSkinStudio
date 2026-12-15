@@ -54,7 +54,7 @@ jobs:
         run: |
           args=()
           if [[ "$RUNNER_OS" == Windows ]]; then
-            args=(-G Ninja -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++ -DCMAKE_EXE_LINKER_FLAGS=-static)
+            args=(-G Ninja -DCMAKE_C_COMPILER=C:/msys64/ucrt64/bin/gcc.exe -DCMAKE_CXX_COMPILER=C:/msys64/ucrt64/bin/g++.exe -DCMAKE_EXE_LINKER_FLAGS=-static)
           fi
           cmake -S . -B build-studio -DCMAKE_BUILD_TYPE=Release "${args[@]}"
           cmake --build build-studio --config Release --target synthyboy_skin_preview --parallel 2

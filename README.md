@@ -24,7 +24,7 @@ flutter run -d macos
 
 On Windows, activate `.venv\Scripts\Activate.ps1` in PowerShell, use `python` and select `windows`. On Linux, select `linux`. Keep the Python environment active when launching the editor from source, or set `SYNTHYBOY_PYTHON` to that interpreter.
 
-The preview renderer and bundled SynthyBoy reference use the public revision in [reference.lock](reference.lock). The bootstrap exports only the shared build and skin reference files and adds one envelope-geometry accessor for the desktop preview. The editor works with local files. Optional AI providers require user configuration. [Provider setup](util/skine_editor/docs/ai-architecture.md#provider-api)
+The preview renderer and bundled SynthyBoy reference use the public revision in [reference.lock](reference.lock). The bootstrap exports only the shared build and skin reference files and adds an envelope-geometry accessor and enables the existing Win32 semaphore declarations for the desktop preview. The editor works with local files. Optional AI providers require user configuration. [Provider setup](util/skine_editor/docs/ai-architecture.md#provider-api)
 
 ## License
 
