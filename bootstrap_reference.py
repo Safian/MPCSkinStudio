@@ -33,6 +33,20 @@ def prepare_preview_api(reference):
     header.write_text(source.replace(constructor, constructor + '\n' + accessor, 1), encoding='utf-8')
 
 
+def prepare_button_font_layout(reference):
+    # The reference's fixed-width buttons were sized with Pillow's BASIC layout.
+    # Pillow otherwise selects RAQM when the host happens to ship FriBidi.
+    button = reference / 'components/native/button/button.py'
+    source = button.read_text(encoding='utf-8')
+    original = 'return ImageFont.truetype(str(FONT_FILE), size)'
+    portable = 'return ImageFont.truetype(str(FONT_FILE), size, layout_engine=ImageFont.Layout.BASIC)'
+    if portable in source:
+        return
+    if source.count(original) != 1:
+        raise ValueError('Update the button font layout adapter for this reference')
+    button.write_text(source.replace(original, portable, 1), encoding='utf-8')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--checkout', type=Path, help='Use a local Git checkout holding the pinned commit')
@@ -41,6 +55,7 @@ def main():
     stamp = CACHE / 'revision'
     if stamp.is_file() and stamp.read_text().strip() == revision and all((ROOT / path).exists() for path in PATHS):
         prepare_preview_api(ROOT)
+        prepare_button_font_layout(ROOT)
         print(f'SynthyBoy reference already prepared at {revision[:12]}')
         return
     if any((ROOT / path).exists() for path in PATHS):
@@ -72,6 +87,7 @@ def main():
                 with bundle.extractfile(member) as source, target.open('wb') as output:
                     shutil.copyfileobj(source, output)
         prepare_preview_api(staged)
+        prepare_button_font_layout(staged)
         for path in PATHS:
             target = ROOT / path
             target.parent.mkdir(exist_ok=True, parents=True)
