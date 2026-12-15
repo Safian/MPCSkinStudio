@@ -1,0 +1,70 @@
+name: Skin Studio
+on:
+  push:
+    paths: ['util/skine_editor/**','reference.lock','bootstrap_reference.py','CMakeLists.txt','.github/workflows/skin-studio.yml']
+  pull_request:
+    paths: ['util/skine_editor/**','reference.lock','bootstrap_reference.py','CMakeLists.txt','.github/workflows/skin-studio.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - uses: astral-sh/setup-uv@v6
+      - name: Linux desktop prerequisites
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev libsecret-1-dev libjsoncpp-dev
+      - uses: msys2/setup-msys2@v2
+        if: runner.os == 'Windows'
+        with:
+          msystem: UCRT64
+          install: mingw-w64-ucrt-x86_64-gcc
+      - name: Windows native probe compiler
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: '"C:\msys64\ucrt64\bin" | Out-File -FilePath $env:GITHUB_PATH -Append'
+      - name: Prepare the public SynthyBoy reference
+        run: python3 bootstrap_reference.py
+      - name: Portable Python and dependencies
+        shell: bash
+        run: |
+          uv python install 3.13
+          PY="$(uv python find 3.13 --managed-python)"
+          SITE_PACKAGES="$("$PY" -c 'import sysconfig; print(sysconfig.get_path("purelib"))')"
+          uv pip install --python "$PY" --target "$SITE_PACKAGES" -r scripts/tests/requirements.txt
+          echo "STUDIO_PY=$PY" >> "$GITHUB_ENV"
+      - name: Flutter tests
+        working-directory: util/skine_editor/app
+        run: |
+          flutter pub get
+          flutter analyze
+          flutter test
+      - name: Build native preview
+        run: |
+          cmake -S . -B build-studio -DSYNTHYBOY_BUILD_TESTS=OFF -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-studio --config Release --target synthyboy_skin_preview --parallel 2
+      - name: Bridge tests
+        shell: bash
+        run: |
+          export SYNTHYBOY_GPU_PREVIEW="$(find "$(pwd)/build-studio -type f \( -name synthyboy_skin_preview -o -name synthyboy_skin_preview.exe \) | head -1)"
+          for f in util/skine_editor/tests/test_skin_studio*.py; do "$STUDIO_PY" scripts/tests/run_py_test.py "$f" || exit 1; done
+      - name: Build self-contained distribution
+        shell: bash
+        run: |
+          RUNTIME="$("$STUDIO_PY" -c 'import sys; print(sys.base_prefix)')"
+          RENDERER="$(find build-studio -type f \( -name synthyboy_skin_preview -o -name synthyboy_skin_preview.exe \) | head -1)"
+          "$STUDIO_PY" util/skine_editor/app/release.py --runtime "$RUNTIME" --renderer "$RENDERER" --output studio-dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: skin-studio-${{ matrix.os }}
+          path: studio-dist/

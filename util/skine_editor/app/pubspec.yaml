@@ -1,0 +1,20 @@
+name: synthyboy_skin_studio
+description: Cross-platform editor for SynthyBoy MPC skins.
+publish_to: none
+version: 0.6.0+1
+environment:
+  sdk: '>=3.6.0 <4.0.0'
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_riverpod: 2.6.1
+  file_picker: 10.3.10
+  path: 1.9.1
+  material_ui: 1.13.0
+  flutter_secure_storage: 9.2.4
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: 5.0.0
+flutter:
+  uses-material-design: true

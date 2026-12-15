@@ -1,0 +1,20 @@
+# Generated from the pinned public SynthyBoy reference.
+/.reference/
+/components/
+/skin/
+/schemas/
+/docs/
+/scripts/
+/tools/
+/shell-mpc/
+/core/
+/mpc-package/
+/NOTICE
+/THIRD_PARTY.md
+/CLAUDE.md
+/build*/
+/studio-dist/
+/.venv/
+__pycache__/
+*.pyc
+.DS_Store
