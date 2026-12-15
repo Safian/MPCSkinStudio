@@ -25,6 +25,7 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev libsecret-1-dev libjsoncpp-dev xvfb xauth
       - uses: msys2/setup-msys2@v2
+        id: msys2
         if: runner.os == 'Windows'
         with:
           msystem: UCRT64
@@ -32,7 +33,12 @@ jobs:
       - name: Windows native probe compiler
         if: runner.os == 'Windows'
         shell: pwsh
-        run: '"C:\msys64\ucrt64\bin" | Out-File -FilePath $env:GITHUB_PATH -Append'
+        env:
+          MSYS2_LOCATION: ${{ steps.msys2.outputs.msys2-location }}
+        run: |
+          $bin = Join-Path $env:MSYS2_LOCATION 'ucrt64/bin'
+          if (!(Test-Path (Join-Path $bin 'g++.exe'))) { throw 'MSYS2 UCRT compiler is missing' }
+          $bin | Out-File -FilePath $env:GITHUB_PATH -Append
       - name: Prepare the public SynthyBoy reference
         run: python3 bootstrap_reference.py
       - name: Portable Python and dependencies
@@ -54,7 +60,9 @@ jobs:
         run: |
           args=()
           if [[ "$RUNNER_OS" == Windows ]]; then
-            args=(-G Ninja -DCMAKE_C_COMPILER=C:/msys64/ucrt64/bin/gcc.exe -DCMAKE_CXX_COMPILER=C:/msys64/ucrt64/bin/g++.exe -DCMAKE_EXE_LINKER_FLAGS=-static)
+            cc="$(cygpath -m "$(command -v gcc)")"
+            cxx="$(cygpath -m "$(command -v g++)")"
+            args=(-G Ninja "-DCMAKE_C_COMPILER=$cc" "-DCMAKE_CXX_COMPILER=$cxx" -DCMAKE_EXE_LINKER_FLAGS=-static)
           fi
           cmake -S . -B build-studio -DCMAKE_BUILD_TYPE=Release "${args[@]}"
           cmake --build build-studio --config Release --target synthyboy_skin_preview --parallel 2
