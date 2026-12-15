@@ -61,6 +61,7 @@ jobs:
           renderer="$PWD/build-studio/util/skine_editor/synthyboy_skin_preview"
           if [[ "$RUNNER_OS" == Windows ]]; then renderer="$renderer.exe"; fi
           test -f "$renderer"
+          if [[ "$RUNNER_OS" == Windows ]]; then renderer="$(cygpath -w "$renderer")"; fi
           echo "SYNTHYBOY_GPU_PREVIEW=$renderer" >> "$GITHUB_ENV"
       - name: Bridge tests
         shell: bash
