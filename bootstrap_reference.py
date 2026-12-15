@@ -47,6 +47,27 @@ def prepare_button_font_layout(reference):
     button.write_text(source.replace(original, portable, 1), encoding='utf-8')
 
 
+def prepare_bundled_parameter_cache(reference):
+    # The published desktop app ships probe results generated from this exact reference.
+    host_params = reference / 'components/native/host_params/host_params.py'
+    source = host_params.read_text(encoding='utf-8')
+    guard = '    if os.environ.get("SYNTHYBOY_STUDIO_BUNDLED") == "1":'
+    if guard in source:
+        return
+    cache_line = '    cache = Path(tempfile.gettempdir()) / f"synthyboy-host-params-{key.hexdigest()[:32]}.json"'
+    probe_line = '    values = _compile_values(expressions)'
+    if source.count(cache_line) != 1 or source.count(probe_line) != 1:
+        raise ValueError('Update the bundled host parameter adapter for this reference')
+    source = source.replace('import json\n', 'import json\nimport os\n', 1)
+    source = source.replace(cache_line, cache_line + '\n' + guard + '''
+        saved = ROOT / "util/skine_editor/runtime-cache" / cache.name
+        try:
+            return dict(zip(expressions, json.loads(saved.read_text(encoding="utf-8")), strict=True))
+        except (OSError, ValueError) as error:
+            raise RuntimeError(f"Missing or invalid bundled host parameter cache: {saved.name}") from error''', 1)
+    host_params.write_text(source, encoding='utf-8')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--checkout', type=Path, help='Use a local Git checkout holding the pinned commit')
@@ -56,6 +77,7 @@ def main():
     if stamp.is_file() and stamp.read_text().strip() == revision and all((ROOT / path).exists() for path in PATHS):
         prepare_preview_api(ROOT)
         prepare_button_font_layout(ROOT)
+        prepare_bundled_parameter_cache(ROOT)
         print(f'SynthyBoy reference already prepared at {revision[:12]}')
         return
     if any((ROOT / path).exists() for path in PATHS):
@@ -88,6 +110,7 @@ def main():
                     shutil.copyfileobj(source, output)
         prepare_preview_api(staged)
         prepare_button_font_layout(staged)
+        prepare_bundled_parameter_cache(staged)
         for path in PATHS:
             target = ROOT / path
             target.parent.mkdir(exist_ok=True, parents=True)

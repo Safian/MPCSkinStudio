@@ -87,10 +87,15 @@ def main():
         info=bridge(packaged,repo,'inspect',{'source':str(repo/'skin')},env)
         validation=bridge(packaged,repo,'validate',{'source':str(repo/'skin')},env)
         if any(d['severity']=='error' for d in validation['diagnostics']):raise ValueError('Reference validation failed')
-        bridge(packaged,repo,'renderPalette',{'source':str(repo/'skin'),'output':str(temp/'palette'),'revision':info['revision']},env)
+        # The first render compiles host probes. The packaged bridge only uses their saved results.
+        command([packaged,studio/'render_palette.py',repo/'skin',temp/'palette',info['revision']],
+                env=env,timeout=600)
         saved=studio/'runtime-cache';saved.mkdir()
         for file in cache.glob('synthyboy-host-params-*.json'):shutil.copyfile(file,saved/file.name)
-        env['SYNTHYBOY_STUDIO_BUNDLED']='1'
+        runtime_probe=temp/'bundled-probe'
+        runtime_probe.mkdir()
+        env.update(TMPDIR=str(runtime_probe),TEMP=str(runtime_probe),TMP=str(runtime_probe),
+                   SYNTHYBOY_STUDIO_BUNDLED='1')
         bridge(packaged,repo,'catalogue',{},env)
         bridge(packaged,repo,'validate',{'source':str(repo/'skin')},env)
         bridge(packaged,repo,'renderPalette',{'source':str(repo/'skin'),'output':str(temp/'palette-check'),'revision':info['revision']},env)
