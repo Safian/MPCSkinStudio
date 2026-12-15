@@ -40,6 +40,9 @@ def main():
     parser.add_argument('--output',type=Path,required=True)
     parser.add_argument('--offline',action='store_true')
     args=parser.parse_args()
+    flutter=shutil.which(args.flutter)
+    if not flutter:
+        parser.error('Flutter SDK not found; pass --flutter /path/to/flutter')
     output=args.output.resolve()
     runtime=args.runtime.resolve()
     if output.exists() or not args.renderer.is_file() or not runtime.is_dir():
@@ -49,8 +52,8 @@ def main():
     python=runtime/('python.exe' if PLATFORM=='windows' else 'bin/python3')
     if not python.is_file():raise ValueError('Missing portable interpreter')
     command([python,'-c','import PIL,numpy,jsonschema'])
-    command([sys.executable,APP/'bootstrap.py','--flutter',args.flutter,*(['--offline'] if args.offline else [])])
-    command([args.flutter,'build',PLATFORM,'--release'],cwd=APP)
+    command([sys.executable,APP/'bootstrap.py','--flutter',flutter,*(['--offline'] if args.offline else [])])
+    command([flutter,'build',PLATFORM,'--release'],cwd=APP)
     if PLATFORM=='macos':
         built=next((APP/'build/macos/Build/Products/Release').glob('*.app'))
     elif PLATFORM=='windows':
