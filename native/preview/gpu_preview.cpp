@@ -195,6 +195,7 @@ int main (int argc, char** argv)
                 points[i] = ui::lfodisplay::restPath(2, float(i) / (points.size()-1));
         ui::lfodisplay::Data d;
         d.kind = ui::lfodisplay::Data::Kind::Shape; d.y = points.data(); d.n = int(points.size());
+        const std::string pre = "lfo" + std::to_string (engine.instance) + ".";
         d.phase = engine.loaded ? engine.plain (pre + "phase") / 360.0f : float(value);
         ui::lfodisplay::draw(sb, rect, d);
     }
