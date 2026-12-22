@@ -1,0 +1,168 @@
+// Copyright (C) 2026 Safian Szabolcs
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+
+import '../core/studio_log.dart';
+import 'lan_device.dart';
+
+const mpcSecureStorage = FlutterSecureStorage(
+  mOptions: MacOsOptions(useDataProtectionKeyChain: false),
+);
+const _lastKey = 'studio.mpc-last-connection';
+
+class MpcAddress {
+  const MpcAddress(this.host, this.port, this.user);
+  final String host, user;
+  final int port;
+  String get endpoint => '${host.toLowerCase()}:$port';
+  String get pinKey => 'studio.mpc-ssh.$endpoint';
+  String get credentialKey => 'studio.mpc-credentials.$endpoint.$user';
+}
+
+class LanSession {
+  LanSession(this.device, this.fingerprint, this.address);
+  final MpcLanDevice device;
+  final MpcAddress address;
+  final String fingerprint;
+  String? model;
+  MpcLanTarget? target;
+  String get label => [model, address.endpoint].nonNulls.join(' · ');
+  // Some devices share their firmware's SSH host key. Keep project identity
+  // separate per trusted endpoint even when the host keys are identical.
+  String get projectIdentity => '${address.endpoint}|$fingerprint';
+}
+
+final lanStatus = ValueNotifier<({String? model, String endpoint})?>(null);
+final lanConnections = ValueNotifier<int>(0);
+final _sessions = <String, LanSession>{};
+Iterable<LanSession> get sessions => _sessions.values;
+LanSession? activeSession;
+MpcAddress? lastMpcAddress;
+Future<void>? _reconnect;
+int _selection = 0;
+
+void selectMpc(LanSession? session) {
+  _selection++;
+  activeSession = session;
+  _announce();
+}
+
+void _announce() {
+  final session = activeSession;
+  lanStatus.value = session == null
+      ? null
+      : (model: session.model, endpoint: session.address.endpoint);
+  lanConnections.value++;
+}
+
+void _remove(LanSession session) {
+  final endpoint = session.address.endpoint;
+  if (!identical(_sessions[endpoint], session)) return;
+  _sessions.remove(endpoint);
+  if (identical(activeSession, session)) {
+    activeSession = _sessions.values.lastOrNull;
+    _selection++;
+  }
+  _announce();
+}
+
+Future<void> disconnectMpc(LanSession session) async {
+  StudioLog.info('ssh', 'Disconnecting ${session.address.endpoint}');
+  _remove(session);
+  session.device.close();
+  if (lastMpcAddress?.endpoint == session.address.endpoint) {
+    final fallback = activeSession?.address;
+    if (fallback == null) {
+      lastMpcAddress = null;
+      await mpcSecureStorage.delete(key: _lastKey);
+    } else {
+      await rememberMpc(fallback);
+    }
+  }
+}
+
+Future<void> rememberMpc(MpcAddress address) async {
+  lastMpcAddress = address;
+  await mpcSecureStorage.write(
+    key: _lastKey,
+    value: jsonEncode({'host': address.host, 'port': address.port, 'user': address.user}),
+  );
+}
+
+void registerMpc(LanSession session, {required bool activate}) {
+  StudioLog.info('ssh', 'Registered session ${session.address.endpoint} (activate=$activate)');
+  final endpoint = session.address.endpoint;
+  final previous = _sessions[endpoint];
+  _sessions[endpoint] = session;
+  if (activate || identical(activeSession, previous) && previous != null) {
+    selectMpc(session);
+  } else {
+    _announce();
+  }
+  previous?.device.close();
+  unawaited(
+    session.device.done.then<void>(
+      (_) => _remove(session),
+      onError: (Object _, StackTrace _) => _remove(session),
+    ),
+  );
+  unawaited(
+    session.device.modelName().then((model) {
+      if (!identical(_sessions[endpoint], session)) return;
+      session.model = model;
+      _announce();
+    }),
+  );
+  unawaited(
+    session.device.detectTouchBinary().then((bin) {
+      if (!identical(_sessions[endpoint], session)) return;
+      session.device.remoteTouchBinary = bin;
+    }),
+  );
+}
+
+Future<void> reconnectLastMpc() =>
+    _reconnect ??= _connectLast().whenComplete(() => _reconnect = null);
+
+Future<void> _connectLast() async {
+  final selection = _selection;
+  MpcLanDevice? pending;
+  try {
+    final saved = await mpcSecureStorage.read(key: _lastKey);
+    if (saved == null) return;
+    final row = jsonDecode(saved) as Map<String, dynamic>;
+    final address = MpcAddress(row['host'] as String, row['port'] as int, row['user'] as String);
+    lastMpcAddress = address;
+    if (_sessions.containsKey(address.endpoint)) return;
+    final pin = await mpcSecureStorage.read(key: address.pinKey);
+    if (pin == null) return;
+    final savedCredentials = await mpcSecureStorage.read(key: address.credentialKey);
+    final credentials = savedCredentials == null
+        ? const <String, dynamic>{}
+        : jsonDecode(savedCredentials) as Map<String, dynamic>;
+    pending = await MpcLanDevice.connect(
+      host: address.host,
+      port: address.port,
+      user: address.user,
+      password: credentials['password'] as String? ?? '',
+      privateKey: credentials['key'] as String?,
+      trust: (key) => key == pin,
+    );
+    if (_sessions.containsKey(address.endpoint) || lastMpcAddress?.endpoint != address.endpoint) {
+      return;
+    }
+    registerMpc(
+      LanSession(pending, pin, address),
+      activate: selection == _selection && activeSession == null,
+    );
+    pending = null;
+  } catch (error) {
+    StudioLog.warn('ssh', 'Background reconnect failed (${error.runtimeType})');
+  } finally {
+    pending?.close();
+  }
+}

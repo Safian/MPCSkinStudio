@@ -1,0 +1,535 @@
+// Copyright (C) 2026 Safian Szabolcs
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import 'dart:async';
+import 'dart:ui' as ui;
+
+import 'package:flutter/services.dart' show SystemChrome, SystemUiMode;
+import 'package:material_ui/material_ui.dart';
+
+import '../core/studio_log.dart';
+import 'xl_screen.dart';
+import 'xl_touch_route.dart';
+
+class XlRemoteView extends StatefulWidget {
+  const XlRemoteView({
+    super.key,
+    required this.endpoint,
+    required this.frames,
+    this.drag,
+    this.anchor,
+    this.onTap,
+    this.onDrag,
+    this.title,
+  });
+
+  final String endpoint;
+  final Stream<XlScreen> Function() frames;
+  final XlControlDrag? drag;
+  final (int, int)? anchor;
+  final Future<void> Function(int x, int y)? onTap;
+  final Future<void> Function(int x1, int y1, int x2, int y2)? onDrag;
+  final String? title;
+
+  @override
+  State<XlRemoteView> createState() => _XlRemoteViewState();
+}
+
+class _XlRemoteViewState extends State<XlRemoteView> {
+  late final AppLifecycleListener _lifecycle;
+  StreamSubscription<XlScreen>? _capture;
+  ui.Image? _image;
+  Timer? _frameExpiry, _markerTimer, _resumeFramesTimer, _dragDebounceTimer;
+  int _generation = 0;
+  Object? _captureError, _touchError;
+  (int, Offset)? _press;
+  Offset? _dragCurrent;
+  Offset? _lastTouchMarker;
+  bool _sending = false;
+  bool _framesPausedForTouch = false;
+  bool _touchEnabled = true;
+  bool _immersive = false;
+  bool _loggedFirstFrame = false;
+  Future<void> Function()? _pendingTouchSend;
+
+  void _syncSystemUi(bool fullscreen) {
+    if (_immersive == fullscreen) return;
+    _immersive = fullscreen;
+    unawaited(
+      SystemChrome.setEnabledSystemUIMode(
+        fullscreen ? SystemUiMode.immersiveSticky : SystemUiMode.edgeToEdge,
+      ),
+    );
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(onPause: () => unawaited(_stop()), onResume: _start);
+    _start();
+  }
+
+  void _start() {
+    if (_capture != null) return;
+    final generation = ++_generation;
+    _loggedFirstFrame = false;
+    StudioLog.info('remote', 'XlRemoteView capture started (${widget.endpoint})');
+    setState(() => _captureError = null);
+    final input = widget.frames();
+    _capture = input.listen(
+      null,
+      onError: (Object error) {
+        if (mounted && generation == _generation) _lost(error);
+      },
+      onDone: () {
+        if (mounted && generation == _generation && _captureError == null) {
+          _lost('The MPC screen stream ended.');
+        }
+      },
+    );
+    final capture = _capture!;
+    capture.onData((frame) {
+      capture.pause();
+      unawaited(
+        _show(frame, generation).whenComplete(() {
+          if (!_framesPausedForTouch && identical(_capture, capture)) {
+            capture.resume();
+          }
+        }),
+      );
+    });
+  }
+
+  void _pauseFramesForInteraction() {
+    _resumeFramesTimer?.cancel();
+    if (_framesPausedForTouch) return;
+    _framesPausedForTouch = true;
+    _capture?.pause();
+    _frameExpiry?.cancel();
+  }
+
+  void _scheduleResumeFrames() {
+    _resumeFramesTimer?.cancel();
+    _resumeFramesTimer = Timer(const Duration(milliseconds: 180), () {
+      if (!mounted || _press != null || _sending) return;
+      _framesPausedForTouch = false;
+      _capture?.resume();
+    });
+  }
+
+  Future<void> _enqueueTouchSend(Future<void> Function() action, {bool debounce = false}) async {
+    _pendingTouchSend = action;
+    if (_sending) return;
+    if (debounce) {
+      _dragDebounceTimer?.cancel();
+      _dragDebounceTimer = Timer(const Duration(milliseconds: 70), () {
+        unawaited(_drainTouchQueue());
+      });
+      return;
+    }
+    _dragDebounceTimer?.cancel();
+    await _drainTouchQueue();
+  }
+
+  Future<void> _drainTouchQueue() async {
+    if (_sending || !mounted) return;
+    while (_pendingTouchSend != null && mounted) {
+      final next = _pendingTouchSend!;
+      _pendingTouchSend = null;
+      setState(() {
+        _sending = true;
+        _touchError = null;
+      });
+      try {
+        final watch = Stopwatch()..start();
+        await next();
+        StudioLog.info('remote', 'XlRemoteView touch sent', durationMs: watch.elapsedMilliseconds);
+      } catch (error) {
+        StudioLog.error('remote', 'XlRemoteView touch failed', error: error);
+        if (mounted) setState(() => _touchError = error);
+      } finally {
+        if (mounted) setState(() => _sending = false);
+      }
+    }
+    _scheduleResumeFrames();
+  }
+
+  Future<void> _show(XlScreen frame, int generation) async {
+    final watch = Stopwatch()..start();
+    try {
+      final image = await frame.image();
+      if (!mounted || generation != _generation) {
+        image.dispose();
+        return;
+      }
+      final previous = _image;
+      setState(() => _image = image);
+      previous?.dispose();
+      if (!_loggedFirstFrame) {
+        _loggedFirstFrame = true;
+        StudioLog.info('remote', 'XlRemoteView first frame rendered', durationMs: watch.elapsedMilliseconds);
+      } else if (watch.elapsedMilliseconds >= 250) {
+        StudioLog.warn('remote', 'XlRemoteView slow frame decode', durationMs: watch.elapsedMilliseconds);
+      }
+      _frameExpiry?.cancel();
+      _frameExpiry = Timer(const Duration(seconds: 3), () {
+        if (mounted && generation == _generation) _lost('The XL stopped sending frames.');
+      });
+    } catch (error) {
+      if (mounted && generation == _generation) _lost(error);
+    }
+  }
+
+  void _lost(Object error) {
+    StudioLog.error('remote', 'XlRemoteView stream lost', error: error);
+    unawaited(_stop());
+    setState(() => _captureError = error);
+  }
+
+  Future<void> _stop() async {
+    ++_generation;
+    final capture = _capture;
+    _capture = null;
+    _frameExpiry?.cancel();
+    _markerTimer?.cancel();
+    _resumeFramesTimer?.cancel();
+    _dragDebounceTimer?.cancel();
+    _framesPausedForTouch = false;
+    _pendingTouchSend = null;
+    _press = null;
+    _dragCurrent = null;
+    _lastTouchMarker = null;
+    final previous = _image;
+    _image = null;
+    previous?.dispose();
+    if (capture != null) await capture.cancel();
+  }
+
+  @override
+  void dispose() {
+    if (_immersive) {
+      _immersive = false;
+      unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
+    }
+    _lifecycle.dispose();
+    _markerTimer?.cancel();
+    unawaited(_stop());
+    super.dispose();
+  }
+
+  void _showMarker(Offset pos) {
+    _markerTimer?.cancel();
+    setState(() => _lastTouchMarker = pos);
+    _markerTimer = Timer(const Duration(milliseconds: 400), () {
+      if (mounted) setState(() => _lastTouchMarker = null);
+    });
+  }
+
+  void _down(PointerDownEvent event, double scale) {
+    if (_image == null || _press != null || !_touchEnabled) return;
+    if (widget.anchor case (final ax, final ay)) {
+      final center = Offset(ax * scale, ay * scale);
+      if ((event.localPosition - center).distance <= 42 * scale) {
+        setState(() {
+          _press = (event.pointer, event.localPosition);
+          _dragCurrent = event.localPosition;
+        });
+        _pauseFramesForInteraction();
+      }
+      return;
+    }
+    final maxW = XlScreen.width * scale;
+    final maxH = XlScreen.height * scale;
+    if (event.localPosition.dx >= 0 &&
+        event.localPosition.dx <= maxW &&
+        event.localPosition.dy >= 0 &&
+        event.localPosition.dy <= maxH) {
+      setState(() {
+        _press = (event.pointer, event.localPosition);
+        _dragCurrent = event.localPosition;
+      });
+      _pauseFramesForInteraction();
+    }
+  }
+
+  void _move(PointerMoveEvent event, double scale) {
+    final press = _press;
+    if (press == null || press.$1 != event.pointer) return;
+    final clamped = Offset(
+      event.localPosition.dx.clamp(0.0, XlScreen.width * scale),
+      event.localPosition.dy.clamp(0.0, XlScreen.height * scale),
+    );
+    setState(() => _dragCurrent = clamped);
+  }
+
+  Future<void> _up(PointerUpEvent event, double scale) async {
+    final press = _press;
+    if (press == null || press.$1 != event.pointer) return;
+    setState(() {
+      _press = null;
+      _dragCurrent = null;
+    });
+    if (_image == null) {
+      _scheduleResumeFrames();
+      return;
+    }
+    if (widget.anchor case (final ax, final ay)) {
+      final delta = ((event.localPosition.dy - press.$2.dy) / scale).round().clamp(-90, 90);
+      if (delta.abs() < 4 || widget.drag == null) {
+        _scheduleResumeFrames();
+        return;
+      }
+      await _enqueueTouchSend(() => widget.drag!(ax, ay, delta), debounce: true);
+      return;
+    }
+    final x1 = (press.$2.dx / scale).round().clamp(0, XlScreen.width - 1);
+    final y1 = (press.$2.dy / scale).round().clamp(0, XlScreen.height - 1);
+    final x2 = (event.localPosition.dx / scale).round().clamp(0, XlScreen.width - 1);
+    final y2 = (event.localPosition.dy / scale).round().clamp(0, XlScreen.height - 1);
+    _showMarker(Offset(x2 * scale, y2 * scale));
+    final dx = x2 - x1;
+    final dy = y2 - y1;
+    final isTap = dx * dx + dy * dy < 100;
+    if (isTap) {
+      await _enqueueTouchSend(() async => await widget.onTap?.call(x1, y1));
+    } else {
+      await _enqueueTouchSend(
+        () async => await widget.onDrag?.call(x1, y1, x2, y2),
+        debounce: true,
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final landscape = MediaQuery.orientationOf(context) == Orientation.landscape;
+    final fullscreen = landscape && _touchEnabled;
+    _syncSystemUi(fullscreen);
+
+    final screenContent = Center(
+      child: _image == null
+          ? (_captureError == null
+                ? const CircularProgressIndicator()
+                : Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: Text(
+                          'MPC capture unavailable. Check drmgrab and pgrab on the MPC.\n$_captureError',
+                          textAlign: TextAlign.center,
+                          style: fullscreen ? const TextStyle(color: Colors.white70) : null,
+                        ),
+                      ),
+                      TextButton(onPressed: _start, child: const Text('Retry')),
+                    ],
+                  ))
+          : AspectRatio(
+              aspectRatio: XlScreen.width / XlScreen.height,
+              child: LayoutBuilder(
+                builder: (context, bounds) {
+                  final scale = bounds.maxWidth / XlScreen.width;
+                  return Listener(
+                    behavior: HitTestBehavior.opaque,
+                    onPointerDown: (event) => _down(event, scale),
+                    onPointerMove: (event) => _move(event, scale),
+                    onPointerUp: (event) => unawaited(_up(event, scale)),
+                    onPointerCancel: (event) {
+                      if (_press?.$1 == event.pointer) {
+                        setState(() {
+                          _press = null;
+                          _dragCurrent = null;
+                        });
+                        _scheduleResumeFrames();
+                      }
+                    },
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        RawImage(image: _image, fit: BoxFit.contain),
+                        if (_dragCurrent case final current?)
+                          IgnorePointer(
+                            child: CustomPaint(
+                              painter: _TouchMarkerPainter(
+                                current,
+                                Theme.of(context).colorScheme.primary,
+                                origin: _press?.$2,
+                              ),
+                            ),
+                          )
+                        else if (_lastTouchMarker case final marker?)
+                          IgnorePointer(
+                            child: CustomPaint(
+                              painter: _TouchMarkerPainter(
+                                marker,
+                                Theme.of(context).colorScheme.primary,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ),
+    );
+
+    if (fullscreen) {
+      return Scaffold(
+        backgroundColor: Colors.black,
+        body: Stack(
+          fit: StackFit.expand,
+          children: [
+            Positioned.fill(child: screenContent),
+            Positioned(
+              top: 8,
+              left: 8,
+              child: SafeArea(
+                child: Material(
+                  color: Colors.black.withValues(alpha: 0.45),
+                  borderRadius: BorderRadius.circular(20),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        tooltip: 'Back',
+                        color: Colors.white70,
+                        iconSize: 20,
+                        visualDensity: VisualDensity.compact,
+                        onPressed: () => Navigator.of(context).maybePop(),
+                        icon: const Icon(Icons.arrow_back),
+                      ),
+                      IconButton(
+                        tooltip: 'View only (exit fullscreen)',
+                        color: Colors.white70,
+                        iconSize: 20,
+                        visualDensity: VisualDensity.compact,
+                        onPressed: () => setState(() => _touchEnabled = false),
+                        icon: const Icon(Icons.touch_app),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            if (_touchError != null)
+              Positioned(
+                bottom: 8,
+                left: 16,
+                right: 16,
+                child: Center(
+                  child: Material(
+                    color: Colors.black.withValues(alpha: 0.72),
+                    borderRadius: BorderRadius.circular(12),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                      child: Text(
+                        _touchError.toString(),
+                        style: const TextStyle(color: Colors.white, fontSize: 12),
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      );
+    }
+
+    return Scaffold(
+      appBar: AppBar(
+        toolbarHeight: 72,
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  _image == null ? Icons.monitor_outlined : Icons.sensors,
+                  size: 19,
+                  color: _image == null ? null : Theme.of(context).colorScheme.primary,
+                ),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    _image != null
+                        ? (widget.title ?? 'MPC XL · Live screen')
+                        : _captureError != null
+                        ? 'MPC · Screen unavailable'
+                        : 'MPC · Waiting for screen',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                ),
+              ],
+            ),
+            Text(widget.endpoint, style: Theme.of(context).textTheme.bodySmall),
+          ],
+        ),
+        actions: [
+          IconButton(
+            tooltip: _touchEnabled ? 'Touch control enabled' : 'View only (touch disabled)',
+            onPressed: () => setState(() => _touchEnabled = !_touchEnabled),
+            icon: Icon(_touchEnabled ? Icons.touch_app : Icons.touch_app_outlined),
+          ),
+        ],
+      ),
+      body: SafeArea(
+        child: Column(
+          children: [
+            Expanded(child: screenContent),
+            Padding(
+              padding: const EdgeInsets.all(12),
+              child: Text(
+                _touchError?.toString() ??
+                    (!_touchEnabled
+                        ? 'View only — tap the touch icon to enable control.'
+                        : widget.anchor != null
+                        ? (_sending
+                              ? 'Sending Cutoff drag…'
+                              : 'Drag Cutoff up or down on the live screen.')
+                        : (_sending
+                              ? 'Sending touch…'
+                              : 'Tap or drag anywhere on the live screen.')),
+                textAlign: TextAlign.center,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _TouchMarkerPainter extends CustomPainter {
+  _TouchMarkerPainter(this.center, this.color, {this.origin});
+  final Offset center;
+  final Offset? origin;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (origin case final start?) {
+      canvas.drawCircle(start, 6, Paint()..color = color.withValues(alpha: 0.45));
+      canvas.drawLine(
+        start,
+        center,
+        Paint()
+          ..color = color.withValues(alpha: 0.75)
+          ..strokeWidth = 2,
+      );
+    }
+    canvas.drawCircle(center, 16, Paint()..color = color.withValues(alpha: 0.28));
+    canvas.drawCircle(
+      center,
+      16,
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_TouchMarkerPainter old) =>
+      old.center != center || old.origin != origin || old.color != color;
+}

@@ -1,0 +1,18 @@
+SynthyBoy
+Copyright (C) 2026 Safian Szabolcs
+
+This product is licensed under the GNU Affero General Public License, version 3 or (at your
+option) any later version (SPDX: AGPL-3.0-or-later). The full text is in the file LICENSE.
+
+This product includes software developed by third parties:
+
+  * Titillium Web Regular and Bold, SIL Open Font License 1.1 (the font of the display layer, shell-mpc/overlay/fonts;
+    the distance-field atlas in shell-mpc/overlay/sdf_font_data.h is generated from them).
+
+Not linked and not distributed: the ODDSound MTS-ESP client library (the tuning seam in core/tuning has no MTS-ESP code).
+Written for this project and under its licence, without third-party source: core/tuning, core/formula, core/shapes,
+core/wavetable-edit, core/sample-osc, core/filters-extra, core/fx-extra-a, core/fx-extra-b, core/engine.
+
+Exact versions and licence details: THIRD_PARTY.md.
+
+VST is a registered trademark of Steinberg Media Technologies GmbH.

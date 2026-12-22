@@ -1,0 +1,84 @@
+{
+  "version": 1,
+  "approved": true,
+  "order": 20,
+  "title": "Level",
+  "sections": [],
+  "dial": {
+    "bipolar": false,
+    "states": [
+      0.0,
+      0.5,
+      1.0
+    ],
+    "state_gap": "dial.preview.strip.gap",
+    "variants": [
+      {
+        "id": "normal",
+        "label": "Normal",
+        "diameter": "dial.diameter",
+        "file": "level-dial-normal.png",
+        "alt": "Level, normal size: minimum, centre, maximum"
+      },
+      {
+        "id": "compact",
+        "label": "Compact",
+        "diameter": "dial.compact.diameter",
+        "file": "level-dial-compact.png",
+        "alt": "Level, compact size: minimum, centre, maximum"
+      }
+    ],
+    "state_images": [
+      {
+        "id": "min",
+        "label": "Minimum",
+        "state": 0.0,
+        "file": "level-dial-min.png",
+        "alt": "Level, minimum state, without text"
+      },
+      {
+        "id": "mid",
+        "label": "Centre",
+        "state": 0.5,
+        "file": "level-dial-mid.png",
+        "alt": "Level, centre state, without text"
+      },
+      {
+        "id": "max",
+        "label": "Maximum",
+        "state": 1.0,
+        "file": "level-dial-max.png",
+        "alt": "Level, maximum state, without text"
+      }
+    ],
+    "text": {
+      "caption": "LEVEL",
+      "value": "50%",
+      "state": 0.5,
+      "diameter": "dial.diameter",
+      "variants": [
+        {
+          "id": "right",
+          "label": "Right: label with the value under it",
+          "layout": "right",
+          "file": "level-dial-text-right.png",
+          "alt": "Level, label and value beside the dial on the right"
+        },
+        {
+          "id": "bottom",
+          "label": "Below: only the value",
+          "layout": "bottom",
+          "file": "level-dial-text-bottom.png",
+          "alt": "Level, only the value under the dial"
+        },
+        {
+          "id": "top",
+          "label": "Above: label, below: the value",
+          "layout": "top",
+          "file": "level-dial-text-top.png",
+          "alt": "Level, label above, value below"
+        }
+      ]
+    }
+  }
+}

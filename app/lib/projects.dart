@@ -1,0 +1,934 @@
+// Copyright (C) 2026 Safian Szabolcs
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import 'dart:convert';
+import 'dart:math' as math;
+
+import 'project_thumbnail.dart';
+import 'mpc/lan_stub.dart' if (dart.library.io) 'mpc/lan_dialog.dart' as lan;
+import 'mpc/project_link.dart';
+import 'mpc/lan_backup.dart';
+import 'core/plugin_export_layout.dart' show PluginFiles;
+import 'issue_report.dart';
+import 'github_dialog.dart';
+import 'ai_connection.dart';
+import 'project_export_dialog.dart';
+
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart'
+    as platform
+    show kIsWeb, defaultTargetPlatform, TargetPlatform;
+import 'package:flutter/services.dart' show MethodChannel;
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:path/path.dart' as p;
+
+import 'state/project_library_cubit.dart';
+import 'state/ui_effect_cubit.dart';
+
+import 'core/parameter_catalogue.dart';
+import 'document.dart';
+import 'core/skin_document.dart' as native;
+import 'core/lossless_json.dart' show get;
+import 'core/skin_projects.dart' show composeScreen, duplicateProject;
+import 'platform/store_image.dart' show ThumbnailImages;
+import 'main.dart';
+import 'studio_theme.dart';
+import 'platform/platform_info.dart';
+import 'platform/project_share.dart';
+import 'platform/skin_store_default.dart';
+import 'tool_bridge.dart';
+
+String projectStore() => p.posix.join(storeRoot(), 'projects');
+
+const _projectFolderChannel = MethodChannel('org.synthyboy.skin_studio/project_folder');
+bool get _iosFolderPicker =>
+    !platform.kIsWeb && platform.defaultTargetPlatform == platform.TargetPlatform.iOS;
+
+/// Start a blank skin, import an existing one, or return to an earlier project.
+class ProjectsScreen extends ConsumerStatefulWidget {
+  const ProjectsScreen({super.key});
+  @override
+  ConsumerState<ProjectsScreen> createState() => _ProjectsScreenState();
+}
+
+class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
+  VoidCallback? _stopSharedProjects;
+
+  ProjectLibraryCubit get _library => context.read<ProjectLibraryCubit>();
+  List<Json> get projects => _library.state.projects;
+  bool get working => _library.state.working;
+  bool get loaded => _library.state.loaded;
+  String? get error => _library.state.error;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _library.refresh();
+      if (!platform.kIsWeb) {
+        startupAiSetup(context);
+      }
+    });
+    _stopSharedProjects = listenForSharedProjects(
+      (name, bytes) async {
+        if (!mounted) return;
+        await _library.importSharedArchive(name, bytes);
+      },
+      onError: (failure) {
+        if (!mounted) return;
+        context.read<UiEffectCubit>().showError(
+          failure,
+          prefix: 'Could not import the shared skin:',
+        );
+      },
+    );
+  }
+
+  @override
+  void dispose() {
+    _stopSharedProjects?.call();
+    super.dispose();
+  }
+
+  Future<void> _refresh() => _library.refresh();
+
+  Future<void> _guard(
+    String operation,
+    Future<Json?> Function() action, {
+    bool blocking = false,
+    bool reportBusy = false,
+    String? label,
+  }) async {
+    if (working || !mounted) return;
+    final record = await _library.runGuarded(
+      operation,
+      action,
+      blocking: blocking,
+      reportBusy: reportBusy,
+      label: label,
+    );
+    if (record != null && mounted) {
+      await _open(record);
+    }
+  }
+
+  Future<void> _open(Json record) async {
+    final doc = ref.read(documentProvider);
+    final project = {...record};
+    final incoming = project.remove('mpcIncoming');
+    final link = project.remove('mpcLink');
+    final opened = await _library.runGuarded(
+      'open this skin',
+      () async {
+        await doc.openSkinProject(project);
+        if (incoming is PluginFiles && link is MpcProjectLink) {
+          await doc.takeMpcSkin(incoming, expectedRevision: doc.inspection!['revision'] as String);
+          await saveMpcLink(project['path'] as String, link);
+        }
+        return project;
+      },
+      blocking: true,
+      reportBusy: true,
+      label: 'Opening skin…',
+    );
+    if (opened == null || !mounted) return;
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const Workspace()));
+    if (mounted) await _library.refresh();
+  }
+
+  Future<void> _newSkin() async {
+    final name = await showDialog<String>(context: context, builder: (_) => const _NameDialog());
+    if (name == null || !mounted) return;
+    await _guard(
+      'create this skin',
+      () async => await ref.read(documentProvider).bridge.call('projectNew', {
+        'store': projectStore(),
+        'name': name,
+      }) as Json,
+    );
+  }
+
+  Future<void> _add() async {
+    var backups = <LanBackup>[];
+    if (lan.lanAvailable) {
+      try {
+        backups = await listLanBackups();
+      } catch (e) {
+        if (mounted) _library.setError('Could not list MPC backups. $e');
+      }
+      if (!mounted || working) return;
+    }
+    final choice = await showDialog<String>(
+      context: context,
+      builder: (c) => SimpleDialog(
+        title: const Text('Add project'),
+        children: [
+          ListTile(
+            autofocus: true,
+            onTap: () => Navigator.pop(c, 'new'),
+            leading: const Icon(Icons.add),
+            title: const Text('New skin'),
+          ),
+          if (lan.lanAvailable)
+            ListTile(
+              onTap: () => Navigator.pop(c, 'lan'),
+              leading: const Icon(Icons.link),
+              title: const Text('Connect to MPC'),
+              subtitle: const Text('Back up or open an installed plugin skin over SSH'),
+            ),
+          if (backups.isNotEmpty)
+            ListTile(
+              onTap: () => Navigator.pop(c, 'backups'),
+              leading: const Icon(Icons.archive_outlined),
+              title: const Text('MPC backups'),
+              subtitle: const Text('Open a local backup as a new project'),
+            ),
+          if (!platform.kIsWeb)
+            ListTile(
+              onTap: () => Navigator.pop(c, 'github'),
+              leading: const Icon(Icons.cloud_download_outlined),
+              title: const Text('Import from GitHub'),
+            ),
+          ListTile(
+            onTap: () => Navigator.pop(c, 'file'),
+            leading: const Icon(Icons.archive_outlined),
+            title: const Text('Import ZIP'),
+          ),
+          ListTile(
+            onTap: () => Navigator.pop(c, 'tui'),
+            leading: const Icon(Icons.description_outlined),
+            title: const Text('Import TUI.json'),
+          ),
+          if (isDesktop)
+            ListTile(
+              onTap: () => Navigator.pop(c, 'compose'),
+              leading: const Icon(Icons.layers),
+              title: const Text('Build from screen'),
+              subtitle: const Text('Pick layers and colours from a skin folder'),
+            ),
+          if (isDesktop || _iosFolderPicker)
+            ListTile(
+              onTap: () => Navigator.pop(c, 'folder'),
+              leading: const Icon(Icons.folder_open),
+              title: const Text('Import project folder'),
+              subtitle: const Text('A Studio project, skin or MPC plugin folder'),
+            ),
+        ],
+      ),
+    );
+    if (choice == null || !mounted) return;
+    if (choice == 'backups') {
+      await _guard('open this MPC backup', () async {
+        final backup = await showDialog<LanBackup>(
+          context: context,
+          builder: (c) => SimpleDialog(
+            title: const Text('MPC backups'),
+            children: [
+              for (final item in backups)
+                ListTile(
+                  onTap: () => Navigator.pop(c, item),
+                  title: Text(item.label),
+                  subtitle: Text(item.timestamp),
+                ),
+            ],
+          ),
+        );
+        if (backup == null || !mounted) return null;
+        return backup.open(projectStore());
+      });
+      return;
+    }
+    if (choice == 'lan') {
+      await _guard('connect to MPC', () => lan.newFromMpcLan(context));
+      return;
+    }
+    if (choice == 'new') {
+      await _newSkin();
+      return;
+    }
+    if (choice == 'github') {
+      await _guard('import this skin from GitHub', () => showGitHubImport(context, projectStore()));
+      return;
+    }
+    await _guard('import this skin', () async {
+      final bridge = ref.read(documentProvider).bridge;
+      final args = <String, dynamic>{'store': projectStore()};
+      if (choice == 'compose') {
+        final root = await FilePicker.platform.getDirectoryPath(
+          dialogTitle: 'Choose the skin folder containing TUI.json',
+        );
+        if (root == null || !mounted) return null;
+        final screens = await native.screenDocuments(appStore, root);
+        if (!mounted) return null;
+        final position = await showDialog<int>(
+          context: context,
+          builder: (c) => SimpleDialog(
+            title: const Text('Source screen'),
+            children: [
+              for (var i = 0; i < screens.length; i++)
+                ListTile(
+                  autofocus: i == 0,
+                  title: Text("${get(screens[i].$3, 'tabName')}"),
+                  trailing: Text('${screens[i].$1 + 1} · ${screens[i].$2 + 1}'),
+                  onTap: () => Navigator.pop(c, i),
+                ),
+            ],
+          ),
+        );
+        if (position == null || !mounted) return null;
+        final (tab, screen, data) = screens[position];
+        final entries = get(get(data, 'componentDefinition'), 'componentsData') as List;
+        final page = await native.project(appStore, root, tab, screen);
+        if (!mounted) return null;
+        final selection = await showDialog<(Set<int>, bool, bool)>(
+          context: context,
+          builder: (c) => _Composer(root, page, [
+            for (final item in entries) get(get(item, 'componentData'), 'name') as String,
+          ]),
+        );
+        if (selection == null) return null;
+        return composeScreen(
+          appStore,
+          projectStore(),
+          root,
+          page,
+          selection.$1,
+          selection.$2,
+          selection.$3,
+        );
+      }
+      if (choice == 'folder') {
+        if (_iosFolderPicker) {
+          final selection = await _projectFolderChannel.invokeMapMethod<String, String>('pick');
+          if (selection == null) return null;
+          final id = selection['id'];
+          try {
+            final path = selection['path'];
+            if (path == null || id == null) {
+              throw const BridgeException('The folder could not be opened.');
+            }
+            if (!mounted) return null;
+            return await bridge.call('projectImport', {...args, 'source': path}) as Json;
+          } finally {
+            if (id != null) await _projectFolderChannel.invokeMethod<void>('release', id);
+          }
+        }
+        final path = await FilePicker.platform.getDirectoryPath(
+          dialogTitle: 'Choose a project, skin or plugin folder',
+        );
+        if (path == null || !mounted) return null;
+        args['source'] = path;
+      } else {
+        final tui = choice == 'tui';
+        final picked = await FilePicker.platform.pickFiles(
+          dialogTitle: tui ? 'Choose TUI.json' : 'Choose a ZIP file',
+          type: FileType.custom,
+          allowedExtensions: tui ? const ['json'] : const ['zip'],
+          withData: platform.kIsWeb,
+        );
+        final file = picked?.files.single;
+        if (file == null || !mounted) return null;
+        final name = file.name.toLowerCase();
+        if (tui ? name != 'tui.json' : p.extension(name) != '.zip') {
+          throw BridgeException(tui ? 'Choose TUI.json.' : 'Choose a ZIP file.');
+        }
+        if (isDesktop) {
+          if (file.path == null) throw const BridgeException('Choose a file on this computer.');
+          args['source'] = file.path;
+        } else {
+          if (file.size > 256 * 1024 * 1024) throw const BridgeException('The file is too large.');
+          final bytes = file.bytes ?? (file.path == null ? null : await appStore.read(file.path!));
+          if (bytes == null) throw const BridgeException('The file could not be read.');
+          args['bytes'] = bytes;
+          args['fileName'] = file.name;
+        }
+      }
+      return await bridge.call('projectImport', args) as Json;
+    });
+  }
+
+  int _created(Json record) {
+    final seconds = record['created'];
+    return seconds is int && seconds > 0 && seconds < 8640000000000 ? seconds : 0;
+  }
+
+  String _title(Json record) {
+    final name = record['name']?.toString().trim() ?? '';
+    return name.isEmpty ? 'Untitled skin' : name;
+  }
+
+  String _details(Json record, bool duplicate) {
+    // Tab and screen counts in project.json describe the original import.
+    // They can be out of date as soon as the user edits the layout.
+    final parts = <String>[];
+    if (record['format'] == 'native' && record['parameterCatalogue'] != null) {
+      try {
+        parts.add(ParameterCatalogue.parse(record['parameterCatalogue']).name);
+      } on BridgeException {
+        parts.add('Check plugin settings');
+      }
+    }
+    final source = record['source'];
+    if (duplicate && source is String && source.isNotEmpty) {
+      parts.add(p.posix.basename(source.replaceAll('\\', '/')));
+    }
+    final seconds = _created(record);
+    if (seconds > 0) {
+      final created = DateTime.fromMillisecondsSinceEpoch(seconds * 1000);
+      final locale = MaterialLocalizations.of(context);
+      final time = duplicate ? ' ${locale.formatTimeOfDay(TimeOfDay.fromDateTime(created))}' : '';
+      parts.add('Created ${locale.formatShortDate(created)}$time');
+    }
+    return parts.join(' · ');
+  }
+
+  Future<void> _chooseCatalogue(Json record, String title) async {
+    final choice = await showDialog<String>(
+      context: context,
+      builder: (c) => SimpleDialog(
+        title: Text('Plugin for $title'),
+        children: [
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(c, 'plain'),
+            child: const ListTile(
+              title: Text('No plugin'),
+              subtitle: Text('Use numbered parameters'),
+            ),
+          ),
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(c, 'import'),
+            child: const ListTile(
+              title: Text('Import plugin catalogue'),
+              subtitle: Text('Choose the plugin’s JSON parameter list'),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (choice == null || !mounted) return;
+    await _guard('update the plugin settings', () async {
+      var binding = ParameterCatalogue.none;
+      if (choice == 'import') {
+        final file = (await FilePicker.platform.pickFiles(
+          type: FileType.custom,
+          allowedExtensions: ['json'],
+          withData: true,
+        ))?.files.single;
+        if (file == null) return null;
+        final bytes = file.bytes;
+        if (bytes == null || bytes.length > 4 * 1024 * 1024) {
+          throw const BridgeException('Choose a readable JSON catalogue up to 4 MiB.');
+        }
+        binding = ParameterCatalogue.fromHost(
+          jsonDecode(utf8.decode(bytes)),
+          fallback: p.basenameWithoutExtension(file.name),
+        );
+      }
+      await binding.save(appStore, record);
+      return null;
+    });
+  }
+
+  Future<void> _delete(Json record, String title) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text('Delete “$title”?'),
+        content: const Text(
+          'This removes the project and its edits. Any original files stay where they are.',
+        ),
+        actions: [
+          TextButton(
+            autofocus: true,
+            onPressed: () => Navigator.pop(c, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Delete')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    await _guard('delete this project', () async {
+      await ref.read(documentProvider).bridge.call('projectDelete', {
+        'store': projectStore(),
+        'id': record['id'],
+      });
+      return null;
+    });
+  }
+
+  Future<void> _rename(Json record) async {
+    final name = await showDialog<String>(
+      context: context,
+      builder: (_) => _NameDialog(initial: _title(record)),
+    );
+    if (!mounted || name == null || name == record['name']) return;
+    await _guard('rename this project', () async {
+      await ref.read(bridgeProvider).call('projectRename', {
+        'store': projectStore(),
+        'id': record['id'],
+        'expectedName': record['name'] ?? '',
+        'name': name,
+      });
+      return null;
+    });
+  }
+
+  Widget _options(Json record, String title) => PopupMenuButton<String>(
+    tooltip: 'Options for $title',
+    enabled: !working,
+    icon: const Icon(Icons.more_horiz),
+    onSelected: (choice) async {
+      if (choice == 'duplicate') {
+        await _guard(
+          'duplicate this project',
+          () => duplicateProject(appStore, projectStore(), record['id'] as String),
+        );
+      }
+      if (choice == 'rename') await _rename(record);
+      if (choice == 'export') {
+        await _guard('export this project', () async {
+          await showSavedProjectExportDialog(context, record);
+          return null;
+        });
+      }
+      if (choice == 'plugin') await _chooseCatalogue(record, title);
+      if (choice == 'delete') await _delete(record, title);
+    },
+    itemBuilder: (_) => [
+      const PopupMenuItem(value: 'duplicate', child: Text('Duplicate')),
+      const PopupMenuItem(value: 'rename', child: Text('Rename')),
+      const PopupMenuItem(value: 'export', child: Text('Export…')),
+      if (record['format'] == 'native')
+        const PopupMenuItem(value: 'plugin', child: Text('Plugin settings')),
+      const PopupMenuDivider(),
+      PopupMenuItem(
+        value: 'delete',
+        child: Text('Delete project', style: TextStyle(color: Theme.of(context).colorScheme.error)),
+      ),
+    ],
+  );
+
+  Widget _list() {
+    if (!loaded) return const Center(child: CircularProgressIndicator());
+    final titles = projects.map(_title).toList();
+    final reserved = <String>{};
+    final duplicates = <String>{};
+    for (final key in titles.map((name) => name.toLowerCase())) {
+      if (!reserved.add(key)) duplicates.add(key);
+    }
+    // Leave actual names such as "Bass (1)" available to their owners.
+    final next = <String, int>{};
+    for (var index = titles.length - 1; index >= 0; index--) {
+      final key = titles[index].toLowerCase();
+      if (!duplicates.contains(key)) continue;
+      var number = next[key] ?? 1;
+      while (!reserved.add('$key ($number)')) {
+        number++;
+      }
+      next[key] = number + 1;
+      titles[index] = '${titles[index]} ($number)';
+    }
+    return LayoutBuilder(
+      builder: (context, bounds) {
+        final narrow = bounds.maxWidth < 600;
+        final gap = narrow ? 12.0 : 24.0;
+        final columns = math.max(1, ((bounds.maxWidth + gap) / (narrow ? 164 : 264)).floor());
+        final tileWidth = (bounds.maxWidth - gap * (columns - 1)) / columns;
+        // Match the native MPC artboard. The caption sits outside the preview.
+        const previewAspect = 1280 / 628;
+        final previewHeight = tileWidth / previewAspect;
+        final corners = BorderRadius.circular(narrow ? 8 : 12);
+        final caption = math.max(48.0, MediaQuery.textScalerOf(context).scale(15) * 2.8 + 8);
+        return GridView.builder(
+          padding: const EdgeInsets.only(bottom: 24),
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: columns,
+            crossAxisSpacing: gap,
+            mainAxisSpacing: gap,
+            mainAxisExtent: previewHeight + caption,
+          ),
+          itemCount: projects.length + 1,
+          itemBuilder: (context, index) {
+            final adding = index == projects.length;
+            final record = adding ? null : projects[index];
+            final title = adding ? 'Add' : titles[index];
+            final details = record == null ? '' : _details(record, title != _title(record));
+            void activate() {
+              if (record == null) {
+                _add();
+              } else {
+                _guard('open this project', () async => record);
+              }
+            }
+
+            return Material(
+              key: ValueKey(record == null ? 'add' : "project-${record['id']}"),
+              color: Colors.transparent,
+              child: Column(
+                children: [
+                  Expanded(
+                    child: ClipRRect(
+                      borderRadius: corners,
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          if (record == null)
+                            DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: Theme.of(context).colorScheme.primaryContainer,
+                                borderRadius: corners,
+                                border: Border.all(
+                                  color: Theme.of(context).colorScheme.outlineVariant,
+                                ),
+                              ),
+                              child: Center(
+                                child: Icon(
+                                  Icons.add,
+                                  size: 42,
+                                  color: Theme.of(context).colorScheme.primary,
+                                ),
+                              ),
+                            )
+                          else
+                            ProjectThumbnail(record: record),
+                          Material(
+                            color: Colors.transparent,
+                            child: Semantics(
+                              label: adding ? 'Add project' : 'Open $title',
+                              button: true,
+                              child: InkWell(onTap: working ? null : activate),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  SizedBox(
+                    height: caption,
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Tooltip(
+                            message: details.isEmpty ? title : '$title\n$details',
+                            child: InkWell(
+                              onTap: working ? null : activate,
+                              borderRadius: BorderRadius.circular(8),
+                              child: Align(
+                                alignment: adding ? Alignment.center : Alignment.centerLeft,
+                                child: Text(
+                                  title,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w600,
+                                    fontSize: 15,
+                                    color: adding
+                                        ? Theme.of(context).colorScheme.primary
+                                        : Theme.of(context).colorScheme.onSurface,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        if (record != null) _options(record, title),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: Theme.of(context).colorScheme.surfaceContainerLow,
+    appBar: AppBar(
+      backgroundColor: Theme.of(context).colorScheme.surface,
+      centerTitle: false,
+      actions: [
+        if (!platform.kIsWeb)
+          IconButton(
+            tooltip: 'AI settings',
+            onPressed: () => showAiSettings(context),
+            icon: const Icon(Icons.settings_outlined),
+          ),
+        IconButton(
+          tooltip: 'Report a problem',
+          onPressed: () => showIssueReporter(context),
+          icon: const Icon(Icons.bug_report_outlined),
+        ),
+        const StudioThemeButton(),
+        const SizedBox(width: 8),
+      ],
+      title: const Row(
+        children: [
+          StudioMark(),
+          SizedBox(width: 12),
+          Flexible(
+            child: Text(
+              'MPC Skin Studio',
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontWeight: FontWeight.w700, fontSize: 19),
+            ),
+          ),
+        ],
+      ),
+    ),
+    body: SafeArea(
+      child: BlocBuilder<ProjectLibraryCubit, ProjectLibraryState>(
+        builder: (context, libraryState) => Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 1320),
+            child: Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: MediaQuery.sizeOf(context).width < 600 ? 16 : 32,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Padding(
+                    padding: EdgeInsets.only(top: 24, bottom: 20),
+                    child: Text(
+                      'Projects',
+                      style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                  if (libraryState.working) const LinearProgressIndicator(),
+                  if (libraryState.error != null)
+                    Row(
+                      children: [
+                        Expanded(
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(
+                              maxHeight: MediaQuery.sizeOf(context).height * .2,
+                            ),
+                            child: SingleChildScrollView(
+                              child: Text(
+                                libraryState.error!,
+                                style: TextStyle(color: Theme.of(context).colorScheme.error),
+                              ),
+                            ),
+                          ),
+                        ),
+                        if (!libraryState.loaded || libraryState.projects.isEmpty)
+                          IconButton(
+                            tooltip: 'Reload projects',
+                            onPressed: libraryState.working
+                                ? null
+                                : () {
+                                    _library.setError(null);
+                                    _library.refresh(showLoader: true);
+                                  },
+                            icon: const Icon(Icons.refresh),
+                          ),
+                        IconButton(
+                          tooltip: 'Dismiss',
+                          onPressed: () => _library.setError(null),
+                          icon: const Icon(Icons.close),
+                        ),
+                      ],
+                    ),
+                  Expanded(child: _list()),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+class _NameDialog extends StatefulWidget {
+  const _NameDialog({this.initial});
+  final String? initial;
+  @override
+  State<_NameDialog> createState() => _NameDialogState();
+}
+
+class _NameDialogState extends State<_NameDialog> {
+  late final controller = TextEditingController(text: widget.initial)
+    ..selection = TextSelection(baseOffset: 0, extentOffset: widget.initial?.length ?? 0);
+  void _create() {
+    if (widget.initial != null && controller.text.trim().isEmpty) return;
+    Navigator.pop(context, controller.text.trim());
+  }
+
+  @override
+  void dispose() {
+    controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text(widget.initial == null ? 'New skin' : 'Rename project'),
+    scrollable: true,
+    content: TextField(
+      controller: controller,
+      autofocus: true,
+      onSubmitted: (_) => _create(),
+      decoration: const InputDecoration(labelText: 'Project name', hintText: 'New skin'),
+    ),
+    actions: [
+      TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+      ValueListenableBuilder<TextEditingValue>(
+        valueListenable: controller,
+        builder: (_, value, _) => FilledButton(
+          onPressed: widget.initial != null && value.text.trim().isEmpty ? null : _create,
+          child: Text(widget.initial == null ? 'Create' : 'Rename'),
+        ),
+      ),
+    ],
+  );
+}
+
+class _Composer extends ConsumerStatefulWidget {
+  const _Composer(this.root, this.page, this.names);
+  final String root;
+  final Json page;
+  final List<String> names;
+  @override
+  ConsumerState<_Composer> createState() => _ComposerState();
+}
+
+class _ComposerState extends ConsumerState<_Composer> {
+  late final renderer = StudioDocument(ref.read(documentProvider).bridge);
+  final layers = <int>{};
+  bool background = false, links = false;
+  @override
+  void dispose() {
+    renderer.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final page = widget.page;
+    final names = widget.names;
+    final colour = page['background']?['unfocussed']?['colour'];
+
+    renderer.preview.defaults = {
+      for (final e in (page['defaults'] as Map).entries) int.parse(e.key): e.value,
+    };
+    final preview = renderScreen(renderer, {
+      ...page,
+      if (!background)
+        'background': {
+          'unfocussed': {'colour': 'ff151921'},
+        },
+      'nodes': [
+        for (final node in page['nodes'] as List)
+          if (layers.contains(node['topIndex'])) node,
+      ],
+    }, widget.root);
+    return Dialog(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    "${page['name']}  ·  ${layers.length} of ${names.length} layers",
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                ),
+                TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+                FilledButton(
+                  onPressed: layers.isEmpty
+                      ? null
+                      : () => Navigator.pop(context, (layers, background, links)),
+                  child: const Text('Create project'),
+                ),
+              ],
+            ),
+            const Divider(),
+            Expanded(
+              child: LayoutBuilder(
+                builder: (_, bounds) {
+                  final wide = bounds.maxWidth >= 1000;
+                  final grid = GridView.builder(
+                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: bounds.maxWidth > 1300 ? 2 : 1,
+                      mainAxisExtent: 39,
+                    ),
+                    itemCount: names.length,
+                    itemBuilder: (_, i) => Tooltip(
+                      message: names[i],
+                      child: TextButton(
+                        style: TextButton.styleFrom(alignment: Alignment.centerLeft),
+                        onPressed: () => setState(() {
+                          if (!layers.add(i)) layers.remove(i);
+                        }),
+                        child: Row(
+                          children: [
+                            Icon(
+                              layers.contains(i) ? Icons.check_circle : Icons.add_circle_outline,
+                              size: 18,
+                            ),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                '${i + 1}. ${names[i]}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                  final art = Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Flexible(
+                        child: IgnorePointer(
+                          child: ExcludeSemantics(child: ThumbnailImages(child: preview)),
+                        ),
+                      ),
+                      Wrap(
+                        children: [
+                          FilterChip(
+                            label: Text('Background  #$colour'),
+                            selected: background,
+                            onSelected: (b) => setState(() => background = b),
+                          ),
+                          const SizedBox(width: 12),
+                          FilterChip(
+                            label: const Text('Q-Link assignments'),
+                            selected: links,
+                            onSelected: (b) => setState(() => links = b),
+                          ),
+                        ],
+                      ),
+                    ],
+                  );
+                  return Flex(
+                    direction: wide ? Axis.horizontal : Axis.vertical,
+                    children: [
+                      Expanded(child: art),
+                      const SizedBox(width: 16, height: 12),
+                      Expanded(child: grid),
+                    ],
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

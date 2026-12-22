@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "approved": true,
+  "order": 86,
+  "title": "HSlider",
+  "sections": [],
+  "hslider": {
+    "examples": [
+      {"id": "pan-centre", "file": "hslider-pan-centre.png", "title": "PAN", "value": 0.5, "text": "C", "bipolar": true, "state": "enabled",
+       "caption": "1 · PAN centred: bipolar, centre mark at half the track, value C", "alt": "PAN horizontal slider centred"},
+      {"id": "pan-left-50", "file": "hslider-pan-left-50.png", "title": "PAN", "value": 0.25, "text": "L50", "bipolar": true, "state": "enabled",
+       "caption": "2 · PAN L50: the thumb in the left quarter", "alt": "PAN horizontal slider L50"},
+      {"id": "send-60", "file": "hslider-send-60.png", "title": "B1", "value": 0.6, "text": "60%", "bipolar": false, "state": "enabled",
+       "caption": "3 · B1 60%: unipolar 0..100%, no centre mark", "alt": "B1 horizontal slider 60%"},
+      {"id": "send-disabled", "file": "hslider-send-disabled.png", "title": "B2", "value": 0.6, "text": "60%", "bipolar": false, "state": "disabled",
+       "caption": "4 · Disabled state: the shared disabled look", "alt": "B2 horizontal slider disabled"}
+    ]
+  }
+}

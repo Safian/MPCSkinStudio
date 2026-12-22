@@ -1,0 +1,84 @@
+{
+  "version": 1,
+  "approved": true,
+  "order": 10,
+  "title": "Pan",
+  "sections": [],
+  "dial": {
+    "bipolar": true,
+    "states": [
+      0.0,
+      0.5,
+      1.0
+    ],
+    "state_gap": "dial.preview.strip.gap",
+    "variants": [
+      {
+        "id": "normal",
+        "label": "Normal",
+        "diameter": "dial.diameter",
+        "file": "pan-dial-normal.png",
+        "alt": "Pan, normal size: minimum, centre, maximum"
+      },
+      {
+        "id": "compact",
+        "label": "Compact",
+        "diameter": "dial.compact.diameter",
+        "file": "pan-dial-compact.png",
+        "alt": "Pan, compact size: minimum, centre, maximum"
+      }
+    ],
+    "state_images": [
+      {
+        "id": "min",
+        "label": "Minimum",
+        "state": 0.0,
+        "file": "pan-dial-min.png",
+        "alt": "Pan, minimum state, without text"
+      },
+      {
+        "id": "mid",
+        "label": "Centre",
+        "state": 0.5,
+        "file": "pan-dial-mid.png",
+        "alt": "Pan, centre state, without text"
+      },
+      {
+        "id": "max",
+        "label": "Maximum",
+        "state": 1.0,
+        "file": "pan-dial-max.png",
+        "alt": "Pan, maximum state, without text"
+      }
+    ],
+    "text": {
+      "caption": "PAN",
+      "value": "L 100",
+      "state": 0.0,
+      "diameter": "dial.diameter",
+      "variants": [
+        {
+          "id": "right",
+          "label": "Right: label with the value under it",
+          "layout": "right",
+          "file": "pan-dial-text-right.png",
+          "alt": "Pan, label and value beside the dial on the right"
+        },
+        {
+          "id": "bottom",
+          "label": "Below: only the value",
+          "layout": "bottom",
+          "file": "pan-dial-text-bottom.png",
+          "alt": "Pan, only the value under the dial"
+        },
+        {
+          "id": "top",
+          "label": "Above: label, below: the value",
+          "layout": "top",
+          "file": "pan-dial-text-top.png",
+          "alt": "Pan, label above, value below"
+        }
+      ]
+    }
+  }
+}

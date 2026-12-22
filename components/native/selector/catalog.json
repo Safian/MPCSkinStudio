@@ -1,0 +1,126 @@
+{
+  "version": 1,
+  "approved": true,
+  "order": 40,
+  "title": "Selector",
+  "sections": [
+    {
+      "heading": "States: the face of the button shows the chain, the upper two-segment light bar shows the on/off state of the two filters (cyan = on, dim = off)",
+      "images": [
+        {
+          "presentation": "sample",
+          "file": "filter-selector-f1-on-f2-off.png",
+          "alt": "Selector: F1 be, F2 ki",
+          "caption": "F1 be, F2 ki · 56 × 48 px"
+        },
+        {
+          "presentation": "sample",
+          "file": "filter-selector-both-on.png",
+          "alt": "Selector: F1 be, F2 be",
+          "caption": "F1 be, F2 be · 56 × 48 px"
+        },
+        {
+          "presentation": "sample",
+          "file": "filter-selector-both-off.png",
+          "alt": "Selector: Both filters off",
+          "caption": "Both filters off · 56 × 48 px"
+        },
+        {
+          "presentation": "sample",
+          "file": "filter-selector-f1-off-f2-on.png",
+          "alt": "Selector: F1 ki, F2 be",
+          "caption": "F1 ki, F2 be · 56 × 48 px"
+        }
+      ]
+    },
+    {
+      "heading": "Route selector header variant (150 × 40 px, no arrow, value centred)",
+      "images": [
+        {
+          "presentation": "sample",
+          "file": "filter-selector-route-150x40.png",
+          "alt": "Selector route: Active route (Filter 1)",
+          "caption": "Active route (Filter 1) · 150 × 40 px"
+        },
+        {
+          "presentation": "sample",
+          "file": "filter-selector-route-150x40-off.png",
+          "alt": "Selector route: Oscillator off",
+          "caption": "Oscillator off · 150 × 40 px"
+        }
+      ]
+    }
+  ],
+  "dropdown": {
+    "variants": [
+      {
+        "id": "center-none-32",
+        "file": "dropdown-center-none-32.png",
+        "height": "height.small",
+        "width": "header.dropdown.min_width",
+        "value": "Env 1",
+        "placement": "none",
+        "align": "center",
+        "caption": "1 · Value centred, no label, 32 px high (the old Play-panel look; the Header uses the 40 px one)",
+        "alt": "Dropdown: value centred, no label, 32 px"
+      },
+      {
+        "id": "center-none-40",
+        "file": "dropdown-center-none-40.png",
+        "height": "height.intermediate",
+        "width": "header.dropdown.min_width",
+        "value": "Env 1",
+        "placement": "none",
+        "align": "center",
+        "caption": "1 · Value centred, no label, 40 px high (the old Play-panel look; the Header uses the 40 px one)",
+        "alt": "Dropdown: value centred, no label, 40 px"
+      },
+      {
+        "id": "center-none-48",
+        "file": "dropdown-center-none-48.png",
+        "height": "height.medium",
+        "width": "header.dropdown.min_width",
+        "value": "Env 1",
+        "placement": "none",
+        "align": "center",
+        "caption": "1 · Value centred, no label, 48 px high (the old Play-panel look; the Header uses the 40 px one)",
+        "alt": "Dropdown: value centred, no label, 48 px"
+      },
+      {
+        "id": "center-none-40-long",
+        "file": "dropdown-center-none-40-long.png",
+        "width": "header.dropdown.min_width",
+        "value": "Filter 1 Cutoff Modulation Amount",
+        "placement": "none",
+        "align": "center",
+        "height": "height.intermediate",
+        "caption": "1 · long value, 40 px: left-aligned, cut with an ellipsis at the end; the text ends at least selector.dropdown.chevron_gap ({size:selector.dropdown.chevron_gap} px) before the arrow",
+        "alt": "Dropdown: long value cut"
+      },
+      {
+        "id": "above-center",
+        "file": "dropdown-above-center.png",
+        "width": "header.dropdown.min_width",
+        "value": "Percent",
+        "label": "LFO MODE",
+        "placement": "above",
+        "align": "center",
+        "caption": "2 · Label above the box, aligned with the left edge of the box (Label dial-label style); the value is centred in the box, 40 px high",
+        "alt": "Dropdown: label above on the left, value centred",
+        "height": "height.intermediate"
+      },
+      {
+        "id": "above-center-long",
+        "file": "dropdown-above-center-long.png",
+        "width": "header.dropdown.min_width",
+        "value": "Filter 1 Cutoff Modulation Amount",
+        "label": "LFO MODE",
+        "placement": "above",
+        "align": "center",
+        "caption": "2 · label above + long value: left-aligned, cut with an ellipsis, at least chevron_gap ({size:selector.dropdown.chevron_gap} px) before the arrow",
+        "alt": "Dropdown: label above, long value cut",
+        "height": "height.intermediate"
+      }
+    ]
+  }
+}

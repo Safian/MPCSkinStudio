@@ -1,0 +1,1 @@
+../../tools/mpc-device/screen-capture.sh

@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "approved": true,
+  "order": 90,
+  "title": "State text",
+  "sections": [
+    {
+      "heading": "States · {size:active_text.default.width} × {size:active_text.default.height} px",
+      "images": [
+        {
+          "presentation": "sample",
+          "caption": "Bekapcsolva (ON)",
+          "file": "active-text-on.png",
+          "alt": "State text on (ON)"
+        },
+        {
+          "presentation": "sample",
+          "caption": "Kikapcsolva (OFF)",
+          "file": "active-text-off.png",
+          "alt": "State text off (OFF)"
+        },
+        {
+          "presentation": "sample",
+          "caption": "Letiltva (DISABLED)",
+          "file": "active-text-disabled.png",
+          "alt": "State text disabled (DISABLED)"
+        }
+      ]
+    }
+  ]
+}

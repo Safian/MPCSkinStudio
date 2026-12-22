@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "approved": true,
+  "order": 60,
+  "title": "Native name-value field",
+  "sections": [
+    {
+      "images": [
+        {
+          "presentation": "sample",
+          "caption": "Sub · OCT",
+          "file": "catalog-name-value-40.png",
+          "alt": "Native name-value field {size:height.intermediate} px"
+        },
+        {
+          "presentation": "sample",
+          "caption": "Osc · TUNE (name and value inside the field)",
+          "file": "catalog-name-value-inline.png",
+          "alt": "Native rounded field containing the name, separator and value"
+        }
+      ]
+    }
+  ]
+}

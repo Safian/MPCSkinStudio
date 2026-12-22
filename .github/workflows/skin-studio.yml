@@ -1,0 +1,92 @@
+name: Skin Studio
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - uses: astral-sh/setup-uv@v6
+      - name: Linux desktop prerequisites
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev libsecret-1-dev libjsoncpp-dev xvfb xauth
+      - uses: msys2/setup-msys2@v2
+        id: msys2
+        if: runner.os == 'Windows'
+        with:
+          msystem: UCRT64
+          install: mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-ninja
+      - name: Windows native probe compiler
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          MSYS2_LOCATION: ${{ steps.msys2.outputs.msys2-location }}
+        run: |
+          $bin = Join-Path $env:MSYS2_LOCATION 'ucrt64/bin'
+          if (!(Test-Path (Join-Path $bin 'g++.exe'))) { throw 'MSYS2 UCRT compiler is missing' }
+          $bin | Out-File -FilePath $env:GITHUB_PATH -Append
+      - name: Build-time reference generator dependencies
+        shell: bash
+        run: |
+          uv python install 3.13
+          PY="$(uv python find 3.13 --managed-python)"
+          SITE_PACKAGES="$("$PY" -c 'import sysconfig; print(sysconfig.get_path("purelib"))')"
+          uv pip install --python "$PY" --target "$SITE_PACKAGES" -r tools/reference/requirements.txt
+          echo "STUDIO_PY=$PY" >> "$GITHUB_ENV"
+      - name: Resolve Flutter dependencies
+        working-directory: app
+        run: flutter pub get
+      - name: Analyze Flutter app
+        working-directory: app
+        run: flutter analyze --no-fatal-infos
+      - name: Flutter tests
+        working-directory: app
+        run: flutter test
+      - name: Build native preview
+        shell: bash
+        run: |
+          args=()
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            cc="$(cygpath -m "$(command -v gcc)")"
+            cxx="$(cygpath -m "$(command -v g++)")"
+            args=(-G Ninja "-DCMAKE_C_COMPILER=$cc" "-DCMAKE_CXX_COMPILER=$cxx" -DCMAKE_EXE_LINKER_FLAGS=-static)
+          fi
+          cmake -S . -B build-studio -DCMAKE_BUILD_TYPE=Release "${args[@]}"
+          cmake --build build-studio --config Release --target synthyboy_skin_preview --parallel 2
+          renderer="$PWD/build-studio/native/preview/synthyboy_skin_preview"
+          if [[ "$RUNNER_OS" == Windows ]]; then renderer="$renderer.exe"; fi
+          test -f "$renderer"
+          if [[ "$RUNNER_OS" == Windows ]]; then renderer="$(cygpath -w "$renderer")"; fi
+          echo "SYNTHYBOY_GPU_PREVIEW=$renderer" >> "$GITHUB_ENV"
+      - name: Bridge tests
+        shell: bash
+        run: |
+          for test in tools/reference/tests/test_skin_studio*.py; do
+            "$STUDIO_PY" tools/reference/tests/run_bridge.py "$test"
+          done
+      - name: Build self-contained distribution
+        shell: bash
+        run: |
+          "$STUDIO_PY" tools/release/release.py --renderer "$SYNTHYBOY_GPU_PREVIEW" --output studio-dist
+      - name: Smoke test extracted release
+        shell: bash
+        run: |
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            xvfb-run -a "$STUDIO_PY" tools/release/smoke_release.py studio-dist
+          else
+            "$STUDIO_PY" tools/release/smoke_release.py studio-dist
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: skin-studio-${{ matrix.os }}
+          path: studio-dist/

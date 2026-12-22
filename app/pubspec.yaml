@@ -1,0 +1,38 @@
+name: synthyboy_skin_studio
+description: MPC Skin Studio, a cross-platform editor for MPC plugin skins.
+publish_to: none
+version: 0.1.0+1
+environment:
+  sdk: '>=3.13.0 <4.0.0'
+dependencies:
+  code_assets: 2.2.0
+  hooks: 2.2.0
+  native_toolchain_c: 0.19.5
+  ffi: 2.2.0
+  flutter:
+    sdk: flutter
+  flutter_riverpod: 2.6.1
+  file_picker: 10.3.10
+  path: 1.9.1
+  archive: 4.5.2
+  crypto: 3.0.8
+  path_provider: 2.1.6
+  web: 1.1.2
+  material_ui: 1.13.0
+  flutter_secure_storage: 9.2.4
+  dartssh2: ^2.18.0
+  url_launcher: 6.3.2
+  share_plus: 12.0.2
+  speech_to_text: 7.5.0
+  json_schema: ^5.2.3
+  flutter_bloc: ^9.1.4
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: 5.0.0
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/sdk_widgets.json
+    - assets/mpc_screen_capture.sh
+    - assets/app_icon.png

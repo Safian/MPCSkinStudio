@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "approved": false,
+  "order": 78,
+  "title": "ModRow",
+  "sections": [
+    {
+      "images": [
+        {
+          "presentation": "sample",
+          "caption": "ModRow (1280 × 56 px)",
+          "file": "catalog-mod-row.png",
+          "alt": "ModRow 1280 × 56 px"
+        },
+        {
+          "presentation": "sample",
+          "caption": "Inactive",
+          "file": "inactive.png",
+          "alt": "ModRow inactive"
+        }
+      ]
+    }
+  ]
+}

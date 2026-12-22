@@ -1,0 +1,12 @@
+/.reference/
+/CLAUDE.md
+/build*/
+/studio-dist/
+/.venv/
+__pycache__/
+*.pyc
+.DS_Store
+
+/.migration/
+/.studio-release-*/
+/TODO.md

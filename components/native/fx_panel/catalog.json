@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "approved": true,
+  "order": 77,
+  "title": "FxPanel",
+  "sections": [],
+  "fx_panel": {
+    "samples": [
+      {
+        "id": "reverb-panel",
+        "file": "fx-panel-reverb.png",
+        "alt": "Complete 1264 × 452 px FX effect panel with the Reverb layout",
+        "caption": "Effect panel: flat panel frame, cyan title bar, 3 tabs, RACK and left selectors, display window, dials",
+        "kind": "reverb_panel"
+      },
+      {
+        "id": "header-strip",
+        "file": "fx-panel-header.png",
+        "alt": "FX effect panel header: cyan strip, title, MAIN/TONE/MOD tabs, RACK dropdown",
+        "caption": "Header bar (1264 × 56 px): 4 × 32 px marker, 112 × 36 px tabs, 176 × 40 px RACK dropdown",
+        "kind": "header_strip"
+      }
+    ]
+  }
+}

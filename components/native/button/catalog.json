@@ -1,0 +1,68 @@
+{
+  "version": 1,
+  "approved": true,
+  "order": 30,
+  "title": "Button",
+  "sections": [
+    {
+      "heading": "Wave view switch",
+      "images": [
+        {
+          "presentation": "sample",
+          "file": "oscWaveViewButtons.png",
+          "alt": "Single wave active in the upper row and three waves active in the lower row",
+          "caption": "Oscillator wave view · 2D and STACK"
+        }
+      ]
+    }
+  ],
+  "button": {
+    "samples": [
+      {
+        "id": "text-32",
+        "file": "button-32.png",
+        "alt": "Button 32 px, + ADD",
+        "caption": "32 px · + ADD",
+        "height": "height.small",
+        "text": "+ ADD",
+        "state": "enabled"
+      },
+      {
+        "id": "text-40",
+        "file": "button-40.png",
+        "alt": "Button 40 px, + ADD",
+        "caption": "40 px · + ADD",
+        "height": "height.intermediate",
+        "text": "+ ADD",
+        "state": "enabled"
+      },
+      {
+        "id": "text-48",
+        "file": "button-48.png",
+        "alt": "Button 48 px, + ADD",
+        "caption": "48 px · + ADD",
+        "height": "height.medium",
+        "text": "+ ADD",
+        "state": "enabled"
+      },
+      {
+        "id": "text-56",
+        "file": "button-56.png",
+        "alt": "Button 56 px, + ADD",
+        "caption": "56 px · + ADD",
+        "height": "height.high",
+        "text": "+ ADD",
+        "state": "enabled"
+      },
+      {
+        "id": "text-48-disabled",
+        "file": "button-48-disabled.png",
+        "alt": "Button 48 px, disabled",
+        "caption": "48 px · disabled (with the existing inactive tokens)",
+        "height": "height.medium",
+        "text": "+ ADD",
+        "state": "disabled"
+      }
+    ]
+  }
+}

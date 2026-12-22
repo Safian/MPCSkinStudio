@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "approved": true,
+  "order": 75,
+  "title": "FxDialPill",
+  "sections": [],
+  "fx_dial_pill": {
+    "samples": [
+      {
+        "id": "reverb-row",
+        "file": "fx-dial-pill-reverb-row.png",
+        "alt": "Reverb 5 dials (Pre-Delay, Decay, Damp, Width, Mix)",
+        "caption": "Standard vertical dial: name above, 90 px dial, value below",
+        "kind": "reverb_row"
+      },
+      {
+        "id": "variants",
+        "file": "fx-dial-pill-variants.png",
+        "alt": "Unipolar and bipolar dial and the ActiveText switch on and off",
+        "caption": "Variants: unipolar and bipolar dial, the ActiveText switch on and off",
+        "kind": "variants"
+      }
+    ]
+  }
+}

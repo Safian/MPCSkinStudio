@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "approved": true,
+  "order": 76,
+  "title": "BandLane",
+  "sections": [
+    {
+      "images": [
+        {
+          "presentation": "sample",
+          "caption": "Splitter L/M/H: band strip (9-frame FilmStrip sheet, band colour), at most 8 FX cards (power, name, MOVE handle), + ADD ({size:band_lane.height} px high bands)",
+          "file": "catalog-band-lane.png",
+          "alt": "BandLane, three bands"
+        }
+      ]
+    }
+  ]
+}

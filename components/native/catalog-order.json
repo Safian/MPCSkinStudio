@@ -1,0 +1,14 @@
+{
+  "first": [
+    "label",
+    "pan",
+    "level",
+    "button",
+    "selector",
+    "hslider",
+    "fx_chain_tile",
+    "fx_dial_pill",
+    "fx_panel"
+  ],
+  "last": []
+}

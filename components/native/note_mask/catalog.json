@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "approved": true,
+  "order": 51,
+  "title": "NoteMask",
+  "sections": [],
+  "note_mask": {
+    "samples": [
+      {
+        "id": "c-major",
+        "file": "note-mask-c-major.png",
+        "alt": "NoteMask, the notes of C major",
+        "caption": "C D E F G A B on · 600 px wide",
+        "mask": 2741,
+        "width": 600,
+        "state": "enabled"
+      },
+      {
+        "id": "empty",
+        "file": "note-mask-empty.png",
+        "alt": "NoteMask, egy hang sincs bekapcsolva",
+        "caption": "empty set · 600 px wide",
+        "mask": 0,
+        "width": 600,
+        "state": "enabled"
+      },
+      {
+        "id": "pentatonic",
+        "file": "note-mask-pentatonic.png",
+        "alt": "NoteMask, pentatonic scale",
+        "caption": "C D E G A, narrower 490 px",
+        "mask": 661,
+        "width": 490,
+        "state": "enabled"
+      },
+      {
+        "id": "disabled",
+        "file": "note-mask-disabled.png",
+        "alt": "NoteMask letiltva",
+        "caption": "disabled (OFF module) · 600 px wide",
+        "mask": 2741,
+        "width": 600,
+        "state": "disabled"
+      }
+    ]
+  }
+}

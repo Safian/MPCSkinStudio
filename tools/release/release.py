@@ -1,0 +1,152 @@
+#!/usr/bin/env python3
+# Copyright (C) 2026 Safian Szabolcs
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Build and bundle desktop Studio with its reference data and native renderer."""
+
+import argparse
+import hashlib
+from pathlib import Path
+import platform
+import shutil
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[2]
+APP = ROOT / "app"
+PLATFORM = {"darwin": "macos", "win32": "windows", "linux": "linux"}[sys.platform]
+EXE = "synthyboy_skin_preview" + (".exe" if PLATFORM == "windows" else "")
+
+
+def command(args, **kwargs):
+    subprocess.run([str(arg) for arg in args], check=True, **kwargs)
+
+
+def seal_macos_bundle(app, renderer):
+    # The Flutter build signs its own files. Seal again after staging the
+    # reference resources so the extracted app has a valid resource envelope.
+    command(["codesign", "--force", "--sign", "-", renderer])
+    command(["codesign", "--force", "--sign", "-", "--preserve-metadata=entitlements,flags", app])
+    command(["codesign", "--verify", "--deep", "--strict", app])
+
+
+def prepare_reference(repo, temporary):
+    for name in (
+        "components",
+        "docs/screens",
+        "docs/ui-components/screens",
+        "skin",
+        "tools/reference/reference_state",
+    ):
+        shutil.copytree(
+            ROOT / name,
+            repo / name,
+            ignore=shutil.ignore_patterns("*.py", "*.pyc", "__pycache__", ".DS_Store"),
+        )
+    for name in (
+        "REFERENCE_SOURCE",
+        "schemas/skin-tui.schema.json",
+        "schemas/skin-qlinks.schema.json",
+        "LICENSE",
+        "NOTICE",
+        "THIRD_PARTY.md",
+        "docs/params.json",
+        "docs/ui-components/README.md",
+        "shell-mpc/host_list.inc",
+        "shell-mpc/ui/AGENTS.md",
+        "shell-mpc/overlay/overlay_layout.json",
+    ):
+        target = repo / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(ROOT / name, target)
+
+    # Materialize the Studio palette while building so the app opens it as data.
+    archive = temporary / "studio.zip"
+    command([sys.executable, ROOT / "scripts/build-studio-skin.py", archive], cwd=ROOT, timeout=600)
+    command(
+        [
+            sys.executable,
+            "-c",
+            "from skin_package import import_archive; import sys; "
+            "import_archive(sys.argv[1], sys.argv[2])",
+            archive,
+            repo / "studio-reference",
+        ],
+        cwd=ROOT / "tools/reference",
+        timeout=120,
+    )
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--renderer", type=Path, required=True)
+    parser.add_argument("--flutter", default="flutter")
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--offline", action="store_true")
+    args = parser.parse_args()
+    flutter = shutil.which(args.flutter)
+    if not flutter:
+        parser.error("Flutter SDK not found; pass --flutter /path/to/flutter")
+    output = args.output.resolve()
+    if output.exists() or not args.renderer.is_file():
+        parser.error("Use a new output path and a built renderer")
+
+    bootstrap = [sys.executable, APP / "bootstrap.py", "--flutter", flutter]
+    if args.offline:
+        bootstrap.append("--offline")
+    command(bootstrap)
+    command([flutter, "build", PLATFORM, "--release"], cwd=APP)
+
+    if PLATFORM == "macos":
+        built = next((APP / "build/macos/Build/Products/Release").glob("*.app"))
+    elif PLATFORM == "windows":
+        built = APP / "build/windows/x64/runner/Release"
+    else:
+        machine = platform.machine().lower()
+        arch = {"aarch64": "arm64", "arm64": "arm64", "x86_64": "x64", "amd64": "x64", "riscv64": "riscv64"}.get(machine)
+        if not arch:
+            parser.error(f"Unsupported Linux architecture: {machine}")
+        built = APP / "build/linux" / arch / "release/bundle"
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=output.parent, prefix=".studio-release-") as tmp:
+        temp = Path(tmp)
+        bundle = temp / "Studio"
+        if PLATFORM == "macos":
+            app = bundle / built.name
+            shutil.copytree(built, app, symlinks=True)
+            runtime = app / "Contents/Resources/studio-runtime"
+        else:
+            shutil.copytree(built, bundle, symlinks=True)
+            runtime = bundle / "studio-runtime"
+        runtime.mkdir(parents=True)
+        prepare_reference(runtime / "repo", temp)
+        renderer = runtime / EXE
+        shutil.copy2(args.renderer, renderer)
+        if PLATFORM == "macos":
+            seal_macos_bundle(app, renderer)
+
+        output.mkdir()
+        if PLATFORM == "macos":
+            archive = output / "MPC-Skin-Studio-macos.zip"
+            command(["ditto", "-c", "-k", "--sequesterRsrc", "--keepParent", app, archive])
+        elif PLATFORM == "windows":
+            archive = Path(
+                shutil.make_archive(str(output / "MPC-Skin-Studio-windows"), "zip", root_dir=bundle)
+            )
+        else:
+            archive = Path(
+                shutil.make_archive(str(output / "MPC-Skin-Studio-linux"), "gztar", root_dir=bundle)
+            )
+        with archive.open("rb") as source:
+            digest = hashlib.sha256()
+            for block in iter(lambda: source.read(1024 * 1024), b""):
+                digest.update(block)
+            digest = digest.hexdigest()
+        (output / (archive.name + ".sha256")).write_text(
+            f"{digest}  {archive.name}\n", encoding="ascii"
+        )
+        print(archive)
+
+
+if __name__ == "__main__":
+    main()

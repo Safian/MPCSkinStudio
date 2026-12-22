@@ -1,0 +1,154 @@
+{
+  "version": 1,
+  "approved": true,
+  "order": 5,
+  "title": "Label",
+  "sections": [],
+  "label": {
+    "variants": [
+      {
+        "id": "screen-title",
+        "label": "screenTitle (page title)",
+        "text": "OSC A",
+        "font": "font.page_title",
+        "unit": "em",
+        "colour": "text.value",
+        "case": "Original",
+        "file": "label-screen-title.png",
+        "alt": "screenTitle: page title, font.page_title"
+      },
+      {
+        "id": "block-title",
+        "label": "Block title (panel)",
+        "text": "UNISON",
+        "font": "panel.title:font",
+        "unit": "tui",
+        "colour": "text.caption",
+        "case": "Original",
+        "file": "label-block-title.png",
+        "alt": "Block title in the style of the panel heading"
+      },
+      {
+        "id": "block-title-tune",
+        "label": "Block title (TUNE header)",
+        "text": "TUNE",
+        "font": "font.small",
+        "unit": "tui",
+        "colour": "text.label",
+        "case": "Original",
+        "file": "label-block-title-tune.png",
+        "alt": "Block title in the style of the Tune header"
+      },
+      {
+        "id": "dial-caption",
+        "label": "Dial label",
+        "text": "LEVEL",
+        "font": "pan.sub_dial_definition.style.font.height",
+        "unit": "tui",
+        "colour": "text.caption",
+        "case": "Upper Case",
+        "file": "label-dial-caption.png",
+        "alt": "Dial label (PAN/LEVEL)"
+      },
+      {
+        "id": "dial-value",
+        "label": "Dial value",
+        "text": "50%",
+        "font": "pan.sub_dial_definition.value",
+        "unit": "tui",
+        "colour": "text.value",
+        "case": "Original",
+        "file": "label-dial-value.png",
+        "alt": "Dial value: 50%"
+      },
+      {
+        "id": "dial-value-pan",
+        "label": "Dial value (Pan)",
+        "text": "L 100",
+        "font": "pan.sub_dial_definition.value",
+        "unit": "tui",
+        "colour": "text.value",
+        "case": "Original",
+        "file": "label-dial-value-pan.png",
+        "alt": "Dial value: L 100"
+      }
+    ],
+    "dial_sizes": [
+      {
+        "id": "36",
+        "label": "36 px",
+        "token": "label.dial.36"
+      },
+      {
+        "id": "40",
+        "label": "40 px (kompakt)",
+        "token": "label.dial.40"
+      },
+      {
+        "id": "48",
+        "label": "48 px",
+        "token": "label.dial.48"
+      },
+      {
+        "id": "56",
+        "label": "56 px",
+        "token": "label.dial.56"
+      },
+      {
+        "id": "90",
+        "label": "90 px (normal)",
+        "token": "label.dial.90"
+      }
+    ],
+    "dial_examples": [
+      {
+        "id": "lent-enabled",
+        "layout": "bottom",
+        "state": "enabled",
+        "file": "label-dial-48-lent-enabled.png",
+        "alt": "48 px dial, below, enabled",
+        "caption": "Below: only the value under the dial · enabled"
+      },
+      {
+        "id": "lent-disabled",
+        "layout": "bottom",
+        "state": "disabled",
+        "file": "label-dial-48-lent-disabled.png",
+        "alt": "48 px dial, below, disabled",
+        "caption": "Below: only the value under the dial · disabled"
+      },
+      {
+        "id": "fent-lent-enabled",
+        "layout": "top",
+        "state": "enabled",
+        "file": "label-dial-48-fent-lent-enabled.png",
+        "alt": "48 px dial, above and below, enabled",
+        "caption": "Above and below: label over the dial, value under it · enabled"
+      },
+      {
+        "id": "fent-lent-disabled",
+        "layout": "top",
+        "state": "disabled",
+        "file": "label-dial-48-fent-lent-disabled.png",
+        "alt": "48 px dial, above and below, disabled",
+        "caption": "Above and below: label over the dial, value under it · disabled"
+      },
+      {
+        "id": "jobbra-enabled",
+        "layout": "right",
+        "state": "enabled",
+        "file": "label-dial-48-jobbra-enabled.png",
+        "alt": "48 px dial, right, enabled",
+        "caption": "Right: label with the value under it, beside the dial · enabled"
+      },
+      {
+        "id": "jobbra-disabled",
+        "layout": "right",
+        "state": "disabled",
+        "file": "label-dial-48-jobbra-disabled.png",
+        "alt": "48 px dial, right, disabled",
+        "caption": "Right: label with the value under it, beside the dial · disabled"
+      }
+    ]
+  }
+}
