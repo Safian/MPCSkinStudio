@@ -1,8 +1,17 @@
 name: Skin Studio
 on:
   workflow_dispatch:
+    inputs:
+      package_only:
+        description: 'Skip analyze/test gates and build portable release packages only'
+        type: boolean
+        default: false
+      release_tag:
+        description: 'Optional GitHub release tag to upload built archives to (e.g. v0.1.0)'
+        type: string
+        default: ''
 permissions:
-  contents: read
+  contents: write
 jobs:
   desktop:
     strategy:
@@ -47,9 +56,11 @@ jobs:
         working-directory: app
         run: flutter pub get
       - name: Analyze Flutter app
+        if: ${{ !inputs.package_only }}
         working-directory: app
         run: flutter analyze --no-fatal-infos
       - name: Flutter tests
+        if: ${{ !inputs.package_only }}
         working-directory: app
         run: flutter test
       - name: Build native preview
@@ -69,6 +80,7 @@ jobs:
           if [[ "$RUNNER_OS" == Windows ]]; then renderer="$(cygpath -w "$renderer")"; fi
           echo "SYNTHYBOY_GPU_PREVIEW=$renderer" >> "$GITHUB_ENV"
       - name: Bridge tests
+        if: ${{ !inputs.package_only }}
         shell: bash
         run: |
           for test in tools/reference/tests/test_skin_studio*.py; do
@@ -79,6 +91,7 @@ jobs:
         run: |
           "$STUDIO_PY" tools/release/release.py --renderer "$SYNTHYBOY_GPU_PREVIEW" --output studio-dist
       - name: Smoke test extracted release
+        if: ${{ !inputs.package_only }}
         shell: bash
         run: |
           if [[ "$RUNNER_OS" == Linux ]]; then
@@ -86,6 +99,13 @@ jobs:
           else
             "$STUDIO_PY" tools/release/smoke_release.py studio-dist
           fi
+      - name: Upload to GitHub Release
+        if: ${{ inputs.release_tag != '' && matrix.os != 'macos-latest' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          gh release upload "${{ inputs.release_tag }}" studio-dist/MPC-Skin-Studio-* --clobber
       - uses: actions/upload-artifact@v4
         with:
           name: skin-studio-${{ matrix.os }}
