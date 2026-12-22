@@ -19,6 +19,7 @@ import '../core/lossless_json.dart';
 import '../core/plugin_export_layout.dart';
 import '../core/studio_log.dart';
 import '../image_candidate.dart';
+import 'mpc_screen_capture.dart';
 import 'xl_frames.dart';
 import 'xl_plan.dart' show digest, protectedArt, visualContract;
 import 'xl_screen.dart';
@@ -357,7 +358,7 @@ if test -r /proc/asound/seq/clients; then head -n 40 /proc/asound/seq/clients; f
   }
 
   Stream<XlScreen> watchXlScreen() async* {
-    final capture = await rootBundle.loadString('assets/mpc_screen_capture.txt');
+    const capture = mpcScreenCaptureScript;
     if (detectedModel == null && remoteTouchBinary == null) {
       await modelName();
     }

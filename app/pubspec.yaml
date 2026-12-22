@@ -34,5 +34,4 @@ flutter:
   uses-material-design: true
   assets:
     - assets/sdk_widgets.json
-    - assets/mpc_screen_capture.txt
     - assets/app_icon.png
