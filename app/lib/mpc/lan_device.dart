@@ -357,7 +357,7 @@ if test -r /proc/asound/seq/clients; then head -n 40 /proc/asound/seq/clients; f
   }
 
   Stream<XlScreen> watchXlScreen() async* {
-    final capture = await rootBundle.loadString('assets/mpc_screen_capture.sh');
+    final capture = await rootBundle.loadString('assets/mpc_screen_capture.txt');
     if (detectedModel == null && remoteTouchBinary == null) {
       await modelName();
     }
