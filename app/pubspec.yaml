@@ -1,7 +1,7 @@
 name: synthyboy_skin_studio
 description: MPC Skin Studio, a cross-platform editor for MPC plugin skins.
 publish_to: none
-version: 0.1.0+1
+version: 0.1.0+2
 environment:
   sdk: '>=3.13.0 <4.0.0'
 dependencies:
