@@ -2,7 +2,7 @@
 
 ## 0.8.1 alpha
 
-The current release stage is experimental alpha. To participate, see [Contributing](../CONTRIBUTING.md).
+The current release stage is experimental alpha. To participate, see [Contributing](https://github.com/Safian/SynthyBoy/blob/main/CONTRIBUTING.md).
 
 ### Presets and projects
 

@@ -6,4 +6,4 @@ The `note_mask` size tokens set the dimensions. `components/native/note_mask/not
 
 The piano binds `Note0` through `Note11` to the note-mask bank. A tap changes one bit of `transpose_snap` and preserves the Snap Note bit. Editing the set selects Custom. An empty set turns snapping off.
 
-See the [component catalogue entry](../../components/native/note_mask/catalog.json) and the [component test](../../scripts/tests/test_native_note_mask.py).
+See the [component catalogue entry](../../components/native/note_mask/catalog.json) and the [component test](https://github.com/Safian/SynthyBoy/blob/main/scripts/tests/test_native_note_mask.py).

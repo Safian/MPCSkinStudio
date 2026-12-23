@@ -1,6 +1,6 @@
 # Macros screen
 
-**Tab:** Macros (`macros`, function key Play, second sub-tab): one tab body. **Hardware capture:** pending; see the [Macros control reference](../../usermanual/controls/macros.md) and its four linked subviews.
+**Tab:** Macros (`macros`, function key Play, second sub-tab): one tab body. **Hardware capture:** pending; see the [Macros control reference](https://github.com/Safian/SynthyBoy/blob/main/docs/usermanual/controls/macros.md) and its four linked subviews.
 
 ## What it shows
 

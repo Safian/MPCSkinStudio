@@ -6,7 +6,7 @@ A C++17 engine serves the standalone MPC VST2 plugin and offline tools through t
 
 ## 2. Factory content
 
-See the [factory catalogue and license](usermanual/factory-content.md). The pack manifest and each preset record their license and author.
+See the [factory catalogue and license](https://github.com/Safian/SynthyBoy/blob/main/docs/usermanual/factory-content.md). The pack manifest and each preset record their license and author.
 
 ## 3. Multiwave sound engine
 
@@ -47,7 +47,7 @@ One host process runs several plugin instances, and nothing in the host owns the
 | `core/engine/fx/fx_module.h`, `core/engine/fx/fx_modules.cpp` | the effect worker thread and its single instance | one helper thread for the heavy effects of all instances |
 | `core/engine/synth_engine.h`, `core/engine/synth_engine.cpp` | the effect worker thread of an engine | a thread, owned by the engine object (no process-wide state) |
 | `core/engine/osc/lib_osc.cpp`, `core/spectral/src/kernels.cpp`, `core/spectral/src/spectral.cpp` | "built" flags of constant tables, id counters | tables computed once on first use and only read afterwards |
-| `core/spectral/include/synthyboy/spectral/start_cache.h` | the start-frame cache | shared, lock free ([spectral start](dsp-knowledge/spectral-start.md)) |
+| `core/spectral/include/synthyboy/spectral/start_cache.h` | the start-frame cache | shared, lock free ([spectral start](https://github.com/Safian/SynthyBoy/blob/main/docs/dsp-knowledge/spectral-start.md)) |
 | `core/src/user_content.cpp` | the counter that names imports | unique names across instances |
 | `core/include/synthyboy/helper_thread_hook.h` | the thread start hook | the shell sets its thread policy once for every helper thread |
 | `core/include/synthyboy/aa_switch.h`, `core/include/synthyboy/measure_switch.h` | measurement switches | A/B switches of a measuring build |
@@ -55,7 +55,7 @@ One host process runs several plugin instances, and nothing in the host owns the
 
 ### 3.2 Oscillators
 
-Four oscillator slots select Wavetable, Sample, Granular, Spectral, Multisample or Sub, alongside a noise source. Wavetable playback selects band-limited mip levels per note and can interpolate frames. Multiple unison voices use selectable blend and spread laws and deterministic phase randomization. The two warp stages and spectral morph are described in [oscillator controls](usermanual/en/oscillators.md) and [antialiasing](dsp-knowledge/antialiasing.md).
+Four oscillator slots select Wavetable, Sample, Granular, Spectral, Multisample or Sub, alongside a noise source. Wavetable playback selects band-limited mip levels per note and can interpolate frames. Multiple unison voices use selectable blend and spread laws and deterministic phase randomization. The two warp stages and spectral morph are described in [oscillator controls](https://github.com/Safian/SynthyBoy/blob/main/docs/usermanual/en/oscillators.md) and [antialiasing](https://github.com/Safian/SynthyBoy/blob/main/docs/dsp-knowledge/antialiasing.md).
 
 ### 3.3 Wavetable editor
 
@@ -63,24 +63,24 @@ Four oscillator slots select Wavetable, Sample, Granular, Spectral, Multisample 
 
 ### 3.4 Filters
 
-Two voice filters can run in series, parallel or split routing. Models include classic analog, ladder, SVF, diode, comb, phaser and formant. See the [user controls](usermanual/en/filters.md), [DSP filter facts](dsp-knowledge/filters.md) and [additional filter catalogue](../core/filters-extra/CATALOGUE.md).
+Two voice filters can run in series, parallel or split routing. Models include classic analog, ladder, SVF, diode, comb, phaser and formant. See the [user controls](https://github.com/Safian/SynthyBoy/blob/main/docs/usermanual/en/filters.md), [DSP filter facts](https://github.com/Safian/SynthyBoy/blob/main/docs/dsp-knowledge/filters.md) and [additional filter catalogue](../core/filters-extra/CATALOGUE.md).
 
 ### 3.5 Modulation and effects
 
-- **Modulation:** route a source to a parameter through the [matrix](usermanual/en/mod-matrix.md). Source choices and modulatable destinations derive from the [core parameter metadata](params.json). A route that would close a dependency cycle stays unwired.
-- **Effects:** the [racks and splitters](usermanual/en/fx.md) share an instance pool. The [FX budget](dsp-knowledge/fx-budget.md) controls admission on tier low.
+- **Modulation:** route a source to a parameter through the [matrix](https://github.com/Safian/SynthyBoy/blob/main/docs/usermanual/en/mod-matrix.md). Source choices and modulatable destinations derive from the [core parameter metadata](params.json). A route that would close a dependency cycle stays unwired.
+- **Effects:** the [racks and splitters](https://github.com/Safian/SynthyBoy/blob/main/docs/usermanual/en/fx.md) share an instance pool. The [FX budget](https://github.com/Safian/SynthyBoy/blob/main/docs/dsp-knowledge/fx-budget.md) controls admission on tier low.
 - **Voices:** note IDs track legato, portamento, same-note handling and voice stealing. The requested polyphony is subject to the tier and device caps.
 
-The optional [external modulation client](usermanual/en/modulation.md#external-mpc-destinations) is a standalone shell integration, never an engine dependency. It uses the existing readout and a saved slot destination with explicit per-project runtime arming; a missing external service leaves the core and normal plugin behavior unchanged. The in-process SynthyBoy endpoint bus uses the same picker and a directed instance graph; the project chunk stores its instance identity. See the modulation contract for ownership, cycle checks and re-arming. The optional [Clip Bridge](usermanual/en/lfos.md) is also shell-only: a selected clip snapshot becomes a normal drawn LFO shape through the existing editor and content commit, and stored preset notes can be explicitly appended to the native clip. Neither add-in is a core or package dependency.
+The optional [external modulation client](https://github.com/Safian/SynthyBoy/blob/main/docs/usermanual/en/modulation.md#external-mpc-destinations) is a standalone shell integration, never an engine dependency. It uses the existing readout and a saved slot destination with explicit per-project runtime arming; a missing external service leaves the core and normal plugin behavior unchanged. The in-process SynthyBoy endpoint bus uses the same picker and a directed instance graph; the project chunk stores its instance identity. See the modulation contract for ownership, cycle checks and re-arming. The optional [Clip Bridge](https://github.com/Safian/SynthyBoy/blob/main/docs/usermanual/en/lfos.md) is also shell-only: a selected clip snapshot becomes a normal drawn LFO shape through the existing editor and content commit, and stored preset notes can be explicitly appended to the native clip. Neither add-in is a core or package dependency.
 
 ### 3.6 Quality tiers (platform scaling)
 
-The per-instance `Quality` goes to `IEngine::prepare` or `setQuality`. See [engine tier defaults](QUALITY.md), [MPC device profiles](MPC.md#quality-profile-per-device), and [what the device caps do](usermanual/quality-and-devices.md).
+The per-instance `Quality` goes to `IEngine::prepare` or `setQuality`. See [engine tier defaults](QUALITY.md), [MPC device profiles](https://github.com/Safian/SynthyBoy/blob/main/docs/MPC.md#quality-profile-per-device), and [what the device caps do](https://github.com/Safian/SynthyBoy/blob/main/docs/usermanual/quality-and-devices.md).
 
 ### 3.7 Real-time rules and tests
 
 - No `new/delete/malloc`, no `std::mutex`, no file or syslog calls in `Engine::process`. Unit test links a `malloc` hook and fails on any allocation during `process`, for each tier and for state/preset changes during playback.
-- See [test gates](dsp-knowledge/testing.md#which-check-runs-when) for CI, host and sanitizer coverage.
+- See [test gates](https://github.com/Safian/SynthyBoy/blob/main/docs/dsp-knowledge/testing.md#which-check-runs-when) for CI, host and sanitizer coverage.
 - Determinism test: same preset + same notes → bit-identical output on repeated runs, and within a tolerance across SIMD/scalar paths.
 - Denormals: handled in the shell (`ScopedNoDenormals` / MXCSR / FPSCR flags) and by the core's own flush where recursion exists.
 
@@ -143,7 +143,7 @@ A **ContentPack** is a directory/zip with `contentpack.json` + data files, descr
 
 A wavetable pack (`kind` `wavetables`) is listed by the plugin's wavetable browser: the optional `category` and `title` of a `files` entry name the category the table is listed under and the name it is shown with (default: the first folder of `path`, else the pack's `name`; the file name without its extension; at most 63 bytes each). A manifest without them reads as before. The player's own tables need no pack: `.wav` files in `SynthyBoy/Wavetables/<Category>/` on the SD card, a USB drive or the plugin's `Content` folder are listed too.
 
-Rules: the plugin never downloads anything; it **looks up** installed packs (location: the plugin folder `Content/`) and **tolerates absence** (built-in minimal wavetables, built-in "Init" preset, `missing_content` flag). Delete / restore is a file operation owned by the host. Packs are versioned independently from the plugin; the loader rejects unsupported `schemaVersion` values and stores `requires_plugin` as metadata. The plugin checks the hashes of loaded files. See [package layout](MPC.md#package-layout) for shipped content.
+Rules: the plugin never downloads anything; it **looks up** installed packs (location: the plugin folder `Content/`) and **tolerates absence** (built-in minimal wavetables, built-in "Init" preset, `missing_content` flag). Delete / restore is a file operation owned by the host. Packs are versioned independently from the plugin; the loader rejects unsupported `schemaVersion` values and stores `requires_plugin` as metadata. The plugin checks the hashes of loaded files. See [package layout](https://github.com/Safian/SynthyBoy/blob/main/docs/MPC.md#package-layout) for shipped content.
 
 ### 5.1 Content store and user content
 

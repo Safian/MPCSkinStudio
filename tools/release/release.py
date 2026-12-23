@@ -84,6 +84,9 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--offline", action="store_true")
     args = parser.parse_args()
+    # Dead or private links in the published tree stop the release.
+    command([sys.executable, ROOT / "tools/release/check-public-links.py", "--root", ROOT, "--self", "Safian/MPCSkinStudio",
+             "--exclude", "^app/test/"])
     flutter = shutil.which(args.flutter)
     if not flutter:
         parser.error("Flutter SDK not found; pass --flutter /path/to/flutter")

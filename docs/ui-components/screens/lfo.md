@@ -39,4 +39,4 @@ LFO, PLAY state (at most four groups of four, hidden controls close up): RATE (R
 
 `shell-mpc/overlay/lfo_ui.h`, `lfo_layout.h`, `lfo_shape_files.h`, `native_marker_covers.h`; `native_lfo_controls.h`, `native_lfo_editor.h`, `native_lfo_detail.h`, `native_lfo_pick.h`.
 
-The existing MORE → COPY menu also offers [native clip import](../../usermanual/en/lfos.md) through the instance’s asynchronous worker; the editor consumes only a matching ticket in the unchanged LFO/preset/shape context. There are no new skin handles.
+The existing MORE → COPY menu also offers [native clip import](https://github.com/Safian/SynthyBoy/blob/main/docs/usermanual/en/lfos.md) through the instance’s asynchronous worker; the editor consumes only a matching ticket in the unchanged LFO/preset/shape context. There are no new skin handles.

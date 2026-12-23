@@ -1,6 +1,6 @@
 # Naming: "SynthyBoy"
 
-The product is called **SynthyBoy**. VST is a registered trademark of Steinberg Media Technologies GmbH and identifies the plugin format. The [README](../README.md#feedback) links to the community repository.
+The product is called **SynthyBoy**. VST is a registered trademark of Steinberg Media Technologies GmbH and identifies the plugin format. The [README](https://github.com/Safian/SynthyBoy/blob/main/README.md#feedback) links to the community repository.
 
 ## Rules
 

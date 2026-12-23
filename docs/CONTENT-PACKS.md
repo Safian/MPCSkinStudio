@@ -1,6 +1,6 @@
 # Installed content packs
 
-A pack contains the files and a [`contentpack.json` manifest](../schemas/contentpack.schema.json) identifying its license, attribution, ID and SHA-256 hashes. The [factory catalogue](usermanual/factory-content.md) owns the shipped contents and license. See [architecture](ARCHITECTURE.md#5-content-packs) for references and missing content.
+A pack contains the files and a [`contentpack.json` manifest](../schemas/contentpack.schema.json) identifying its license, attribution, ID and SHA-256 hashes. The [factory catalogue](https://github.com/Safian/SynthyBoy/blob/main/docs/usermanual/factory-content.md) owns the shipped contents and license. See [architecture](ARCHITECTURE.md#5-content-packs) for references and missing content.
 
 ## Wavetable files
 

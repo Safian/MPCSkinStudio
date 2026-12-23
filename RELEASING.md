@@ -5,6 +5,7 @@ MPC Skin Studio is delivered as a desktop app through GitHub Releases. The edito
 ## Candidate build
 
 1. Set the version in `app/pubspec.yaml` and name the supported SynthyBoy reference state (the vendored files) in the release notes. Describe compatible plugin versions and import limitations in the release notes.
+   Run `python3 tools/release/check-public-links.py --root . --self Safian/MPCSkinStudio --exclude "^app/test/"` (`release.py` runs it too); add `--extra NOTES.md` for the release notes.
 2. On release verification (when requested per `AGENTS.md`), run the [local checks](docs/studio/delivery.md#tests-and-acceptance) and package on each supported desktop OS. Record OS versions and architectures alongside each archive and its SHA-256 file. GitHub CI is disabled.
 3. Extract each archive on a clean target machine without a developer checkout or system Python. Launch the editor, open a reference skin, edit a control, preview it, save and reopen the project, and export a skin. Test activation on a compatible MPC separately before claiming hardware compatibility. Check the [editing and deployment scope](docs/studio/delivery.md).
 4. Review the packaged licenses and dependency notices, including Flutter and the native libraries. Release notes should explain how to report bugs and that sending document context to an AI provider requires user approval.

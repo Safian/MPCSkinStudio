@@ -1,10 +1,10 @@
 # Audio quality gates
 
-What is current for the MPC product: the tier table (what each quality tier caps or bypasses). The measurements of earlier engines are not kept here; the DSP facts are in [dsp-knowledge](dsp-knowledge/README.md), the numbers in [PERFORMANCE.md](PERFORMANCE.md).
+What is current for the MPC product: the tier table (what each quality tier caps or bypasses). The measurements of earlier engines are not kept here; the DSP facts are in [dsp-knowledge](https://github.com/Safian/SynthyBoy/blob/main/docs/dsp-knowledge/README.md), the numbers in [PERFORMANCE.md](PERFORMANCE.md).
 
 ## Tiers and the modules
 
-The core has three per-instance tiers defined by [`qualityForTier`](../core/include/synthyboy/quality.h). The MPC shell applies a [device profile](MPC.md#quality-profile-per-device) on top. Tiers cap or bypass processing without changing saved parameters. The low tier uses the [FX cost budget](dsp-knowledge/fx-budget.md).
+The core has three per-instance tiers defined by [`qualityForTier`](../core/include/synthyboy/quality.h). The MPC shell applies a [device profile](https://github.com/Safian/SynthyBoy/blob/main/docs/MPC.md#quality-profile-per-device) on top. Tiers cap or bypass processing without changing saved parameters. The low tier uses the [FX cost budget](https://github.com/Safian/SynthyBoy/blob/main/docs/dsp-knowledge/fx-budget.md).
 
 ### Tier defaults
 
@@ -18,4 +18,4 @@ The core has three per-instance tiers defined by [`qualityForTier`](../core/incl
 | Effects (all 16 enabled, including racks and splitters) | chain-order budget | unlimited | unlimited | `test_fx`, `test_synth_engine` |
 | Tuning, key scale, MPE, curves, custom LFO shapes, oscillator mapping | no tier dependence | | | `test_engine` |
 
-For the economy algorithms and how they affect sound, see [low-tier sound differences](MPC.md#sound-differences-at-tier-low).
+For the economy algorithms and how they affect sound, see [low-tier sound differences](https://github.com/Safian/SynthyBoy/blob/main/docs/MPC.md#sound-differences-at-tier-low).

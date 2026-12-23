@@ -1,6 +1,6 @@
 # The native component library of the SynthyBoy MPC plugin
 
-Find the [per-screen bindings](screens/README.md), [native component maintenance rules](../../components/AGENTS.md) and [GPU display architecture](../dsp-knowledge/mpc-display.md).
+Find the [per-screen bindings](screens/README.md), [native component maintenance rules](../../components/AGENTS.md) and [GPU display architecture](https://github.com/Safian/SynthyBoy/blob/main/docs/dsp-knowledge/mpc-display.md).
 
 ## Maintaining the picture catalogue
 

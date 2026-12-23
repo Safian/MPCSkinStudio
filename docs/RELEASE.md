@@ -34,18 +34,18 @@ Set `stage` to the extracted plugin folder, `open_mpc_tools` to the Open MPC too
 
 ```sh
 python3 "$open_mpc_tools/release.py" --so "$stage/VST/$binary" --skin "$stage" \
-  --entry "$entry" --version "$version" --repo Safian/SynthyBoyVST \
+  --entry "$entry" --version "$version" --repo Safian/SynthyBoy \
   --license AGPL-3.0-or-later --so-path "VST/$binary" -o dist/
 ```
 
-Check each resulting ZIP with `tools/catalog_check.py ARCHIVE --catalog --expect-id synthyboy --expect-repo Safian/SynthyBoyVST`. Both archives and the registry entry use the same catalog ID. Record the SHA-256 of each ZIP. Before publishing, run the installer and uninstaller on each target. Check sound, factory preset loading, page changes, Q-Link input, and saving and reopening a test project. Record the release CPU measurements in the [measurement register](measurements/README.md). Record the checked combinations of plugin version, device and firmware in `tested.json` at the public repository root.
+Check each resulting ZIP with `tools/catalog_check.py ARCHIVE --catalog --expect-id synthyboy --expect-repo Safian/SynthyBoy`. Both archives and the registry entry use the same catalog ID. Record the SHA-256 of each ZIP. Before publishing, run the installer and uninstaller on each target. Check sound, factory preset loading, page changes, Q-Link input, and saving and reopening a test project. Record the release CPU measurements in the [measurement register](https://github.com/Safian/SynthyBoy/blob/main/docs/measurements/README.md). Record the checked combinations of plugin version, device and firmware in `tested.json` at the public repository root.
 
 ### Packaging with package-mpc-release.py
 
 From a clean source revision with the MPC SDK configured:
 
 ```sh
-scripts/release-candidate.sh --source-url https://github.com/Safian/SynthyBoyVST
+scripts/release-candidate.sh --source-url https://github.com/Safian/SynthyBoy
 ```
 
 This runs the full suite, including the native packaging tests and `shell-mpc/accept.py`, builds both architectures, and runs `scripts/package-mpc-release.py`. To package an already built plugin folder, pass it to the packager with `--plugin-dir`, `--out` and `--source-url`. Use `--arch all|armv7|aarch64` to select the archives.
@@ -70,7 +70,7 @@ On any verification failure, the script aborts with a descriptive error message 
 
 The output consists of `SynthyBoy-MPC-<version>-armv7.zip` and `SynthyBoy-MPC-<version>-aarch64.zip`, each holding exactly the single top-level plugin folder `Safian - VST - SynthyBoy/` with architecture-tailored `INSTALL.txt` and `LICENSE` included inside the folder. The archives are reproducible (sorted entries, fixed timestamps, macOS metadata files such as `._*` and `.DS_Store` excluded) and accompanied by `<zip>.sha256`.
 
-The included `INSTALL.txt` gives the [installation procedure](usermanual/INSTALL.md), release source URL and license.
+The included `INSTALL.txt` gives the [installation procedure](https://github.com/Safian/SynthyBoy/blob/main/docs/usermanual/INSTALL.md), release source URL and license.
 
 ## Exporting the public source
 

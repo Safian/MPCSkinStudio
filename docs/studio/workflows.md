@@ -53,4 +53,4 @@ For downloaded or native skins without a host-exported catalogue, `ParameterCata
 
 On mobile, finish editing the active field before leaving the editor. If a save fails, retry from the save status. For a revision conflict, keep a separate copy before reopening the project.
 
-The canvas and project thumbnails use the same catalogue defaults and saved mock overrides. Live readings are transient. [Using project mocks](usermanual/README.md#preview-values) covers the controls.
+The canvas and project thumbnails use the same catalogue defaults and saved mock overrides. Live readings are transient. [Using project mocks](usermanual/README.md#q-links--preview-values) covers the controls.

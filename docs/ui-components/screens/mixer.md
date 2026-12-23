@@ -1,6 +1,6 @@
 # Mixer screen
 
-**Tab:** Mix (`mixer`, function key Mix): one tab body of ten channel strips; no peek tab bar. The [manual](../../usermanual/en/mixer.md) shows the current layout preview; the hardware capture is pending.
+**Tab:** Mix (`mixer`, function key Mix): one tab body of ten channel strips; no peek tab bar. The [manual](https://github.com/Safian/SynthyBoy/blob/main/docs/usermanual/en/mixer.md) shows the current layout preview; the hardware capture is pending.
 
 ## What it shows
 
@@ -12,7 +12,7 @@ Ten strips left to right: A, B, C, D, NOISE, F1, F2, BUS 1, BUS 2 and MAIN. Each
 
 ## Data
 
-Blocks of `shell-mpc/native_ui_params.h`: `kMixerControl` (`mixer::kSolo`, `kMute`), `kMixerSoloVisual`, `kMixerMuteVisual`, `kMixerStereoBase` (PeakL, PeakR, HoldL, HoldR, ClipL, ClipR per strip). Faders, pans, sends and destinations bind engine parameters directly. The shell checks generator power again at each Mixer native edit and Q-Link write, rather than relying on the last painted control. Mixer-owned destination lists retain their opener provenance and disallow a selection after the generator is switched off. Direct parameter writes share the VST setParameter path with automation; the inactive-generator guard applies while the Mixer is active, and ordinary off-page writes remain available. The display owner formats direct native values with units and PAN direction. Solo/Mute controls write engine masks, persisted in `ParamValues::mixerMute` / `mixerSolo`; a state without either mask clears it. The shared C++ routing helper is the only owner of derived Solo/Mute visual states. Live routing telemetry describes the effective audio paths of active voices; the authored routing is the fallback before matching telemetry arrives. See [FX modulation](../../dsp-knowledge/fx-modulation.md).
+Blocks of `shell-mpc/native_ui_params.h`: `kMixerControl` (`mixer::kSolo`, `kMute`), `kMixerSoloVisual`, `kMixerMuteVisual`, `kMixerStereoBase` (PeakL, PeakR, HoldL, HoldR, ClipL, ClipR per strip). Faders, pans, sends and destinations bind engine parameters directly. The shell checks generator power again at each Mixer native edit and Q-Link write, rather than relying on the last painted control. Mixer-owned destination lists retain their opener provenance and disallow a selection after the generator is switched off. Direct parameter writes share the VST setParameter path with automation; the inactive-generator guard applies while the Mixer is active, and ordinary off-page writes remain available. The display owner formats direct native values with units and PAN direction. Solo/Mute controls write engine masks, persisted in `ParamValues::mixerMute` / `mixerSolo`; a state without either mask clears it. The shared C++ routing helper is the only owner of derived Solo/Mute visual states. Live routing telemetry describes the effective audio paths of active voices; the authored routing is the fallback before matching telemetry arrives. See [FX modulation](https://github.com/Safian/SynthyBoy/blob/main/docs/dsp-knowledge/fx-modulation.md).
 
 ## Stereo meter readout
 

@@ -4,7 +4,7 @@ One page per screen component. A screen component is what a tab (or a family of 
 
 The repeating screens are ONE component each. The tab holds an instance (`Screen`, `Screen Top`, ...) plus the per-tab items (the marker squares, the instance picture, the captions, the background sentinel). The plugin binds the shown oscillator, envelope or LFO to the screen by the view index of the tab (`page::Input::instance`, `shell-mpc/overlay/overlay_layout.json`), so the screen's Parameter handles are the same for every tab of the family. `scripts/validate_synthyboy_skin.py` (`SCREEN_FAMILIES`) checks that each tab of a family holds its screen instances in order.
 
-All choice and content lists use the [shared list contract](../../../.agents/skills/synthyboy-skin-lists-ui/SKILL.md#lists).
+All choice and content lists use the [shared list contract](https://github.com/Safian/SynthyBoy/blob/main/.agents/skills/synthyboy-skin-lists-ui/SKILL.md#lists).
 
 | Screen component | Tabs (view names) | Definitions file | Picture | Page logic (`shell-mpc/overlay/`) | Q groups (reading order) | Page |
 |---|---|---|---|---|---|---|
@@ -26,9 +26,9 @@ The tab names are the `tabName` values of `skin/TUI.json`; view IDs, `tabOriginY
 
 ## What every page of this folder states
 
-- **Handles by role**: the screen binds named native UI handles from `shell-mpc/native_ui_params.h`. Resolve their indices through the [host parameter map](../../dsp-knowledge/host-parameters.md).
+- **Handles by role**: the screen binds named native UI handles from `shell-mpc/native_ui_params.h`. Resolve their indices through the [host parameter map](https://github.com/Safian/SynthyBoy/blob/main/docs/dsp-knowledge/host-parameters.md).
 - **Q-Link mapping**: the [display contract](../../../shell-mpc/ui/AGENTS.md#rules-that-must-hold) defines device policy. Each screen lists the values its model maps to the 16 slots through `q_router.h` and `q_publish.h`.
-- **Gates and paint order**: see the [skin rules](../../../.agents/skills/synthyboy-skin-lists-ui/SKILL.md#skin-rules-measured-on-the-device).
+- **Gates and paint order**: see the [skin rules](https://github.com/Safian/SynthyBoy/blob/main/.agents/skills/synthyboy-skin-lists-ui/SKILL.md#skin-rules-measured-on-the-device).
 
 - **The page model**: the C++ files `shell-mpc/overlay/*_ui.h` and `*_model.h` hold the parameter rows, the Q tables, the geometry and the native bridge; the controls themselves are native components.
 - **Page-loading and tab exit**: whether leaving the tab retains a read-only display cache (`suspend()`, e.g. Osc, Mod, Voice, Master) or tears down native handles on exit.
