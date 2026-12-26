@@ -211,8 +211,7 @@ class ResourceOrchestrator {
 
 /// Execution context supplied to orchestrated tasks for progress & cancellation.
 class TaskContext {
-  TaskContext._({this.cancelToken, required void Function(double?, String?) onProgress})
-    : _onProgress = onProgress;
+  TaskContext._({this.cancelToken, required this._onProgress});
 
   final CancelToken? cancelToken;
   final void Function(double?, String?) _onProgress;

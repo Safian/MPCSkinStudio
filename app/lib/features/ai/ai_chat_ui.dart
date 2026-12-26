@@ -80,7 +80,7 @@ extension _AiChatUi on _AiAssistantState {
             TextButton(
               onPressed: busy
                   ? null
-                  : () => setState(() {
+                  : () => _updateState(() {
                       if (identical(designWork?.image, reference)) designWork = null;
                       designReference = null;
                       conversation.concept = null;
@@ -121,7 +121,7 @@ extension _AiChatUi on _AiAssistantState {
                     child: const Text('Apply draft'),
                   ),
                 TextButton(
-                  onPressed: busy ? null : () => setState(() => chatPlan = null),
+                  onPressed: busy ? null : () => _updateState(() => chatPlan = null),
                   child: const Text('Discard'),
                 ),
               ],
@@ -161,8 +161,7 @@ extension _AiChatUi on _AiAssistantState {
                     ? null
                     : (_) async {
                         final entry = alternatives[i];
-                        final id = ++generation;
-                        setState(() => busy = true);
+                        final id = _cubit.beginGeneration();
                         try {
                           await showDraft(
                             entry.$1,
@@ -171,9 +170,9 @@ extension _AiChatUi on _AiAssistantState {
                             preferred: widget.document.screen,
                           );
                         } catch (e) {
-                          if (mounted) setState(() => status = e.toString());
+                          if (mounted && id == generation) _cubit.setStatus(e.toString());
                         } finally {
-                          if (mounted) setState(() => busy = false);
+                          if (mounted) _cubit.finishGeneration(id);
                         }
                       },
               ),
@@ -208,7 +207,7 @@ extension _AiChatUi on _AiAssistantState {
                     ? null
                     : () async {
                         await draftPreview!.selectScreen(s);
-                        if (mounted) setState(() {});
+                        _updateState(() {});
                       },
                 child: Text(s['name'].toString()),
               ),
@@ -253,7 +252,7 @@ extension _AiChatUi on _AiAssistantState {
           TextButton(
             onPressed: busy
                 ? null
-                : () => setState(() {
+                : () => _updateState(() {
                     alternatives.clear();
                     draft = null;
                     draftPreview?.dispose();
@@ -268,31 +267,31 @@ extension _AiChatUi on _AiAssistantState {
 
   Future<void> _smoothDials() async {
     if (busy) return;
-    final id = ++generation;
-    setState(() {
-      busy = true;
-      status = 'Smoothing dial edges…';
-    });
-    try {
-      final plan = await AgentEditPlan.smoothDials(
-        widget.document,
-        () => !mounted || id != generation,
-      );
-      if (!mounted || id != generation) return;
-      setState(() {
-        chatPlan = plan;
-        _pendingBrief = null;
-        _pendingConcept = null;
-        status = 'Dial preview ready';
-      });
-      _revealLatest();
-    } catch (e) {
-      if (mounted && id == generation) {
-        setState(() => status = e is BridgeException ? e.message : 'Dial smoothing failed.');
-      }
-    } finally {
-      if (mounted && id == generation) setState(() => busy = false);
-    }
+    await _cubit.runTask(
+      'Smoothing dial edges',
+      (ctx) async {
+        final id = generation;
+        try {
+          final plan = await AgentEditPlan.smoothDials(
+            widget.document,
+            () => !mounted || id != generation,
+          );
+          if (!mounted || id != generation) return;
+          _updateState(() {
+            chatPlan = plan;
+            _pendingBrief = null;
+            _pendingConcept = null;
+          });
+          _cubit.setStatus('Dial preview ready');
+          _revealLatest();
+        } catch (e) {
+          if (mounted && id == generation) {
+            _cubit.setStatus(e is BridgeException ? e.message : 'Dial smoothing failed.');
+          }
+        }
+      },
+      status: 'Smoothing dial edges…',
+    );
   }
 
   List<(String, VoidCallback?)> _dockActions() => [
@@ -342,10 +341,12 @@ extension _AiChatUi on _AiAssistantState {
       ('AI design review', () => run(false, review: true)),
       (
         'Toggle reusable document instances',
-        () => setState(() {
-          includeDocument = !includeDocument;
-          status = includeDocument ? 'Including reusable instances.' : 'Using screen context only.';
-        }),
+        () {
+          _updateState(() => includeDocument = !includeDocument);
+          _cubit.setStatus(
+            includeDocument ? 'Including reusable instances.' : 'Using screen context only.',
+          );
+        },
       ),
       if (widget.document.generic) ...[
         ('Refactor up to 8 screens', () => run(false, propose: true, fullRefactor: true)),
@@ -365,7 +366,7 @@ extension _AiChatUi on _AiAssistantState {
       text: combined,
       selection: TextSelection.collapsed(offset: combined.length),
     );
-    setState(() => dictating = false);
+    _cubit.setDictating(false);
     _revealLatest();
   }
 
@@ -399,7 +400,7 @@ extension _AiChatUi on _AiAssistantState {
                       ? null
                       : () {
                           FocusManager.instance.primaryFocus?.unfocus();
-                          setState(() => dictating = true);
+                          _cubit.setDictating(true);
                         },
                   icon: const Icon(Icons.mic_outlined),
                 ),
@@ -423,12 +424,8 @@ extension _AiChatUi on _AiAssistantState {
                   icon: const Icon(Icons.stop_circle_outlined),
                   onPressed: () {
                     _cancelRequest();
-                    setState(() {
-                      generation++;
-                      busy = false;
-                      active = null;
-                      status = 'Cancelled';
-                    });
+                    _cubit.cancelActive(status: 'Cancelled');
+                    active = null;
                   },
                 )
               else
@@ -526,9 +523,7 @@ extension _AiChatUi on _AiAssistantState {
                                           mode: LaunchMode.externalApplication,
                                         ) &&
                                         mounted) {
-                                      setState(
-                                        () => status = 'Open ${online.toString()} in your browser.',
-                                      );
+                                      _cubit.setStatus('Open ${online.toString()} in your browser.');
                                     }
                                   },
                                   child: Text('Open ${cloud!.label} online'),
@@ -618,6 +613,6 @@ extension _AiChatUi on _AiAssistantState {
     autoStart: true,
     onDevice: _apple,
     onAccept: _acceptDictation,
-    onCancel: () => setState(() => dictating = false),
+    onCancel: () => _cubit.setDictating(false),
   );
 }

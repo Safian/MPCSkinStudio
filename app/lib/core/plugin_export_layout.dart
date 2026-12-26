@@ -12,6 +12,26 @@ import 'skin_store.dart' show comparePathParts;
 typedef PluginFiles = Map<String, Uint8List>;
 final modularScreen = RegExp(r'^tab[^/]*/screen[^/]*\.json$');
 
+void validateModularLayoutKeys(
+  Iterable<String> keys, {
+  String itemLabel = 'modular resource',
+}) {
+  for (final key in keys) {
+    if (const {'layout.json', 'tui-common.json', 'qlinks-common.json'}.contains(key) ||
+        modularScreen.hasMatch(key)) {
+      continue;
+    }
+    if (!key.startsWith('resources/') ||
+        const {
+          'resources/TUI.json',
+          'resources/Q-Links.json',
+          'resources/layout.json',
+        }.contains(key)) {
+      throw CoreError('Unexpected $itemLabel: $key');
+    }
+  }
+}
+
 Obj _object(Object? value) {
   if (value is! Obj) throw const CoreError('Expected an MPC layout object');
   return value;

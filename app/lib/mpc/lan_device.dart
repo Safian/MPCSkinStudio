@@ -12,7 +12,6 @@ import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart' show sha256;
 import 'package:dartssh2/dartssh2.dart';
 import 'package:flutter/foundation.dart' show listEquals;
-import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 
 import '../core/lossless_json.dart';

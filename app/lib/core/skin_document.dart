@@ -76,12 +76,6 @@ bool canClone(Object? entry) {
       !protectedName.hasMatch(get(data, 'name') as String);
 }
 
-bool canClonePlain(Map<String, dynamic> entry) {
-  final data = entry['componentData'] as Map<String, dynamic>;
-  return (entry['bounds'] as Map<String, dynamic>)['boundsType'] == 'Absolute' &&
-      !protectedName.hasMatch(data['name'] as String);
-}
-
 Obj uniqueInstance(Obj entry, List<Object?> entries) {
   final copy = deepCopy(entry) as Obj;
   final data = get(copy, 'componentData') as Obj;

@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'core/studio_log.dart';
+import 'state/ui_effect_cubit.dart';
 
 Future<void> showDiagnosticLog(BuildContext context) => showDialog<void>(
   context: context,
@@ -62,11 +63,10 @@ class _DiagnosticLogDialogState extends State<_DiagnosticLogDialog> {
     await Clipboard.setData(ClipboardData(text: text));
     if (!mounted) return;
     setState(() => _copied = true);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Copied ${entries.length} log entries.'),
-        duration: const Duration(seconds: 2),
-      ),
+    showStudioSnackBar(
+      context,
+      'Copied ${entries.length} log entries.',
+      duration: const Duration(seconds: 2),
     );
   }
 

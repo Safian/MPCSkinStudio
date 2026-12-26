@@ -35,19 +35,21 @@ A full static audit (138 Dart files, 40,142 LOC in `app/lib/`) and an earlier So
 
 ### 2.2 BLoC / Cubit + Granular Riverpod Providers (`app/lib/state/`)
 - **`state/busy_cubit.dart`**: Tracks all active orchestrated tasks (`BusyTask`: label, detail, progress, blocking vs non-blocking, cancellable `CancelToken`).
-- **`state/ui_effect_cubit.dart`**: Context-safe one-shot `UiEffect` stream (`ShowSnackBarEffect`) consumed by `UiEffectListener` at the app shell boundary — eliminating `BuildContext` usage after `await` in business logic.
+- **`state/ui_effect_cubit.dart`**: Context-safe one-shot `UiEffect` stream (`ShowSnackBarEffect`) consumed by `UiEffectListener` at the app shell boundary, plus `showStudioSnackBar(...)` — eliminating raw `ScaffoldMessenger` / `BuildContext` usage across async gaps.
 - **`state/appearance_cubit.dart`**: Owns light/dark theme state and serialized persistence (replaces `_StudioAppState` manual `setState` + `pendingSave`).
-- **`state/workspace_layout_cubit.dart`**: Owns workspace panel chrome visibility (`sidebarVisible`, `inspectorVisible`, `problemsVisible`).
+- **`state/workspace_layout_cubit.dart`**: Owns all workspace chrome & panel layout state (`sidebarVisible`, `inspectorVisible`, `problemsVisible`, `focused`, `pane`, `placing`, `agentDock`, `agentOpened`, `voiceLaunch`, `landscapeHud`).
 - **`state/mpc_session_cubit.dart`**: Reactive BLoC facade over `mpc/lan_sessions.dart` (`lanStatus`), replacing raw `ValueListenableBuilder` usage in `Workspace`.
-- **`state/project_library_cubit.dart`**: Full MVVM/BLoC owner for `ProjectsScreen` (project loading, sorting, guarded creation/import/open, shared archive import routed through `ResourceOrchestrator` + `BusyCubit` + `UiEffectCubit`).
-- **`state/ai_assistant_cubit.dart`**: Workflow & cancellation state machine for AI assistant operations routed through `ResourceOrchestrator`.
-- **`state/document_providers.dart`**: Root Riverpod providers (`orchestratorProvider`, `busyCubitProvider`, `uiEffectCubitProvider`, `workspaceLayoutCubitProvider`, `mpcSessionCubitProvider`) plus granular `.select(...)` document providers (`documentBusyProvider`, `documentSourceProvider`, `documentActiveProjectProvider`, `documentScreenProvider`, `documentProjectionProvider`, `documentSelectionProvider`, `documentStatusProvider`, `documentPreviewModeProvider`).
+- **`state/lan_session_cubit.dart`**: Owns MPC LAN dialog state, single `lanConnections` listener, target discovery, and one-shot `UiEffectCubit` notifications.
+- **`state/project_library_cubit.dart`**: Full MVVM/BLoC owner for `ProjectsScreen` (project loading, sorting, guarded creation/import/open, shared archive import routed through `ResourceOrchestrator` + `BusyCubit` + `UiEffectCubit`, and thumbnail LRU cache invalidation).
+- **`state/ai_assistant_cubit.dart`**: Workflow & cancellation state machine for `AiAssistant` and all `features/ai/` helpers, routed through `ResourceOrchestrator` + `BusyCubit` / `StudioLoaderOverlay`.
+- **`state/document_providers.dart`**: Root Riverpod providers (`orchestratorProvider`, `busyCubitProvider`, `uiEffectCubitProvider`, `workspaceLayoutCubitProvider`, `mpcSessionCubitProvider`) plus granular `.select(...)` document providers (`documentBusyProvider`, `documentSourceProvider`, `documentActiveProjectProvider`, `documentScreenProvider`, `documentProjectionProvider`, `documentStatusProvider`, `documentPreviewModeProvider`) consumed by `Workspace` and extracted `widgets/workspace_*.dart` views.
 
-### 2.3 Unified Loader Overlay (`app/lib/widgets/studio_loader_overlay.dart`)
-- Mounted once at the `MaterialApp.builder` boundary (`UiEffectListener` -> `StudioLoaderOverlay` -> `RepaintBoundary`):
+### 2.3 Unified Loader Overlay & Workspace Widgets (`app/lib/widgets/`)
+- **`widgets/studio_loader_overlay.dart`**: Mounted once at the `MaterialApp.builder` boundary (`UiEffectListener` -> `StudioLoaderOverlay` -> `RepaintBoundary`):
   - **Non-blocking tasks** (layout review, validation, background refreshes): slim top `LinearProgressIndicator` + floating status pill with optional cancel icon.
   - **Heavy blocking tasks** (opening skins/projects, exporting ZIPs/folders/packages, importing archives): centered modal progress card with determinate percentage support and Cancel button when cancellable.
-- Wired directly into `StudioDocument._run(...)` for `open`, `exportProjectZip`, `projectZipBytes`, `exportPackage`, `exportProjectFolder`, `auditLayout`, `validate`, and `exportDocument`, as well as `ProjectLibraryCubit`.
+- **`widgets/workspace_dialogs.dart`**, **`widgets/workspace_mpc_badge.dart`**, **`widgets/workspace_play_hud.dart`**, **`widgets/workspace_status_banner.dart`**: Extracted, selector-driven workspace views (`WorkspaceMpcStatusBadge`, `WorkspacePlayHud`, `WorkspaceStatusBanner`, `WorkspaceBusyBar`, `StudioMark`, `OutputNameDialog`, `Diagnostics`) eliminating `main.dart` bloat and duplicate progress indicators.
+- Wired directly into `StudioDocument._run(...)` for `open`, `exportProjectZip`, `projectZipBytes`, `exportPackage`, `exportProjectFolder`, `auditLayout`, `validate`, and `exportDocument`, as well as `ProjectLibraryCubit` and `AiAssistantCubit`.
 
 ### 2.4 Live Play, View Sync & Diagnostics (2026-12-22)
 - **120 fps Play-mode repaints**: `StudioDocument.previewTick` (`ValueNotifier<int>`) + `ValueListenableBuilder` in `SkinCanvas` isolate Play-mode knob/slider drags from full `Workspace` rebuilds; `StoreImage` caches `MemoryImage` providers directly in its LRU cache.
@@ -67,8 +69,12 @@ All existing features are preserved intact:
 - AI Assistant (local LM Studio/WebUI/ComfyUI, Cloud providers, Apple Intelligence, Siri voice labels, dictation, design team, budget)
 - Desktop native renderer & CLI (`tool/kit.dart` -> `build/mpcskin`)
 
-## 4. Next Incremental Extraction Phases (Ready for Local Coder `lcw` after `sudo purge`)
-1. Convert `main.dart` `part` files (`inspector_panel.dart`, `navigator_panel.dart`, `mobile_panels.dart`, `qlink_panel.dart`) into standalone libraries consuming granular `document_providers.dart` selectors + `WorkspaceLayoutCubit`.
-2. Split `ai_assistant.dart` (2,819 LOC) into `features/ai/` views (Settings, Chat, DesignTeam, Budget) backed by `AiAssistantCubit`.
-3. Split `document.dart` into `DocumentModel` + `HistoryStack` + `PlacementService` behind `EditorCubit`.
-4. Migrate `mpc/lan_dialog.dart` workflows onto `LanSessionBloc` + `UiEffectCubit` to remove all remaining `BuildContext` parameters from LAN helpers.
+## 4. Hygiene & Verification Status (2026-12-26)
+- `dart analyze lib tool test` passes with **0 issues** (down from 156 warnings/infos).
+- All Cubits (`BusyCubit`, `UiEffectCubit`, `AppearanceCubit`, `WorkspaceLayoutCubit`, `MpcSessionCubit`, `LanSessionCubit`, `ProjectLibraryCubit`, `AiAssistantCubit`) and all granular `document_providers.dart` selectors are actively wired; zero unreferenced files or dead providers remain in `app/lib/`.
+- Modular layout key validation (`validateModularLayoutKeys`) and MPC touch coordinate mapping (`mpcNodeTouchPoint`) are deduplicated, and `invalidateProjectThumbnail` is wired across document/project mutations.
+- The 4 largest monoliths were modularized into focused files:
+  - `canvas.dart` (507 LOC) + `canvas/{host_widget_painter,canvas_face,canvas_gestures,canvas_controls}.dart`
+  - `inspector_panel.dart` (753 LOC) + `inspector/{inspector_dialogs,inspector_appearance}.dart`
+  - `document.dart` (537 LOC) + `document_{projects,edits,history,placement,preview}.dart`
+  - `main.dart` (729 LOC) + `widgets/{workspace_dialogs,workspace_mpc_badge,workspace_play_hud,workspace_status_banner,workspace_file_actions,workspace_menu,workspace_desktop_bar,workspace_agent_dock}.dart`

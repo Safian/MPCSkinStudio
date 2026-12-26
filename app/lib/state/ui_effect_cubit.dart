@@ -1,8 +1,8 @@
 // Copyright (C) 2026 Safian Szabolcs
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Context-free one-shot UI notifications emitted by Cubits/ViewModels.
 sealed class UiEffect {
@@ -30,9 +30,13 @@ class UiEffectCubit extends Cubit<UiEffect?> {
 
   int _seq = 0;
 
-  void showSnackBar(String message, {Duration duration = const Duration(seconds: 3)}) {
+  void showSnackBar(
+    String message, {
+    Duration duration = const Duration(seconds: 3),
+    bool isError = false,
+  }) {
     if (isClosed) return;
-    emit(ShowSnackBarEffect(++_seq, message: message, duration: duration));
+    emit(ShowSnackBarEffect(++_seq, message: message, duration: duration, isError: isError));
   }
 
   void showError(Object error, {String? prefix}) {
@@ -50,6 +54,46 @@ class UiEffectCubit extends Cubit<UiEffect?> {
   }
 }
 
+void _displaySnackBar(
+  BuildContext context, {
+  required String message,
+  required Duration duration,
+  required bool isError,
+}) {
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  if (messenger == null) return;
+  messenger
+    ..hideCurrentSnackBar()
+    ..showSnackBar(
+      SnackBar(
+        duration: duration,
+        backgroundColor: isError ? Theme.of(context).colorScheme.error : null,
+        content: Text(message),
+      ),
+    );
+}
+
+/// Shows a snack bar via [UiEffectCubit] if one is provided above [context],
+/// falling back to [ScaffoldMessenger.maybeOf] otherwise.
+void showStudioSnackBar(
+  BuildContext context,
+  String message, {
+  Duration duration = const Duration(seconds: 3),
+  bool isError = false,
+}) {
+  try {
+    BlocProvider.of<UiEffectCubit>(context, listen: false).showSnackBar(
+      message,
+      duration: duration,
+      isError: isError,
+    );
+    return;
+  } catch (_) {
+    // No UiEffectCubit in this widget subtree; fall back to ScaffoldMessenger.
+  }
+  _displaySnackBar(context, message: message, duration: duration, isError: isError);
+}
+
 /// Listens to [UiEffectCubit] at a mounted ScaffoldMessenger boundary.
 class UiEffectListener extends StatelessWidget {
   const UiEffectListener({super.key, required this.child});
@@ -60,19 +104,9 @@ class UiEffectListener extends StatelessWidget {
     listenWhen: (previous, current) => current != null && previous?.id != current.id,
     listener: (context, effect) {
       if (effect == null) return;
-      final messenger = ScaffoldMessenger.maybeOf(context);
-      if (messenger == null) return;
       switch (effect) {
         case ShowSnackBarEffect(:final message, :final duration, :final isError):
-          messenger
-            ..hideCurrentSnackBar()
-            ..showSnackBar(
-              SnackBar(
-                duration: duration,
-                backgroundColor: isError ? Theme.of(context).colorScheme.error : null,
-                content: Text(message),
-              ),
-            );
+          _displaySnackBar(context, message: message, duration: duration, isError: isError);
       }
     },
     child: child,

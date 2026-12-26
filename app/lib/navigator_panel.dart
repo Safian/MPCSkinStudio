@@ -10,12 +10,9 @@ import 'package:path/path.dart' as p;
 import 'catalogue_panel.dart';
 import 'display_names.dart';
 import 'document.dart';
-import 'geometry.dart';
 import 'inspector_panel.dart' show TextPropertyDialog;
 import 'palette_editor.dart';
-import 'place_panel.dart';
 import 'platform/skin_store_default.dart';
-import 'studio_theme.dart';
 import 'tool_bridge.dart';
 
 /// Layers lists the elements of the screen, back to front. Device-protocol markers of a new skin are not layers the user works with.

@@ -2,8 +2,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //
 // A picture of the open skin, read as bytes from the skin store (a file on desktop and iPhone, IndexedDB in the browser).
-import 'dart:typed_data';
-
 import 'package:flutter/widgets.dart';
 
 import '../core/skin_store.dart';

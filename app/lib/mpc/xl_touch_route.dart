@@ -15,12 +15,8 @@ bool isXlFilterScreen(StudioDocument doc) {
   return !doc.generic && controls is Json && controls['cutoff'] is List;
 }
 
-(int, int)? xlFilterCutoffAnchor(StudioDocument doc, Json node) {
-  if (!isXlFilterScreen(doc) ||
-      node['type'] != 'Knob' ||
-      !(doc.projection!['touchControls']['cutoff'] as List).contains(node['previewParameter'])) {
-    return null;
-  }
+({int x, int y})? mpcNodeTouchPoint(StudioDocument doc, Json node) {
+  if (doc.generic || doc.projection == null) return null;
   final page = nodeRect(doc.projection!);
   final control = nodeRect(node, local: false).shift(-page.topLeft);
   if (page.width != 1280 ||
@@ -29,7 +25,18 @@ bool isXlFilterScreen(StudioDocument doc) {
       !control.overlaps(Offset.zero & page.size)) {
     return null;
   }
-  final x = control.center.dx.round();
-  final y = 110 + control.center.dy.round();
-  return x >= 20 && x <= 1259 && y >= 155 && y <= 690 ? (x, y) : null;
+  return (x: control.center.dx.round(), y: 110 + control.center.dy.round());
+}
+
+(int, int)? xlFilterCutoffAnchor(StudioDocument doc, Json node) {
+  if (!isXlFilterScreen(doc) ||
+      node['type'] != 'Knob' ||
+      !(doc.projection!['touchControls']['cutoff'] as List).contains(node['previewParameter'])) {
+    return null;
+  }
+  final point = mpcNodeTouchPoint(doc, node);
+  if (point == null) return null;
+  return point.x >= 20 && point.x <= 1259 && point.y >= 155 && point.y <= 690
+      ? (point.x, point.y)
+      : null;
 }

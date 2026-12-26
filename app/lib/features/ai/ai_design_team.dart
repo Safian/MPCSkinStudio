@@ -4,7 +4,7 @@ part of '../../ai_assistant.dart';
 
 extension _AiDesignTeam on _AiAssistantState {
   Future<void> profile(String action, {bool initial = false}) async {
-    setState(() => busy = true);
+    _cubit.setBusy(true);
     try {
       if (action == 'save') {
         if (cloud != null) {
@@ -35,10 +35,10 @@ extension _AiDesignTeam on _AiAssistantState {
         final p = await AiSettings.load();
         if (!mounted) return;
         if (p == null) {
-          if (!initial) setState(() => status = 'No stored profile.');
+          if (!initial) _cubit.setStatus('No stored profile.');
           return;
         }
-        setState(() {
+        _updateState(() {
           final preferences = p['agentInstructions'];
           agentInstructions = preferences is String ? preferences.trim() : '';
           cloud = _apple
@@ -60,7 +60,7 @@ extension _AiDesignTeam on _AiAssistantState {
       } else {
         await AiSettings.clear();
         if (mounted) {
-          setState(() {
+          _updateState(() {
             for (final c in [...cloudKeys.values, textKey, imageKey]) {
               c.clear();
             }
@@ -69,8 +69,8 @@ extension _AiDesignTeam on _AiAssistantState {
       }
       if (action != 'load') await checkAiConnection();
       if (mounted) {
-        setState(
-          () => status = action == 'save'
+        _cubit.setStatus(
+          action == 'save'
               ? 'API key saved securely. Ready to send requests.'
               : action == 'load'
               ? 'Saved provider profile loaded.'
@@ -79,14 +79,14 @@ extension _AiDesignTeam on _AiAssistantState {
       }
     } catch (e) {
       if (mounted) {
-        setState(
-          () => status = e is BridgeException
+        _cubit.setStatus(
+          e is BridgeException
               ? e.message
               : 'Secure profile operation failed. No plaintext fallback.',
         );
       }
     } finally {
-      if (mounted) setState(() => busy = false);
+      if (mounted) _cubit.setBusy(false);
     }
   }
 
@@ -145,7 +145,7 @@ extension _AiDesignTeam on _AiAssistantState {
         ),
       );
       if (yes == true && mounted) {
-        setState(
+        _updateState(
           () => prompt.text = [
             for (var i = 0; i < fields.length; i++) '${labels[i]}: ${fields[i].text.trim()}',
           ].join('\n'),
@@ -160,58 +160,57 @@ extension _AiDesignTeam on _AiAssistantState {
 
   Future<void> _reviewCanvas({String? brief, Uint8List? reference}) async {
     if (busy) return;
-    final id = ++generation;
     final doc = widget.document;
     final page = doc.projection;
-    setState(() {
-      busy = true;
-      status = 'Capturing canvas…';
-    });
-    try {
-      await Future<void>.delayed(const Duration(milliseconds: 700));
-      if (!mounted || id != generation || page != doc.projection) return;
-      final shot = await BoardShot.capture(doc);
-      final metricsOnly = _apple || cloud == null;
-      final report = await _specialist(
-        StudioRole.reviewer,
-        id,
-        metricsOnly
-            ? 'Review only the supplied measured pixel statistics. You cannot see shapes or text. Give one short observation and one limitation.'
-            : 'Inspect the last PNG (actual editor canvas) against the brief and first concept PNG if present. Check inactive dial arcs and small captions against the panel, button rims against fills, selected highlights and clipped or mismatched frame corners. Inspect Filter 1, Power, SMOOTH and LFO when visible. Report concrete visible issues with locations and fixes. Never claim a hardware check. Keep to three sentences.',
-        jsonEncode({
-          'screen': doc.screen?['name'],
-          'request': brief ?? 'Review this MPC skin',
-          'measurements': shot.metrics,
-          'hasConcept': !metricsOnly && reference != null,
-        }),
-        images: metricsOnly ? const [] : [if (reference != null) reference, shot.png],
-      );
-      if (!mounted || id != generation || page != doc.projection) return;
-      setState(() {
-        messages.add({
-          'role': 'assistant',
-          'content':
-              'Reviewer · ${metricsOnly ? "Pixel metrics" : "Canvas"} · ${doc.screen?["name"]}\n$report',
-        });
-        status = 'Review complete';
-      });
-      _revealLatest();
-      await _saveChat();
-    } catch (e) {
-      if (mounted && id == generation) {
-        setState(
-          () => status = e is BridgeException
-              ? 'Review stopped. ${e.message}'
-              : 'Canvas review unavailable.',
-        );
-      }
-    } finally {
-      if (mounted && id == generation) {
-        setState(() {
-          busy = false;
-          active = null;
-        });
-      }
-    }
+    await _cubit.runTask(
+      'Reviewing canvas',
+      (ctx) async {
+        final id = generation;
+        try {
+          await Future<void>.delayed(const Duration(milliseconds: 700));
+          if (!mounted || id != generation || page != doc.projection) return;
+          final shot = await BoardShot.capture(doc);
+          if (!mounted || id != generation || page != doc.projection) return;
+          final metricsOnly = _apple || cloud == null;
+          final report = await _specialist(
+            StudioRole.reviewer,
+            id,
+            metricsOnly
+                ? 'Review only the supplied measured pixel statistics. You cannot see shapes or text. Give one short observation and one limitation.'
+                : 'Inspect the last PNG (actual editor canvas) against the brief and first concept PNG if present. Check inactive dial arcs and small captions against the panel, button rims against fills, selected highlights and clipped or mismatched frame corners. Inspect Filter 1, Power, SMOOTH and LFO when visible. Report concrete visible issues with locations and fixes. Never claim a hardware check. Keep to three sentences.',
+            jsonEncode({
+              'screen': doc.screen?['name'],
+              'request': brief ?? 'Review this MPC skin',
+              'measurements': shot.metrics,
+              'hasConcept': !metricsOnly && reference != null,
+            }),
+            images: metricsOnly ? const [] : [if (reference != null) reference, shot.png],
+          );
+          if (!mounted || id != generation || page != doc.projection) return;
+          _updateState(() {
+            messages.add({
+              'role': 'assistant',
+              'content':
+                  'Reviewer · ${metricsOnly ? "Pixel metrics" : "Canvas"} · ${doc.screen?["name"]}\n$report',
+            });
+          });
+          _cubit.setStatus('Review complete');
+          _revealLatest();
+          await _saveChat();
+        } catch (e) {
+          if (mounted && id == generation) {
+            _cubit.setStatus(
+              e is BridgeException ? 'Review stopped. ${e.message}' : 'Canvas review unavailable.',
+            );
+          }
+        } finally {
+          if (mounted && id == generation) {
+            _updateState(() => active = null);
+          }
+        }
+      },
+      status: 'Capturing canvas…',
+      onCancel: _cancelRequest,
+    );
   }
 }

@@ -93,8 +93,6 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
     super.dispose();
   }
 
-  Future<void> _refresh() => _library.refresh();
-
   Future<void> _guard(
     String operation,
     Future<Json?> Function() action, {
@@ -136,6 +134,9 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
     );
     if (opened == null || !mounted) return;
     await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const Workspace()));
+    if (project['path'] case final String path) {
+      invalidateProjectThumbnail(path);
+    }
     if (mounted) await _library.refresh();
   }
 
@@ -428,6 +429,9 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
         );
       }
       await binding.save(appStore, record);
+      if (record['path'] case final String path) {
+        invalidateProjectThumbnail(path);
+      }
       return null;
     });
   }
@@ -456,6 +460,9 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
         'store': projectStore(),
         'id': record['id'],
       });
+      if (record['path'] case final String path) {
+        invalidateProjectThumbnail(path);
+      }
       return null;
     });
   }
@@ -473,6 +480,9 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
         'expectedName': record['name'] ?? '',
         'name': name,
       });
+      if (record['path'] case final String path) {
+        invalidateProjectThumbnail(path);
+      }
       return null;
     });
   }

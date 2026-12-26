@@ -3,13 +3,11 @@
 
 import 'dart:async';
 
-import 'package:flutter/widgets.dart' show Offset;
-
 import '../core/bridge_types.dart';
 import '../core/studio_log.dart';
 import '../document.dart';
-import '../geometry.dart';
 import 'lan_sessions.dart';
+import 'xl_touch_route.dart' show mpcNodeTouchPoint;
 
 /// Bridges live Play-mode interactions on the locally rendered downloaded skin
 /// directly to the connected MPC over SSH (`/tmp/xtouch` / `/tmp/mtouch`),
@@ -31,18 +29,9 @@ class LiveSkinControl {
   int _gestureEpoch = 0;
 
   static (int, int)? nodeScreenPoint(StudioDocument doc, Json node) {
-    if (doc.generic || doc.projection == null) return null;
-    final page = nodeRect(doc.projection!);
-    final control = nodeRect(node, local: false).shift(-page.topLeft);
-    if (page.width != 1280 ||
-        page.height > 628 ||
-        control.isEmpty ||
-        !control.overlaps(Offset.zero & page.size)) {
-      return null;
-    }
-    final x = control.center.dx.round().clamp(16, 1263);
-    final y = (110 + control.center.dy.round()).clamp(110, 735);
-    return (x, y);
+    final point = mpcNodeTouchPoint(doc, node);
+    if (point == null) return null;
+    return (point.x.clamp(16, 1263), point.y.clamp(110, 735));
   }
 
   bool _canSend(StudioDocument doc) {

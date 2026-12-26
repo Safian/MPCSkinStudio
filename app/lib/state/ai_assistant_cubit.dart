@@ -36,6 +36,18 @@ class AiAssistantState {
     generation: generation ?? this.generation,
     dictating: dictating ?? this.dictating,
   );
+
+  @override
+  bool operator ==(Object other) =>
+      other is AiAssistantState &&
+      other.busy == busy &&
+      other.stageLabel == stageLabel &&
+      other.status == status &&
+      other.generation == generation &&
+      other.dictating == dictating;
+
+  @override
+  int get hashCode => Object.hash(busy, stageLabel, status, generation, dictating);
 }
 
 /// Manages AI assistant task lifecycle, cooperative cancellation, and status
@@ -52,13 +64,33 @@ class AiAssistantCubit extends Cubit<AiAssistantState> {
     String label,
     Future<T> Function(TaskContext ctx) action, {
     bool blocking = false,
+    String? status,
+    void Function()? onCancel,
   }) async {
     cancelActive();
     final cancel = CancelToken();
     _activeCancel = cancel;
     final nextGen = state.generation + 1;
+    if (onCancel != null) {
+      cancel.onCancel(onCancel);
+    }
+    cancel.onCancel(() {
+      if (identical(_activeCancel, cancel)) {
+        _activeCancel = null;
+        if (!isClosed && state.generation == nextGen) {
+          emit(
+            state.copyWith(
+              busy: false,
+              clearStage: true,
+              generation: state.generation + 1,
+              status: 'Cancelled',
+            ),
+          );
+        }
+      }
+    });
     if (!isClosed) {
-      emit(state.copyWith(busy: true, stageLabel: label, generation: nextGen));
+      emit(state.copyWith(busy: true, stageLabel: label, status: status, generation: nextGen));
     }
     try {
       return await orchestrator.run<T>(
@@ -81,11 +113,50 @@ class AiAssistantCubit extends Cubit<AiAssistantState> {
     }
   }
 
-  void cancelActive() {
-    _activeCancel?.cancel();
+  /// Begins a generation-scoped workflow without registering an orchestrator task.
+  int beginGeneration({String? status, String? stageLabel}) {
+    final nextGen = state.generation + 1;
+    if (!isClosed) {
+      emit(
+        state.copyWith(
+          busy: true,
+          generation: nextGen,
+          status: status,
+          stageLabel: stageLabel,
+          clearStage: stageLabel == null,
+        ),
+      );
+    }
+    return nextGen;
+  }
+
+  /// Completes a generation-scoped workflow if [gen] is still current.
+  void finishGeneration(int gen, {String? status}) {
+    if (!isClosed && state.generation == gen) {
+      emit(state.copyWith(busy: false, clearStage: true, status: status));
+    }
+  }
+
+  /// Cancels any active orchestrated task and invalidates the current generation.
+  void cancelActive({String? status}) {
+    final token = _activeCancel;
     _activeCancel = null;
-    if (!isClosed && state.busy) {
-      emit(state.copyWith(busy: false, clearStage: true, generation: state.generation + 1));
+    token?.cancel();
+    if (!isClosed && (state.busy || status != null)) {
+      emit(
+        state.copyWith(
+          busy: false,
+          clearStage: true,
+          generation: state.busy ? state.generation + 1 : state.generation,
+          status: status,
+        ),
+      );
+    }
+  }
+
+  void setBusy(bool busy, {String? status}) {
+    if (!isClosed) {
+      emit(state.copyWith(busy: busy, status: status, clearStage: !busy));
     }
   }
 
@@ -99,9 +170,29 @@ class AiAssistantCubit extends Cubit<AiAssistantState> {
     }
   }
 
+  /// Cancels any active operation and resets workflow state for a fresh thread.
+  void reset({String status = 'New chat started.'}) {
+    final token = _activeCancel;
+    _activeCancel = null;
+    token?.cancel();
+    if (!isClosed) {
+      emit(
+        state.copyWith(
+          busy: false,
+          clearStage: true,
+          dictating: false,
+          status: status,
+          generation: state.generation + 1,
+        ),
+      );
+    }
+  }
+
   @override
   Future<void> close() {
-    _activeCancel?.cancel();
+    final token = _activeCancel;
+    _activeCancel = null;
+    token?.cancel();
     return super.close();
   }
 }

@@ -8,7 +8,6 @@ import 'display_names.dart';
 import 'document.dart';
 import 'inspector_panel.dart' show ParameterPicker, parameterName;
 import 'qlink_selection.dart';
-import 'studio_theme.dart';
 import 'tool_bridge.dart';
 
 extension PhysicalLinkAssignment on StudioDocument {

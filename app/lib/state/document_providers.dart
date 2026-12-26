@@ -74,14 +74,6 @@ final documentProjectionProvider = Provider<Json?>(
   (ref) => ref.watch(documentProvider.select((d) => d.projection)),
 );
 
-final documentSelectionProvider = Provider<({String? primary, int count, int? qlinkSlot})>(
-  (ref) => ref.watch(
-    documentProvider.select(
-      (d) => (primary: d.selectedId, count: d.selectedIds.length, qlinkSlot: d.selectedQLinkSlot),
-    ),
-  ),
-);
-
 final documentStatusProvider =
     Provider<({bool needsSave, String? error, String? notice, bool canUndo, bool canRedo})>(
       (ref) => ref.watch(
@@ -98,14 +90,25 @@ final documentStatusProvider =
     );
 
 final documentPreviewModeProvider =
-    Provider<({bool live, bool mock, bool showPhoto, double photoOpacity})>(
+    Provider<
+      ({
+        bool live,
+        bool liveControl,
+        bool mock,
+        bool showPhoto,
+        double photoOpacity,
+        String? mpcOverlayState,
+      })
+    >(
       (ref) => ref.watch(
         documentProvider.select(
           (d) => (
             live: d.livePreview,
+            liveControl: d.liveControlEnabled,
             mock: d.preview.mockMode,
             showPhoto: d.showPhoto,
             photoOpacity: d.photoOpacity,
+            mpcOverlayState: d.mpcOverlayState,
           ),
         ),
       ),

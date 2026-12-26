@@ -34,7 +34,7 @@ extension DocumentPreview on StudioDocument {
     }
     if (controls.isEmpty) {
       notice = 'Set a mock range or import a plugin catalogue first.';
-      notifyListeners();
+      _notify();
       return Future.value();
     }
     return _mock(controls);
@@ -44,7 +44,7 @@ extension DocumentPreview on StudioDocument {
     preview.mockMode = false;
     preview.values.clear();
     _watchPlugin();
-    notifyListeners();
+    _notify();
   }
 
   Future<void> _mock(Map<int, ParameterSettings> updates) => _run(() async {
@@ -105,7 +105,7 @@ extension DocumentPreview on StudioDocument {
       _pendingMpcView = null;
       if (mpcOverlayState != null) {
         mpcOverlayState = null;
-        notifyListeners();
+        _notify();
       }
       _viewFollower.stop();
       return;
@@ -120,7 +120,7 @@ extension DocumentPreview on StudioDocument {
         StudioLog.info('live', 'MPC view: $view ($state)');
         if (mpcOverlayState != state) {
           mpcOverlayState = state;
-          notifyListeners();
+          _notify();
         }
         if (state == 'visible') unawaited(_followMpcView(view));
       },
@@ -169,7 +169,7 @@ extension DocumentPreview on StudioDocument {
         if (livePreview && wasEmpty == filtered.isEmpty) {
           previewTick.value++;
         } else {
-          notifyListeners();
+          _notify();
         }
       },
       paused: () => preview.hasLocalHold,
@@ -229,7 +229,7 @@ extension DocumentPreview on StudioDocument {
     );
     _watchPlugin();
     _syncViewFollower();
-    notifyListeners();
+    _notify();
   }
 
   void setLiveControlEnabled(bool enabled) {
@@ -238,12 +238,12 @@ extension DocumentPreview on StudioDocument {
     StudioLog.info('live', 'Play live MPC control ${enabled ? 'enabled' : 'disabled (pure local)'}');
     _watchPlugin();
     _syncViewFollower();
-    notifyListeners();
+    _notify();
   }
 
   void setPalettePreview(bool enabled) {
     previewPalette = enabled;
-    notifyListeners();
+    _notify();
   }
 
   void selectPreviewParameter(int? parameter, {bool toggle = false, Json? button}) {
@@ -256,7 +256,7 @@ extension DocumentPreview on StudioDocument {
         count > 1 ? id / (count - 1) : (preview.value(parameter) >= 0.5 ? 0.0 : 1.0),
       );
     }
-    notifyListeners();
+    _notify();
   }
 
   void beginPreviewInteraction(int parameter) {
@@ -295,7 +295,7 @@ extension DocumentPreview on StudioDocument {
     if (livePreview) {
       previewTick.value++;
     } else {
-      notifyListeners();
+      _notify();
     }
   }
 
@@ -317,17 +317,17 @@ extension DocumentPreview on StudioDocument {
 
   void setPreviewOverlay(String? name) {
     preview.overlay = name;
-    notifyListeners();
+    _notify();
   }
 
   void setPreviewFocus(bool show) {
     preview.showFocus = show;
-    notifyListeners();
+    _notify();
   }
 
   void setPreviewLocal(String handle, int? step) {
     preview.setLocal(handle, step);
-    notifyListeners();
+    _notify();
   }
 
   /// UI-local gate handles used by the open page, with their step count.
@@ -343,6 +343,6 @@ extension DocumentPreview on StudioDocument {
       preview.set(entry.key, entry.value.normalizedDefault);
     }
     previewParameter = null;
-    notifyListeners();
+    _notify();
   }
 }

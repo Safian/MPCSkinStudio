@@ -115,20 +115,7 @@ Future<Json> nativePalette(String method, Json args, String? rootPath) async {
     };
     final input = await readLayout(store, source);
     if (modular) {
-      for (final key in input.keys) {
-        if (const {'layout.json', 'tui-common.json', 'qlinks-common.json'}.contains(key) ||
-            modularScreen.hasMatch(key)) {
-          continue;
-        }
-        if (!key.startsWith('resources/') ||
-            const {
-              'resources/TUI.json',
-              'resources/Q-Links.json',
-              'resources/layout.json',
-            }.contains(key)) {
-          throw CoreError('Unexpected modular resource: $key');
-        }
-      }
+      validateModularLayoutKeys(input.keys, itemLabel: 'modular resource');
     }
     final native = modular ? nativePluginLayout(input) : input;
     checkPackageNames(native.keys.map((name) => 'Plugin Skins/$name'), allowTouchOnly: true);

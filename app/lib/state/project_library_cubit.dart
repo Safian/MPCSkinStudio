@@ -3,6 +3,7 @@
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../project_thumbnail.dart';
 import '../runtime/resource_orchestrator.dart';
 import '../tool_bridge.dart';
 import 'ui_effect_cubit.dart';
@@ -97,6 +98,9 @@ class ProjectLibraryCubit extends Cubit<ProjectLibraryState> {
         reportBusy: reportBusy,
         blocking: blocking,
       );
+      if (record?['path'] case final String path) {
+        invalidateProjectThumbnail(path);
+      }
       return record;
     } catch (error) {
       if (!isClosed) {
@@ -131,6 +135,9 @@ class ProjectLibraryCubit extends Cubit<ProjectLibraryState> {
         reportBusy: true,
         blocking: true,
       );
+      if (result['path'] case final String path) {
+        invalidateProjectThumbnail(path);
+      }
       await refresh();
       effects.showSnackBar('Imported ${result['name']} into Skin Projects.');
     } catch (failure) {

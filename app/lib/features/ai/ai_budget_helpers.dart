@@ -54,10 +54,10 @@ extension _AiBudgetHelpers on _AiAssistantState {
             t = int.tryParse(tokens.text),
             i = int.tryParse(images.text);
         if (r == null || t == null || i == null || r < 0 || t < 0 || i < 0) {
-          setState(() => status = 'Invalid budget.');
+          _cubit.setStatus('Invalid budget.');
           return;
         }
-        setState(
+        _updateState(
           () => budget.configureLimits({
             'maxRequests': r,
             'maxOutputTokens': t,
@@ -91,13 +91,15 @@ extension _AiBudgetHelpers on _AiAssistantState {
       }
       final data = jsonDecode(await file.readAsString()) as Json;
       if (!mounted) return;
-      setState(() {
+      _updateState(() {
         comfyWorkflow = data;
         imageUrl.text = 'http://127.0.0.1:8188';
-        status = 'Trusted API workflow selected. It must contain {{model}} and {{prompt}} inputs.';
       });
+      _cubit.setStatus(
+        'Trusted API workflow selected. It must contain {{model}} and {{prompt}} inputs.',
+      );
     } catch (_) {
-      if (mounted) setState(() => status = 'Invalid ComfyUI API workflow.');
+      if (mounted) _cubit.setStatus('Invalid ComfyUI API workflow.');
     }
   }
 
@@ -122,11 +124,11 @@ extension _AiBudgetHelpers on _AiAssistantState {
         return;
       }
     }
-    setState(() {
+    _updateState(() {
       _apple = service == null;
       cloud = service;
-      status = _apple ? 'Apple Intelligence · on device' : '${service!.label} · this session';
     });
+    _cubit.setStatus(_apple ? 'Apple Intelligence · on device' : '${service!.label} · this session');
   }
 
   AiProvider? _route(StudioRole role) {
@@ -134,10 +136,8 @@ extension _AiBudgetHelpers on _AiAssistantState {
     final step =
         '${role.label} · ${provider?.model ?? "Apple"}${provider?.effort == null ? "" : " · ${provider!.effort}"}';
     _teamTrace = [_teamTrace, step].where((s) => s.isNotEmpty).join('\n');
-    setState(() {
-      active = provider;
-      status = step;
-    });
+    _updateState(() => active = provider);
+    _cubit.setStatus(step);
     return provider;
   }
 

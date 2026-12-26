@@ -23,6 +23,7 @@ import 'studio_materials.dart';
 import 'core/skin_structure.dart' show maxPlacedElements;
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'ai_provider.dart';
@@ -30,6 +31,8 @@ import 'ai_settings.dart';
 import 'assistant_scope.dart';
 import 'issue_report.dart';
 import 'project_chat.dart';
+import 'runtime/resource_orchestrator.dart';
+import 'state/ai_assistant_cubit.dart';
 
 import 'package:url_launcher/url_launcher.dart';
 
@@ -73,6 +76,8 @@ class AiAssistant extends StatefulWidget {
 }
 
 class _AiAssistantState extends State<AiAssistant> {
+  late final AiAssistantCubit _cubit = AiAssistantCubit(orchestrator: studioOrchestrator);
+
   final textUrl = TextEditingController(text: 'http://127.0.0.1:1234/v1');
   final imageUrl = TextEditingController(text: 'http://127.0.0.1:7860');
   final textModel = TextEditingController(), imageModel = TextEditingController();
@@ -81,7 +86,6 @@ class _AiAssistantState extends State<AiAssistant> {
   late ProjectChat conversation;
   List<Json> get messages => conversation.messages;
   final threadScroll = ScrollController();
-  bool dictating = false;
   AiProvider? active;
   AppleAgentRequest? _appleRequest;
   late bool _apple = widget.useAppleModel;
@@ -97,11 +101,17 @@ class _AiAssistantState extends State<AiAssistant> {
   Json? decisionPage;
   bool appleArtwork = false;
   String agentInstructions = '';
-  String status =
-      'No requests sent. Keys stay in this dialog unless explicitly saved to the secure profile.';
-  bool busy = false, includeDocument = false, webUi = true, showOnlineAssistant = false;
-  int generation = 0;
+  bool includeDocument = false, webUi = true, showOnlineAssistant = false;
   Json? draft;
+
+  bool get busy => _cubit.state.busy;
+  String get status => _cubit.state.status;
+  int get generation => _cubit.state.generation;
+  bool get dictating => _cubit.state.dictating;
+
+  void _updateState(VoidCallback fn) {
+    if (mounted) setState(fn);
+  }
   final alternatives = <(Json, List<dynamic>)>[];
   String? alternativeBase;
   StudioDocument? draftPreview;
@@ -144,7 +154,7 @@ class _AiAssistantState extends State<AiAssistant> {
   @override
   void initState() {
     super.initState();
-    dictating = widget.openVoice > 0 && supportsAgentDictation;
+    _cubit.setDictating(widget.openVoice > 0 && supportsAgentDictation);
     cloud = _apple ? widget.connectedProvider : widget.connectedProvider ?? cloud;
     conversation = widget.document.chat;
     conversation.addListener(_resetThread);
@@ -167,13 +177,13 @@ class _AiAssistantState extends State<AiAssistant> {
     }
     profile('load', initial: true).then((_) {
       if (mounted && conversation.unreadable) {
-        setState(() => status = 'Cannot load this chat. Start a new chat to reset it.');
+        _cubit.setStatus('Cannot load this chat. Start a new chat to reset it.');
       }
     });
     if (messages.isNotEmpty) _revealLatest();
     if (!widget.advancedSettings) {
       appleImageAvailable().then((available) {
-        if (mounted && available) setState(() => appleArtwork = true);
+        if (mounted && available) _updateState(() => appleArtwork = true);
       });
     }
   }
@@ -189,19 +199,19 @@ class _AiAssistantState extends State<AiAssistant> {
     if (_apple && !appleAgentReady) {
       // A local request must never continue on a different provider.
       if (busy) {
-        generation++;
         _cancelRequest();
-        busy = false;
+        _cubit.cancelActive(status: 'Local request cancelled.');
         active = null;
-        status = 'Local request cancelled.';
       }
       _apple = false;
       cloud = widget.connectedProvider;
     }
     if (!widget.visible) {
-      dictating = false;
+      _cubit.setDictating(false);
     } else {
-      if (widget.openVoice != oldWidget.openVoice && supportsAgentDictation) dictating = true;
+      if (widget.openVoice != oldWidget.openVoice && supportsAgentDictation) {
+        _cubit.setDictating(true);
+      }
       if (!oldWidget.visible || oldWidget.voiceOnly && !widget.voiceOnly) _revealLatest();
     }
   }
@@ -210,7 +220,7 @@ class _AiAssistantState extends State<AiAssistant> {
     try {
       await conversation.save();
     } catch (_) {
-      if (mounted) setState(() => status = 'Chat could not be saved on this device.');
+      if (mounted) _cubit.setStatus('Chat could not be saved on this device.');
     }
   }
 
@@ -224,12 +234,11 @@ class _AiAssistantState extends State<AiAssistant> {
   }
 
   void _resetThread() {
-    generation++;
     _cancelRequest();
+    _cubit.reset();
     draftPreview?.dispose();
-    setState(() {
+    _updateState(() {
       prompt.clear();
-      dictating = false;
       draftPreview = null;
       draft = null;
       alternatives.clear();
@@ -242,12 +251,10 @@ class _AiAssistantState extends State<AiAssistant> {
       designWork = null;
       candidate = null;
       showOnlineAssistant = false;
-      busy = false;
       active = null;
       _teamTrace = '';
       _pendingBrief = null;
       _pendingConcept = null;
-      status = 'New chat started.';
     });
   }
 
@@ -267,15 +274,12 @@ class _AiAssistantState extends State<AiAssistant> {
       ),
     );
     if (accepted != true || !mounted || busy) return;
-    setState(() => busy = true);
+    _cubit.setBusy(true);
     try {
       await conversation.clear();
     } catch (_) {
       if (mounted) {
-        setState(() {
-          busy = false;
-          status = 'Could not clear the saved chat.';
-        });
+        _cubit.setBusy(false, status: 'Could not clear the saved chat.');
       }
     }
   }
@@ -295,6 +299,7 @@ class _AiAssistantState extends State<AiAssistant> {
   @override
   void dispose() {
     _cancelRequest();
+    unawaited(_cubit.close());
     widget.document.removeListener(_syncConversation);
     conversation.removeListener(_resetThread);
     threadScroll.dispose();
@@ -351,243 +356,249 @@ class _AiAssistantState extends State<AiAssistant> {
 
   @override
   Widget build(BuildContext context) {
-    if (widget.docked) return _dockChat();
-    final providerControls = <Widget>[
-      DropdownButton<String>(
-        value: cloud?.name ?? 'local',
-        onChanged: busy ? null : (v) => setState(() => cloud = CloudAi.fromName(v)),
-        items: [
-          for (final service in CloudAi.values)
-            DropdownMenuItem(value: service.name, child: Text(service.label)),
-          const DropdownMenuItem(value: 'local', child: Text('Local / advanced')),
-        ],
-      ),
-      const SizedBox(width: 12),
-      TextButton(onPressed: busy ? null : () => profile('save'), child: const Text('Save key')),
-      TextButton(onPressed: busy ? null : () => profile('clear'), child: const Text('Forget keys')),
-    ];
-    final keyField = cloud == null
-        ? null
-        : field('${cloud!.label} API key', cloudKeys[cloud]!, secret: true);
-    final content = Column(
-      children: [
-        if (widget.advancedSettings)
-          Row(
+    return BlocProvider<AiAssistantCubit>.value(
+      value: _cubit,
+      child: BlocBuilder<AiAssistantCubit, AiAssistantState>(
+        builder: (context, _) {
+          if (widget.docked) return _dockChat();
+          final providerControls = <Widget>[
+            DropdownButton<String>(
+              value: cloud?.name ?? 'local',
+              onChanged: busy ? null : (v) => _updateState(() => cloud = CloudAi.fromName(v)),
+              items: [
+                for (final service in CloudAi.values)
+                  DropdownMenuItem(value: service.name, child: Text(service.label)),
+                const DropdownMenuItem(value: 'local', child: Text('Local / advanced')),
+              ],
+            ),
+            const SizedBox(width: 12),
+            TextButton(onPressed: busy ? null : () => profile('save'), child: const Text('Save key')),
+            TextButton(
+              onPressed: busy ? null : () => profile('clear'),
+              child: const Text('Forget keys'),
+            ),
+          ];
+          final keyField = cloud == null
+              ? null
+              : field('${cloud!.label} API key', cloudKeys[cloud]!, secret: true);
+          final content = Column(
             children: [
-              providerControls.first,
-              if (keyField != null) Expanded(child: keyField),
-              ...providerControls.skip(1),
-            ],
-          ),
-        if (cloud == CloudAi.claude && !imageAvailable && !appleArtwork)
-          const Text('Add a Gemini or OpenAI key in AI settings to generate artwork.'),
-        if (widget.advancedSettings && cloud == null)
-          ExpansionTile(
-            initiallyExpanded: !widget.advisoryOnly,
-            title: const Text('Local / advanced endpoints'),
-            children: [
-              Row(
+              if (widget.advancedSettings)
+                Row(
+                  children: [
+                    providerControls.first,
+                    if (keyField != null) Expanded(child: keyField),
+                    ...providerControls.skip(1),
+                  ],
+                ),
+              if (cloud == CloudAi.claude && !imageAvailable && !appleArtwork)
+                const Text('Add a Gemini or OpenAI key in AI settings to generate artwork.'),
+              if (widget.advancedSettings && cloud == null)
+                ExpansionTile(
+                  initiallyExpanded: !widget.advisoryOnly,
+                  title: const Text('Local / advanced endpoints'),
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            children: [
+                              field('Text API base URL', textUrl),
+                              field('Text model ID', textModel),
+                              field('Text API key (optional)', textKey, secret: true),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 16),
+                        Expanded(
+                          child: Column(
+                            children: [
+                              field('Image API base URL', imageUrl),
+                              field('Image model ID', imageModel),
+                              field('Image API key (optional)', imageKey, secret: true),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    DropdownButton<bool>(
+                      value: webUi,
+                      onChanged: busy
+                          ? null
+                          : (v) => _updateState(() {
+                              webUi = v!;
+                              comfyWorkflow = null;
+                              imageUrl.text = webUi
+                                  ? 'http://127.0.0.1:7860'
+                                  : 'http://127.0.0.1:7860/v1';
+                            }),
+                      items: const [
+                        DropdownMenuItem(value: true, child: Text('Image: Stable Diffusion WebUI API')),
+                        DropdownMenuItem(value: false, child: Text('Image: OpenAI-compatible API')),
+                      ],
+                    ),
+                    TextButton(
+                      onPressed: busy ? null : selectComfyWorkflow,
+                      child: Text(
+                        comfyWorkflow == null ? 'Load ComfyUI API workflow' : 'ComfyUI workflow active',
+                      ),
+                    ),
+                  ],
+                ),
+              if (widget.currentScreenHelp && widget.document.screen != null)
+                Text(
+                  'Current screen: ${widget.document.screen!['name']} · ${_apple ? 'Apple Intelligence' : cloud?.label ?? 'Local'}',
+                ),
+              Wrap(
+                spacing: 8,
                 children: [
-                  Expanded(
-                    child: Column(
-                      children: [
-                        field('Text API base URL', textUrl),
-                        field('Text model ID', textModel),
-                        field('Text API key (optional)', textKey, secret: true),
-                      ],
-                    ),
+                  TextButton(
+                    onPressed: busy ? null : configureBudget,
+                    child: const Text('Budget / allowlist'),
                   ),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: Column(
-                      children: [
-                        field('Image API base URL', imageUrl),
-                        field('Image model ID', imageModel),
-                        field('Image API key (optional)', imageKey, secret: true),
-                      ],
-                    ),
+                  TextButton(
+                    onPressed: busy ? null : designBrief,
+                    child: const Text('Guided design brief'),
                   ),
                 ],
               ),
-              DropdownButton<bool>(
-                value: webUi,
-                onChanged: busy
-                    ? null
-                    : (v) => setState(() {
-                        webUi = v!;
-                        comfyWorkflow = null;
-                        imageUrl.text = webUi
-                            ? 'http://127.0.0.1:7860'
-                            : 'http://127.0.0.1:7860/v1';
-                      }),
-                items: const [
-                  DropdownMenuItem(value: true, child: Text('Image: Stable Diffusion WebUI API')),
-                  DropdownMenuItem(value: false, child: Text('Image: OpenAI-compatible API')),
-                ],
-              ),
-              TextButton(
-                onPressed: busy ? null : selectComfyWorkflow,
-                child: Text(
-                  comfyWorkflow == null ? 'Load ComfyUI API workflow' : 'ComfyUI workflow active',
+              if (!widget.advisoryOnly)
+                ExpansionTile(
+                  title: const Text('Request privacy and context'),
+                  children: [
+                    CheckboxListTile(
+                      value: includeDocument,
+                      onChanged: busy || widget.source == null
+                          ? null
+                          : (v) => _updateState(() => includeDocument = v!),
+                      title: const Text('Include reusable instances from current document'),
+                    ),
+                    const Text(
+                      'Requests send prompts and catalogue context to the selected provider. Design reviews and editable proposals include reusable instances and screen metadata. Artwork requests may send original PNGs as references. API usage is billed by your provider.',
+                    ),
+                  ],
+                ),
+              Expanded(child: ListView(children: _threadContent())),
+              TextField(
+                controller: prompt,
+                enabled: !busy,
+                maxLines: 2,
+                decoration: InputDecoration(
+                  labelText: 'Describe your design goal or image concept',
+                  suffixIcon: supportsAgentDictation
+                      ? IconButton(
+                          tooltip: 'Dictate request',
+                          icon: const Icon(Icons.mic_outlined),
+                          onPressed: busy
+                              ? null
+                              : () async {
+                                  final dictated = await showAgentDictation(context, onDevice: _apple);
+                                  if (!mounted || dictated == null) return;
+                                  _acceptDictation(dictated);
+                                },
+                        )
+                      : null,
                 ),
               ),
+              Text(status),
+              if ((showOnlineAssistant ? onlineAssistant(cloud) : null) case final uri?)
+                TextButton(
+                  onPressed: () async {
+                    if (!await launchUrl(uri, mode: LaunchMode.externalApplication) && mounted) {
+                      _cubit.setStatus('Open ${uri.toString()} in your browser.');
+                    }
+                  },
+                  child: Text('Open ${cloud!.label} online'),
+                ),
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                children: [
+                  FilledButton(onPressed: busy ? null : () => run(false), child: const Text('Ask Agent')),
+                  TextButton(onPressed: busy ? null : _newChat, child: const Text('New chat')),
+                  if (canPlaceAgentElement(widget.document))
+                    TextButton(
+                      onPressed: busy ? null : proposeElement,
+                      child: const Text('Create UI element'),
+                    ),
+                  if (appleArtwork)
+                    TextButton(
+                      onPressed: busy ? null : generateAppleArtwork,
+                      child: const Text('Apple Image Playground'),
+                    ),
+                  TextButton(onPressed: busy ? null : draftIssue, child: const Text('Draft bug report')),
+                  if (!widget.advisoryOnly)
+                    TextButton(
+                      onPressed: busy || widget.source == null ? null : () => run(false, propose: true),
+                      child: const Text('Create editable draft'),
+                    ),
+                  if (!widget.advisoryOnly)
+                    TextButton(
+                      onPressed: busy || widget.source == null
+                          ? null
+                          : () => run(false, propose: true, newScreens: true),
+                      child: const Text('Design new screens'),
+                    ),
+                  if (!widget.advisoryOnly && widget.document.generic)
+                    TextButton(
+                      onPressed: busy ? null : () => run(false, propose: true, fullRefactor: true),
+                      child: const Text('Refactor up to 8 screens'),
+                    ),
+                  if (!widget.advisoryOnly && widget.document.generic)
+                    TextButton(
+                      onPressed: busy ? null : refactorEntireTui,
+                      child: const Text('Refactor entire TUI'),
+                    ),
+                  if (!widget.advisoryOnly)
+                    TextButton(
+                      onPressed: busy || widget.source == null ? null : () => run(false, review: true),
+                      child: const Text('AI design review'),
+                    ),
+                  if (!widget.advisoryOnly && widget.document.generic)
+                    TextButton(
+                      onPressed: busy || !imageAvailable ? null : chooseArtwork,
+                      child: const Text('Generate skin artwork variant'),
+                    ),
+                  const SizedBox(width: 8),
+                  OutlinedButton(
+                    onPressed: busy || !imageAvailable ? null : () => run(true),
+                    child: Text(
+                      imageService == null ? 'Generate artwork' : 'Generate with ${imageService!.label}',
+                    ),
+                  ),
+                  if (busy && (active != null || _appleRequest != null))
+                    TextButton(
+                      onPressed: () {
+                        _cancelRequest();
+                        _cubit.cancelActive(status: 'Cancelled');
+                        active = null;
+                      },
+                      child: const Text('Cancel'),
+                    ),
+                ],
+              ),
             ],
-          ),
-        if (widget.currentScreenHelp && widget.document.screen != null)
-          Text(
-            'Current screen: ${widget.document.screen!['name']} · ${_apple ? 'Apple Intelligence' : cloud?.label ?? 'Local'}',
-          ),
-        Wrap(
-          spacing: 8,
-          children: [
-            TextButton(
-              onPressed: busy ? null : configureBudget,
-              child: const Text('Budget / allowlist'),
-            ),
-            TextButton(
-              onPressed: busy ? null : designBrief,
-              child: const Text('Guided design brief'),
-            ),
-          ],
-        ),
-        if (!widget.advisoryOnly)
-          ExpansionTile(
-            title: const Text('Request privacy and context'),
-            children: [
-              CheckboxListTile(
-                value: includeDocument,
-                onChanged: busy || widget.source == null
-                    ? null
-                    : (v) => setState(() => includeDocument = v!),
-                title: const Text('Include reusable instances from current document'),
+          );
+          if (widget.advisoryOnly) {
+            return Dialog.fullscreen(
+              child: Scaffold(
+                appBar: AppBar(
+                  title: const Text('AI Agent'),
+                  leading: CloseButton(onPressed: () => Navigator.pop(context)),
+                ),
+                body: SafeArea(
+                  child: Padding(padding: const EdgeInsets.all(12), child: content),
+                ),
               ),
-              const Text(
-                'Requests send prompts and catalogue context to the selected provider. Design reviews and editable proposals include reusable instances and screen metadata. Artwork requests may send original PNGs as references. API usage is billed by your provider.',
-              ),
-            ],
-          ),
-        Expanded(child: ListView(children: _threadContent())),
-        TextField(
-          controller: prompt,
-          enabled: !busy,
-          maxLines: 2,
-          decoration: InputDecoration(
-            labelText: 'Describe your design goal or image concept',
-            suffixIcon: supportsAgentDictation
-                ? IconButton(
-                    tooltip: 'Dictate request',
-                    icon: const Icon(Icons.mic_outlined),
-                    onPressed: busy
-                        ? null
-                        : () async {
-                            final dictated = await showAgentDictation(context, onDevice: _apple);
-                            if (!mounted || dictated == null) return;
-                            _acceptDictation(dictated);
-                          },
-                  )
-                : null,
-          ),
-        ),
-        Text(status),
-        if ((showOnlineAssistant ? onlineAssistant(cloud) : null) case final uri?)
-          TextButton(
-            onPressed: () async {
-              if (!await launchUrl(uri, mode: LaunchMode.externalApplication) && mounted) {
-                setState(() => status = 'Open ${uri.toString()} in your browser.');
-              }
-            },
-            child: Text('Open ${cloud!.label} online'),
-          ),
-        Wrap(
-          spacing: 8,
-          runSpacing: 4,
-          children: [
-            FilledButton(onPressed: busy ? null : () => run(false), child: const Text('Ask Agent')),
-            TextButton(onPressed: busy ? null : _newChat, child: const Text('New chat')),
-            if (canPlaceAgentElement(widget.document))
-              TextButton(
-                onPressed: busy ? null : proposeElement,
-                child: const Text('Create UI element'),
-              ),
-            if (appleArtwork)
-              TextButton(
-                onPressed: busy ? null : generateAppleArtwork,
-                child: const Text('Apple Image Playground'),
-              ),
-            TextButton(onPressed: busy ? null : draftIssue, child: const Text('Draft bug report')),
-            if (!widget.advisoryOnly)
-              TextButton(
-                onPressed: busy || widget.source == null ? null : () => run(false, propose: true),
-                child: const Text('Create editable draft'),
-              ),
-            if (!widget.advisoryOnly)
-              TextButton(
-                onPressed: busy || widget.source == null
-                    ? null
-                    : () => run(false, propose: true, newScreens: true),
-                child: const Text('Design new screens'),
-              ),
-            if (!widget.advisoryOnly && widget.document.generic)
-              TextButton(
-                onPressed: busy ? null : () => run(false, propose: true, fullRefactor: true),
-                child: const Text('Refactor up to 8 screens'),
-              ),
-            if (!widget.advisoryOnly && widget.document.generic)
-              TextButton(
-                onPressed: busy ? null : refactorEntireTui,
-                child: const Text('Refactor entire TUI'),
-              ),
-            if (!widget.advisoryOnly)
-              TextButton(
-                onPressed: busy || widget.source == null ? null : () => run(false, review: true),
-                child: const Text('AI design review'),
-              ),
-            if (!widget.advisoryOnly && widget.document.generic)
-              TextButton(
-                onPressed: busy || !imageAvailable ? null : chooseArtwork,
-                child: const Text('Generate skin artwork variant'),
-              ),
-            const SizedBox(width: 8),
-            OutlinedButton(
-              onPressed: busy || !imageAvailable ? null : () => run(true),
-              child: Text(
-                imageService == null ? 'Generate artwork' : 'Generate with ${imageService!.label}',
-              ),
-            ),
-            if (busy && (active != null || _appleRequest != null))
-              TextButton(
-                onPressed: () {
-                  _cancelRequest();
-                  setState(() {
-                    generation++;
-                    busy = false;
-                    active = null;
-                    status = 'Cancelled';
-                  });
-                },
-                child: const Text('Cancel'),
-              ),
-          ],
-        ),
-      ],
-    );
-    if (widget.advisoryOnly) {
-      return Dialog.fullscreen(
-        child: Scaffold(
-          appBar: AppBar(
+            );
+          }
+          return AlertDialog(
             title: const Text('AI Agent'),
-            leading: CloseButton(onPressed: () => Navigator.pop(context)),
-          ),
-          body: SafeArea(
-            child: Padding(padding: const EdgeInsets.all(12), child: content),
-          ),
-        ),
-      );
-    }
-    return AlertDialog(
-      title: const Text('AI Agent'),
-      content: SizedBox(width: 800, height: 650, child: content),
-      actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close'))],
+            content: SizedBox(width: 800, height: 650, child: content),
+            actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close'))],
+          );
+        },
+      ),
     );
   }
 }

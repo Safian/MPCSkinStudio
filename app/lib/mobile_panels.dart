@@ -8,8 +8,6 @@ import 'canvas.dart';
 import 'document.dart';
 import 'inspector_panel.dart';
 import 'navigator_panel.dart';
-import 'qlink_panel.dart';
-import 'studio_theme.dart';
 
 class ScreenPager extends StatelessWidget {
   const ScreenPager(this.doc, this.center, {super.key});

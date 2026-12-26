@@ -587,20 +587,7 @@ Future<Json> importSkinFiles(
   _checkTree(input.keys);
   final modular = input.containsKey('layout.json');
   if (modular) {
-    for (final key in input.keys) {
-      if (const {'layout.json', 'tui-common.json', 'qlinks-common.json'}.contains(key) ||
-          modularScreen.hasMatch(key)) {
-        continue;
-      }
-      if (!key.startsWith('resources/') ||
-          const {
-            'resources/TUI.json',
-            'resources/Q-Links.json',
-            'resources/layout.json',
-          }.contains(key)) {
-        throw CoreError('Unexpected modular skin file: $key');
-      }
-    }
+    validateModularLayoutKeys(input.keys, itemLabel: 'modular skin file');
   }
   final inside = modular ? nativePluginLayout(input) : input;
   _checkTree(inside.keys);

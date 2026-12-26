@@ -193,7 +193,10 @@ class _LanDialogState extends State<_LanDialog> {
   late final _port = TextEditingController(text: lastMpcAddress?.port.toString() ?? '22');
   late final _username = TextEditingController(text: lastMpcAddress?.user ?? 'root');
   final _password = TextEditingController();
-  late final LanSessionCubit _cubit = LanSessionCubit(effects: context.read<UiEffectCubit>());
+  late final LanSessionCubit _cubit = LanSessionCubit(
+    effects: context.read<UiEffectCubit>(),
+    onSessionRefresh: _listTargets,
+  );
 
   List<MpcLanTarget> get _targets => _cubit.state.targets;
   String? get _privateKey => _cubit.state.privateKey;
@@ -208,7 +211,6 @@ class _LanDialogState extends State<_LanDialog> {
   @override
   void initState() {
     super.initState();
-    lanConnections.addListener(_connectionChanged);
     if (_device != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && _device != null) _run(_listTargets);
@@ -216,24 +218,8 @@ class _LanDialogState extends State<_LanDialog> {
     }
   }
 
-  void _connectionChanged() {
-    if (!mounted) return;
-    if (!identical(_cubit.state.listedSession, activeSession)) {
-      _cubit.emit(_cubit.state.copyWith(targets: const []));
-    } else {
-      setState(() {});
-    }
-    if (!_adding &&
-        !_busy &&
-        activeSession != null &&
-        !identical(_cubit.state.listedSession, activeSession)) {
-      unawaited(_run(_listTargets));
-    }
-  }
-
   @override
   void dispose() {
-    lanConnections.removeListener(_connectionChanged);
     unawaited(_cubit.close());
     _host.dispose();
     _port.dispose();
@@ -261,14 +247,12 @@ class _LanDialogState extends State<_LanDialog> {
         match ??
         targets.where((entry) => entry.path == _target?.path).firstOrNull ??
         (targets.length == 1 ? targets.first : null);
-    _cubit.emit(
-      _cubit.state.copyWith(
-        targets: targets,
-        listedSession: connection,
-        status: targets.isEmpty
-            ? 'No installed native plugin skins were found on the MPC storage.'
-            : 'Connected to ${session.peer}.',
-      ),
+    _cubit.setTargetsResult(
+      targets,
+      connection,
+      status: targets.isEmpty
+          ? 'No installed native plugin skins were found on the MPC storage.'
+          : 'Connected to ${session.peer}.',
     );
     if (match != null) await _compareProject(connection, match);
   }
@@ -440,7 +424,7 @@ class _LanDialogState extends State<_LanDialog> {
     } else {
       await saveMpcLink(skin, MpcProjectLink(connection.projectIdentity, target.path, remote));
     }
-    _reviewed.add((connection.projectIdentity, target.path, remote));
+    _cubit.markReviewed((connection.projectIdentity, target.path, remote));
   }
 
   Future<void> _receive(
@@ -989,7 +973,7 @@ class _LanDialogState extends State<_LanDialog> {
                     ? null
                     : () => _run(() async {
                         if (activeSession case final session?) await disconnectMpc(session);
-                        _cubit.emit(_cubit.state.copyWith(targets: const []));
+                        _cubit.clearTargets();
                         if (activeSession != null) await _listTargets();
                       }),
                 child: const Text('Disconnect'),

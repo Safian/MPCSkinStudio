@@ -69,31 +69,52 @@ class LanSessionState {
 
 /// Manages MPC LAN dialog state, target discovery, and one-shot UI effects.
 class LanSessionCubit extends Cubit<LanSessionState> {
-  LanSessionCubit({required this.effects}) : super(const LanSessionState()) {
+  LanSessionCubit({required this.effects, this.onSessionRefresh})
+    : super(const LanSessionState()) {
     lanConnections.addListener(_connectionChanged);
   }
 
   final UiEffectCubit effects;
+  final Future<void> Function()? onSessionRefresh;
 
   void initIfConnected() {
     if (activeSession != null) {
-      unawaited(runAction(listTargets));
+      unawaited(runAction(onSessionRefresh ?? listTargets));
     }
   }
 
   void _connectionChanged() {
     if (isClosed) return;
     if (!identical(state.listedSession, activeSession)) {
-      emit(state.copyWith(targets: const []));
+      clearTargets();
     } else {
-      emit(state.copyWith());
+      notifySessionChanged();
     }
     if (!state.adding &&
         !state.busy &&
         activeSession != null &&
         !identical(state.listedSession, activeSession)) {
-      unawaited(runAction(listTargets));
+      unawaited(runAction(onSessionRefresh ?? listTargets));
     }
+  }
+
+  void clearTargets() {
+    if (isClosed) return;
+    emit(state.copyWith(targets: const []));
+  }
+
+  void setTargetsResult(List<MpcLanTarget> targets, LanSession session, {String? status}) {
+    if (isClosed) return;
+    emit(
+      status == null
+          ? state.copyWith(targets: targets, listedSession: session)
+          : state.copyWith(targets: targets, listedSession: session, status: status),
+    );
+  }
+
+  void notifySessionChanged() {
+    if (isClosed) return;
+    emit(state.copyWith());
   }
 
   void setAdding(bool adding) {
@@ -164,7 +185,7 @@ class LanSessionCubit extends Cubit<LanSessionState> {
       final match = targets.where((t) => t.path == connection.target!.path).firstOrNull;
       if (match != null) connection.target = match;
     }
-    emit(state.copyWith(targets: resolved, listedSession: connection));
+    setTargetsResult(resolved, connection);
   }
 
   @override

@@ -14,6 +14,7 @@ import 'mpc/lan_stub.dart' if (dart.library.io) 'mpc/lan_dialog.dart' as lan;
 import 'platform/platform_info.dart';
 import 'platform/project_share.dart';
 import 'platform/skin_store_default.dart';
+import 'state/ui_effect_cubit.dart';
 
 Future<void> showProjectExportDialog(BuildContext context, StudioDocument doc) async {
   // Pin the open snapshot before a picker or confirmation can yield control.
@@ -71,7 +72,7 @@ Future<void> _showExport(BuildContext context, _ExportDialog dialog) async {
     builder: (_) => dialog,
   );
   if (message != null && context.mounted) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    showStudioSnackBar(context, message);
   }
 }
 
