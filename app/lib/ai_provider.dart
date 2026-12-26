@@ -1,11 +1,10 @@
 // Copyright (C) 2026 Safian Szabolcs
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'dart:convert';
-import 'dart:async';
 import 'dart:math';
-import 'dart:io';
 import 'dart:typed_data';
 
+import 'platform/ai_http.dart';
 import 'tool_bridge.dart';
 import 'ai_settings.dart';
 
@@ -113,13 +112,10 @@ class AiProvider {
   final AiProtocol protocol;
   final AiBudget? budget;
   final String base, model, key;
-  final Set<HttpClient> _clients = {};
-  WebSocket? _socket;
-
-  bool _cancelled = false;
+  final _cancel = AiHttpCancel();
 
   void _ensureActive() {
-    if (_cancelled) throw const BridgeException('Cancelled');
+    if (_cancel.isCancelled) throw const BridgeException('Cancelled');
   }
 
   Uri endpoint(String operation) {
@@ -140,55 +136,28 @@ class AiProvider {
     return uri.replace(path: '${uri.path.replaceFirst(RegExp(r'/+$'), '')}/$operation');
   }
 
-  void cancel() {
-    _cancelled = true;
-    for (final client in List.of(_clients)) {
-      client.close(force: true);
-    }
-    _clients.clear();
-    _socket?.close();
-  }
+  void cancel() => _cancel.cancel();
 
   Future<Json> _request(String operation, Json body, {bool includeModel = true}) async {
     _ensureActive();
     final url = endpoint(operation);
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
-    _clients.add(client);
-    try {
-      final request = await client.postUrl(url).timeout(const Duration(seconds: 20));
-      request.followRedirects = false;
-      request.headers.contentType = ContentType.json;
-      headers.forEach(request.headers.set);
-      request.add(utf8.encode(jsonEncode({if (includeModel) 'model': model, ...body})));
-      final response = await request.close().timeout(const Duration(minutes: 5));
-      if (response.statusCode != 200) {
-        throw AiHttpException(response.statusCode, protocol);
-      }
-      final bytes = BytesBuilder(copy: false);
-      await for (final chunk in response.timeout(const Duration(minutes: 2))) {
-        if (bytes.length + chunk.length > 32 * 1024 * 1024) {
-          throw const BridgeException('Provider response exceeds size limit.');
-        }
-        bytes.add(chunk);
-      }
-      return jsonDecode(utf8.decode(bytes.takeBytes())) as Json;
-    } on HttpException {
-      if (_cancelled) throw const BridgeException('Cancelled');
-      rethrow;
-    } on SocketException {
-      if (_cancelled) throw const BridgeException('Cancelled');
-      rethrow;
-    } finally {
-      client.close(force: true);
-      _clients.remove(client);
+    final response = await postJson(
+      url,
+      headers: headers,
+      body: jsonEncode({if (includeModel) 'model': model, ...body}),
+      cancel: _cancel,
+    );
+    if (response.statusCode != 200) {
+      throw AiHttpException(response.statusCode, protocol);
     }
+    return jsonDecode(utf8.decode(response.body)) as Json;
   }
 
   Map<String, String> get headers => {
     if (key.trim().isNotEmpty &&
         protocol != AiProtocol.geminiImage &&
         protocol != AiProtocol.claude)
-      HttpHeaders.authorizationHeader: 'Bearer ${key.trim()}',
+      'authorization': 'Bearer ${key.trim()}',
     if (protocol == AiProtocol.claude) ...{
       'x-api-key': key.trim(),
       'anthropic-version': claudeApiVersion,
@@ -296,6 +265,9 @@ class AiProvider {
 
   /// Explicitly selected local ComfyUI API workflow. Never read it from a skin.
   Future<Uint8List> comfyImage(Json workflow, String prompt) async {
+    if (!supportsComfyWebSocket) {
+      throw const BridgeException('ComfyUI local workflows require the desktop app.');
+    }
     final baseUri = endpoint('prompt');
     if (baseUri.scheme != 'http' || !['127.0.0.1', '::1'].contains(baseUri.host)) {
       throw const BridgeException('ComfyUI requires an explicit HTTP loopback IP.');
@@ -321,125 +293,52 @@ class AiProvider {
     budget?.reserve(model, image: true);
     final clientId =
         'studio-${Random.secure().nextInt(1 << 31)}-${DateTime.now().microsecondsSinceEpoch}';
-    final ws = await WebSocket.connect(
-      endpoint('ws').replace(scheme: 'ws', queryParameters: {'clientId': clientId}).toString(),
-    ).timeout(const Duration(seconds: 15));
-    if (_cancelled) {
-      await ws.close();
-      throw const BridgeException('Cancelled');
-    }
-    _socket = ws;
-    final completed = Completer<void>();
-    String? promptId;
-    final early = <Json>[];
-    void inspect(Json event) {
-      final data = event['data'];
-      if (data is! Map || data['prompt_id'] != promptId || completed.isCompleted) return;
-      if (event['type'] == 'execution_error' || event['type'] == 'execution_interrupted') {
-        completed.completeError(const BridgeException('ComfyUI execution failed.'));
-      } else if (event['type'] == 'execution_success' ||
-          (event['type'] == 'executing' && data['node'] == null)) {
-        completed.complete();
-      }
-    }
-
-    final subscription = ws.listen(
-      (event) {
-        if (event is! String || event.length > 1024 * 1024) return;
-        try {
-          final value = jsonDecode(event) as Json;
-          if (promptId == null) {
-            if (early.length < 128) early.add(value);
-          } else {
-            inspect(value);
-          }
-        } catch (_) {}
+    final promptId = await runComfyWebSocket(
+      endpoint('ws').replace(scheme: 'ws', queryParameters: {'clientId': clientId}),
+      () async {
+        final submitted = await _request('prompt', {
+          'prompt': resolved,
+          'client_id': clientId,
+        }, includeModel: false);
+        return submitted['prompt_id'] as String;
       },
-      onDone: () {
-        if (!completed.isCompleted) {
-          completed.completeError(const BridgeException('ComfyUI connection closed.'));
-        }
-      },
-      onError: (Object e) {
-        if (!completed.isCompleted) {
-          completed.completeError(const BridgeException('ComfyUI connection failed.'));
-        }
-      },
+      cancel: _cancel,
     );
-    // Attach an error handler immediately, including if queue submission fails.
-    unawaited(completed.future.then<void>((_) {}, onError: (Object e) {}));
-    try {
-      final submitted = await _request('prompt', {
-        'prompt': resolved,
-        'client_id': clientId,
-      }, includeModel: false);
-      promptId = submitted['prompt_id'] as String;
-      if (!RegExp(r'^[A-Za-z0-9_-]{1,128}$').hasMatch(promptId)) {
-        throw const BridgeException('Invalid ComfyUI prompt ID.');
+    final history =
+        jsonDecode(utf8.decode(await _getBounded(endpoint('history/$promptId')))) as Json;
+    final outputs = (history[promptId] as Json)['outputs'] as Json;
+    for (final node in outputs.values) {
+      final images = (node as Json)['images'] as List?;
+      if (images == null || images.isEmpty) continue;
+      final image = images.first as Json;
+      final filename = image['filename'], subfolder = image['subfolder'], type = image['type'];
+      if (filename is! String ||
+          subfolder is! String ||
+          type is! String ||
+          !['output', 'temp'].contains(type)) {
+        throw const BridgeException('Invalid ComfyUI output.');
       }
-      for (final event in early) {
-        inspect(event);
-      }
-      await completed.future.timeout(const Duration(minutes: 5));
-      final history =
-          jsonDecode(utf8.decode(await _getBounded(endpoint('history/$promptId')))) as Json;
-      final outputs = (history[promptId] as Json)['outputs'] as Json;
-      for (final node in outputs.values) {
-        final images = (node as Json)['images'] as List?;
-        if (images == null || images.isEmpty) continue;
-        final image = images.first as Json;
-        final filename = image['filename'], subfolder = image['subfolder'], type = image['type'];
-        if (filename is! String ||
-            subfolder is! String ||
-            type is! String ||
-            !['output', 'temp'].contains(type)) {
-          throw const BridgeException('Invalid ComfyUI output.');
-        }
-        return await _getBounded(
-          endpoint(
-            'view',
-          ).replace(queryParameters: {'filename': filename, 'subfolder': subfolder, 'type': type}),
-        );
-      }
-      throw const BridgeException('ComfyUI returned no image.');
-    } finally {
-      await subscription.cancel();
-      await ws.close();
-      if (identical(_socket, ws)) _socket = null;
+      return await _getBounded(
+        endpoint(
+          'view',
+        ).replace(queryParameters: {'filename': filename, 'subfolder': subfolder, 'type': type}),
+      );
     }
+    throw const BridgeException('ComfyUI returned no image.');
   }
 
   Future<Uint8List> _getBounded(Uri uri) async {
     _ensureActive();
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
-    _clients.add(client);
-    try {
-      final req = await client.getUrl(uri);
-      req.followRedirects = false;
-      final trimmed = key.trim();
-      if (trimmed.isNotEmpty) {
-        req.headers.set(HttpHeaders.authorizationHeader, 'Bearer $trimmed');
-      }
-      final res = await req.close().timeout(const Duration(seconds: 30));
-      if (res.statusCode != 200) throw const BridgeException('ComfyUI output request failed.');
-      final bytes = BytesBuilder(copy: false);
-      await for (final chunk in res.timeout(const Duration(seconds: 30))) {
-        if (bytes.length + chunk.length > 32 * 1024 * 1024) {
-          throw const BridgeException('ComfyUI output exceeds size budget.');
-        }
-        bytes.add(chunk);
-      }
-      return bytes.takeBytes();
-    } on HttpException {
-      if (_cancelled) throw const BridgeException('Cancelled');
-      rethrow;
-    } on SocketException {
-      if (_cancelled) throw const BridgeException('Cancelled');
-      rethrow;
-    } finally {
-      client.close(force: true);
-      _clients.remove(client);
-    }
+    final trimmed = key.trim();
+    final response = await getBytes(
+      uri,
+      headers: {if (trimmed.isNotEmpty) 'authorization': 'Bearer $trimmed'},
+      cancel: _cancel,
+      timeout: const Duration(seconds: 30),
+      sizeError: 'ComfyUI output exceeds size budget.',
+    );
+    if (response.statusCode != 200) throw const BridgeException('ComfyUI output request failed.');
+    return response.body;
   }
 
   Future<Uint8List> image(String prompt, {bool webUi = false, Uint8List? reference}) async {

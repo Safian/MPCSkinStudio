@@ -20,6 +20,7 @@ import 'platform/platform_info.dart';
 import 'platform/project_share.dart';
 import 'platform/skin_store_default.dart';
 import 'state/ui_effect_cubit.dart';
+import 'widgets/connections_dialog.dart';
 import 'widgets/skin_diff_sheet.dart';
 
 Future<void> showProjectExportDialog(BuildContext context, StudioDocument doc) async {
@@ -71,12 +72,18 @@ Future<void> showSavedProjectExportDialog(BuildContext context, Map<String, dyna
   await _showExport(context, _ExportDialog(source, revision, record['name'] ?? id, record: record));
 }
 
+const _openConnectionsSentinel = '__open_connections__';
+
 Future<void> _showExport(BuildContext context, _ExportDialog dialog) async {
   final message = await showDialog<String>(
     context: context,
     barrierDismissible: false,
     builder: (_) => dialog,
   );
+  if (message == _openConnectionsSentinel && dialog.doc != null && context.mounted) {
+    await showConnectionsDialog(context, dialog.doc!);
+    return;
+  }
   if (message != null && context.mounted) {
     showStudioSnackBar(context, message);
   }
@@ -448,6 +455,14 @@ class _ExportDialogState extends State<_ExportDialog> {
                         }),
                   icon: const Icon(Icons.send_outlined),
                   label: Text(lan.lanLinked ? 'MPC network session…' : 'Connect to MPC…'),
+                ),
+              ],
+              if (widget.doc != null) ...[
+                if (!lan.lanAvailable) const Divider(height: 28) else const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  onPressed: working ? null : () => Navigator.pop(context, _openConnectionsSentinel),
+                  icon: const Icon(Icons.sync_alt_outlined),
+                  label: const Text('Connections & Sync…'),
                 ),
               ],
               if (working) ...[const SizedBox(height: 16), const LinearProgressIndicator()],

@@ -2,8 +2,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'dart:async' show unawaited;
 import 'dart:convert';
-import 'dart:io';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
+
+import 'platform/skin_store_default.dart' show appStore;
 import 'platform/store_image.dart';
 import 'platform/apple_image.dart';
 import 'platform/apple_agent.dart';
@@ -19,7 +21,7 @@ import 'dart:typed_data';
 
 import 'image_candidate.dart';
 import 'geometry.dart';
-import 'studio_materials.dart';
+import 'studio_materials_stub.dart' if (dart.library.ffi) 'studio_materials.dart';
 import 'core/skin_structure.dart' show maxPlacedElements;
 
 import 'package:file_picker/file_picker.dart';

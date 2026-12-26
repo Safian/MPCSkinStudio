@@ -68,9 +68,7 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _library.refresh();
-      if (!platform.kIsWeb) {
-        startupAiSetup(context);
-      }
+      startupAiSetup(context);
     });
     _stopSharedProjects = listenForSharedProjects(
       (name, bytes) async {
@@ -665,12 +663,11 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
       backgroundColor: Theme.of(context).colorScheme.surface,
       centerTitle: false,
       actions: [
-        if (!platform.kIsWeb)
-          IconButton(
-            tooltip: 'AI settings',
-            onPressed: () => showAiSettings(context),
-            icon: const Icon(Icons.settings_outlined),
-          ),
+        IconButton(
+          tooltip: 'AI settings',
+          onPressed: () => showAiSettings(context),
+          icon: const Icon(Icons.settings_outlined),
+        ),
         IconButton(
           tooltip: 'Report a problem',
           onPressed: () => showIssueReporter(context),

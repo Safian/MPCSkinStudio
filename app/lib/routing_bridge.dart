@@ -4,30 +4,35 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 
-import 'package:path/path.dart' as p;
-
 import 'core/bridge_types.dart';
 import 'core/dart_bridge.dart';
 import 'core/desktop_ai.dart';
 import 'core/generic_inspection.dart' as generic;
 import 'core/lossless_json.dart';
-import 'core/native_palette.dart';
 import 'core/skin_edit_palette.dart';
 import 'desktop_render.dart';
-import 'device_reference.dart';
-import 'native_host.dart';
-import 'native_reference.dart';
+import 'plugin_preview_provider.dart';
 import 'studio_runtime.dart';
 
 class RoutingBridge implements PlainAwareBridge {
-  RoutingBridge(this.dart, this.runtime);
+  RoutingBridge(this.dart, this.runtime, {PluginPreviewProvider? previewProvider})
+    : previewProvider =
+          previewProvider ??
+          (runtime.referenceRoot != null
+              ? SynthyBoyReferenceProvider(runtime.referenceRoot!, runtime.renderer)
+              : const EmptyPluginPreviewProvider());
 
   final DartToolBridge dart;
   final StudioRuntime runtime;
-  late final _ai = DesktopAi(dart.core.store, call, referenceRoot: runtime.referenceRoot);
+  final PluginPreviewProvider previewProvider;
+  late final _ai = DesktopAi(
+    dart.core.store,
+    call,
+    referenceRoot: previewProvider is SynthyBoyReferenceProvider
+        ? (previewProvider as SynthyBoyReferenceProvider).referenceRoot
+        : null,
+  );
   late final _render = DesktopRender(
-    runtime.referenceRoot,
-    runtime.renderer,
     genericReport: (source) => _inspect(source),
     catalogueDigest: (source) async =>
         (await _ai.call('aiRegistry', {'source': source, 'adapter': 'generic'}))['digest']
@@ -50,12 +55,6 @@ class RoutingBridge implements PlainAwareBridge {
       });
     }
     return report;
-  }
-
-  Future<Json?> _referencePalette() async {
-    final root = runtime.referenceRoot;
-    if (root == null) return null;
-    return jsonDecode(await File(p.join(root, 'components', 'colors.json')).readAsString()) as Json;
   }
 
   Future<Json> _dashboard(Json args) async {
@@ -119,19 +118,14 @@ class RoutingBridge implements PlainAwareBridge {
       if (const {'aiContext', 'aiRegistry', 'aiDraft', 'aiNewScreens'}.contains(method)) {
         return await _ai.call(method, args);
       }
-      if (_render.supports(method)) return await _render.call(method, args);
-      final root = runtime.referenceRoot;
+      if (_render.supports(method, args)) return await _render.call(method, args);
+      final plainOnly =
+          plainParameters &&
+          const {'catalogue', 'resolveParameters', 'colourRoles'}.contains(method);
+      if (!plainOnly && previewProvider.supports(method, args)) {
+        return await previewProvider.call(method, args);
+      }
       switch (method) {
-        case 'catalogue':
-          return await nativeCatalogue(root, plain: plainParameters);
-        case 'studioReference':
-          return await studioReference(root);
-        case 'resolveParameters' when !plainParameters && root != null:
-          return await nativeHostParameters(root, args);
-        case 'colourRoles' when !plainParameters && root != null:
-        case 'exportPalette':
-        case 'renderPaletteDraft':
-          return await nativePalette(method, args, root);
         case 'applyEdits' when args['adapter'] == 'generic':
           final report = await _inspect(args['source'] as String, editing: true);
           if (report['revision'] != args['revision']) {
@@ -142,7 +136,7 @@ class RoutingBridge implements PlainAwareBridge {
             'knownParameters': [for (final row in report['parameters'] as List) row['index']],
           });
         case 'applyEdits' when !plainParameters:
-          final palette = await _referencePalette();
+          final palette = await previewProvider.referencePalette();
           Json? imported;
           for (final edit in (args['edits'] as List).cast<Json>()) {
             if (edit['op'] != 'importPalette') continue;
@@ -159,10 +153,10 @@ class RoutingBridge implements PlainAwareBridge {
           });
         case 'renderProjection' when args['adapter'] != 'generic':
           final projection = await dart.call(method, args) as Json;
-          final palette = plainParameters ? null : await _referencePalette();
+          final palette = plainParameters ? null : await previewProvider.referencePalette();
           return {
             ...projection,
-            'fixtureRegions': await _render.fixtureRegions(projection['name'] as String),
+            'fixtureRegions': await previewProvider.fixtureRegions(projection['name'] as String),
             if (palette != null)
               'palette': await documentPaletteInfo(
                 dart.core.store,
@@ -170,18 +164,15 @@ class RoutingBridge implements PlainAwareBridge {
                 palette,
               ),
           };
-        case 'deviceReference':
-          return await deviceReference(args['name'] as String, root);
         case 'inspectGeneric':
         case 'openGeneric':
           return await _inspect(args['source'] as String, editing: method == 'openGeneric');
         case 'validate' when args['requireSchema'] == true:
-          if (root == null || args['adapter'] == 'generic') {
+          if (args['adapter'] == 'generic') {
             throw const BridgeException('No matching reference schemas are installed.');
           }
           final report = await dart.call('validate', {'source': args['source']}) as Json;
-          return await validateReferenceSchemas(
-            root,
+          return await previewProvider.validateSchemas(
             dart.core.store,
             args['source'] as String,
             report,

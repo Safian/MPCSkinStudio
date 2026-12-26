@@ -32,7 +32,7 @@ String previewCaption(
   final moved = playing && preview.values.containsKey(id);
   // Offline, no plugin reading says which half of a normal/active pair is live:
   // only the active half receives text, the inactive (off) twin stays empty.
-  if (!sample && live == null && snapshot == null && _isInactiveTwin(node)) return '';
+  if (!sample && live == null && snapshot == null && _isInactiveTwin(node, preview)) return '';
   if (name) {
     final caption = nativeCaption(handle);
     if (caption != null) return caption;
@@ -70,9 +70,20 @@ String previewCaption(
 
 final _inactiveTwin = RegExp(r'(\soff$|\soff\s|inactive)', caseSensitive: false);
 
-bool _isInactiveTwin(Json node) {
+bool _isInactiveTwin(Json node, PreviewState preview) {
   final label = node['name']?.toString() ?? '';
-  return label.startsWith('Filter Native') && _inactiveTwin.hasMatch(label);
+  if (!label.startsWith('Filter Native')) return false;
+  final gateParam = node['filterGateParameter'];
+  if (gateParam is int) {
+    final active = preview.isFilterGateActive(gateParam);
+    final isOff =
+        node['filterGateActive'] == false ||
+        (node['filterGateActive'] != true && _inactiveTwin.hasMatch(label));
+    return isOff ? active : !active;
+  }
+  final gates = node['previewGates'];
+  if (gates is List && gates.isNotEmpty) return false;
+  return _inactiveTwin.hasMatch(label);
 }
 
 /// Use the same single line in artboard coordinates for painting and sizing.

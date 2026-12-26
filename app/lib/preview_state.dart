@@ -207,6 +207,22 @@ class PreviewState {
 
   // Host compositing cues are not part of the skin's visible artwork.
   static final _overlayCue = RegExp(r'^Overlay (?:Marker|Instance|Background Sentinel)\b');
+  static final _inactiveTwin = RegExp(r'(\soff$|\soff\s|inactive)', caseSensitive: false);
+
+  /// Whether a paired filter active/inactive control bound to [parameter] is active.
+  /// Defaults to active (`true`) offline when no reading or explicit value exists.
+  bool isFilterGateActive(int? parameter) {
+    if (parameter == null || parameter < 0) return true;
+    if (isLocallyControlled(parameter) && values.containsKey(parameter)) {
+      return values[parameter]! >= 0.5;
+    }
+    final liveVal = reading(parameter)?['value'];
+    if (liveVal is num) return liveVal.toDouble() >= 0.5;
+    if (values.containsKey(parameter)) return values[parameter]! >= 0.5;
+    if (settings.containsKey(parameter)) return settings[parameter]!.normalized >= 0.5;
+    if (defaults.containsKey(parameter)) return defaults[parameter]! >= 0.5;
+    return true;
+  }
 
   bool visible(Json node, {bool allLayers = false}) {
     if (node['type'] == 'Image' && _overlayCue.hasMatch(node['name'] as String? ?? '')) {
@@ -225,6 +241,15 @@ class PreviewState {
         step = (value(parameter) * ((gate['steps'] as int) - 1)).round();
       }
       if (step < (gate['min'] as int) || step > (gate['max'] as int)) return false;
+    }
+    final filterGate = node['filterGateParameter'];
+    if (filterGate is int) {
+      final active = isFilterGateActive(filterGate);
+      final isOff =
+          node['filterGateActive'] == false ||
+          (node['filterGateActive'] != true &&
+              _inactiveTwin.hasMatch(node['name']?.toString() ?? ''));
+      if (isOff ? active : !active) return false;
     }
     return true;
   }

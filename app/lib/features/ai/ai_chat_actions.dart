@@ -1161,11 +1161,11 @@ extension _AiChatActions on _AiAssistantState {
         try {
           final replacements = <Json>[];
           for (final slot in artworkSlots) {
-            final referencePath = File('${doc.projection?['assetRoot']}/$slot');
-            if (referenceImages && await referencePath.length() > 12 * 1024 * 1024) {
+            final refPath = '${doc.projection?['assetRoot']}/$slot';
+            final reference = referenceImages ? await appStore.read(refPath) : null;
+            if (reference != null && reference.length > 12 * 1024 * 1024) {
               throw const BridgeException('Source artwork exceeds reference image budget.');
             }
-            final reference = referenceImages ? await referencePath.readAsBytes() : null;
             if (!mounted || id != generation) return;
             final bytes = await createImage(
               provider,
@@ -1228,17 +1228,15 @@ extension _AiChatActions on _AiAssistantState {
       fileName: 'concept.png',
       type: FileType.custom,
       allowedExtensions: ['png'],
-      bytes: widget.advisoryOnly ? bytes : null,
+      bytes: kIsWeb || widget.advisoryOnly ? bytes : null,
     );
-    if (path == null || !mounted) return;
-    if (widget.advisoryOnly) {
+    if (!mounted || (!kIsWeb && path == null)) return;
+    if (kIsWeb || widget.advisoryOnly) {
       _cubit.setStatus('Concept saved.');
       return;
     }
     try {
-      final file = File(path);
-      if (await file.exists()) throw const BridgeException('File already exists.');
-      await file.writeAsBytes(bytes, flush: true);
+      await appStore.writeNew(path!, bytes);
       if (mounted) _cubit.setStatus('Concept saved. No skin files changed.');
     } catch (_) {
       if (mounted) _cubit.setStatus('Could not save concept; choose a new file.');

@@ -1,7 +1,6 @@
 // Copyright (C) 2026 Safian Szabolcs
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -24,6 +23,7 @@ import '../state/document_providers.dart';
 import '../state/mpc_session_cubit.dart';
 import '../state/workspace_layout_cubit.dart';
 import '../studio_theme.dart';
+import 'connections_dialog.dart';
 
 class WorkspaceMenu extends ConsumerWidget {
   const WorkspaceMenu({
@@ -120,6 +120,10 @@ class WorkspaceMenu extends ConsumerWidget {
                 session.linked ? 'MPC network session…' : 'Connect to MPC…',
                 source == null ? null : () => showMpcSession(context, doc),
               ),
+            item(
+              'Connections & Sync…',
+              source == null || busy ? null : () => showConnectionsDialog(context, doc),
+            ),
             if (lan.xlCutoffAvailable && isXlFilterScreen(doc))
               item('Control Filter 1 on XL…', busy ? null : onStartXlFilterTouch),
             if (docFlags.hasPhysicalLinks)
@@ -166,7 +170,7 @@ class WorkspaceMenu extends ConsumerWidget {
                 layoutCubit.toggleInspector,
               ),
             ],
-            if (!kIsWeb) item('AI settings…', () => showAiSettings(context)),
+            item('AI settings…', () => showAiSettings(context)),
             if (isDesktop)
               item(
                 'Advanced AI settings…',

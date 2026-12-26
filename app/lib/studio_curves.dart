@@ -10,17 +10,26 @@ import 'preview_state.dart';
 
 /// Offline illustration of the DSP surface. Never included in TUI exports.
 Widget? studioCurves(Json page, PreviewState preview) {
-  final curve = studioCurveRegion(page, preview);
+  final curve = _studioCurveData(page, preview);
   if (curve == null) return null;
-  final (:marker, :frame, :inputs) = curve;
+  final (:marker, :frame, :inputs, :phaseBound) = curve;
   return SizedBox(
     width: 1280,
     height: 628,
-    child: CustomPaint(painter: _Curve(marker, frame, inputs)),
+    child: CustomPaint(painter: _Curve(marker, frame, inputs, phaseBound: phaseBound)),
   );
 }
 
 ({String marker, Rect frame, List<double> inputs})? studioCurveRegion(
+  Json page,
+  PreviewState preview,
+) {
+  final curve = _studioCurveData(page, preview);
+  if (curve == null) return null;
+  return (marker: curve.marker, frame: curve.frame, inputs: curve.inputs);
+}
+
+({String marker, Rect frame, List<double> inputs, bool phaseBound})? _studioCurveData(
   Json page,
   PreviewState preview,
 ) {
@@ -58,19 +67,191 @@ Widget? studioCurves(Json page, PreviewState preview) {
     (rect[3] as num).toDouble(),
   );
   if (frame.shortestSide <= 32) return null;
-  return (marker: marker, frame: frame, inputs: inputs);
+  return (
+    marker: marker,
+    frame: frame,
+    inputs: inputs,
+    phaseBound: ids.length > 1 && ids[1] >= 0,
+  );
+}
+
+/// Shared DAHDSR segment geometry matching `shell-mpc/ui/env_graph.h` and `core/src/env_display.cpp`.
+class EnvSegments {
+  const EnvSegments({
+    required this.x,
+    required this.cu,
+    required this.sustain,
+    required this.totalMs,
+    required this.curveA,
+    required this.curveD,
+    required this.curveR,
+  });
+
+  /// Plot x coordinates `[x0..x6]` for delay, attack, hold, decay, sustain, release.
+  final List<double> x;
+
+  /// Cumulative durations in ms at `[0..6]` (sustain has zero duration on the time ruler).
+  final List<double> cu;
+  final double sustain;
+  final double totalMs;
+  final double curveA;
+  final double curveD;
+  final double curveR;
+
+  double xAtMs(double ms) {
+    if (ms <= 0) return x[0];
+    if (ms >= cu[6]) return x[6];
+    const from = [0, 1, 2, 3, 5];
+    for (var k = 0; k < 5; k++) {
+      final a = from[k];
+      final b = k == 4 ? 6 : k + 1;
+      if (ms <= cu[b] + 1e-9 || k == 4) {
+        final span = cu[b] - cu[a];
+        return span > 1e-12
+            ? x[a] + (x[b] - x[a]) * ((ms - cu[a]) / span).clamp(0.0, 1.0)
+            : x[b];
+      }
+    }
+    return x[6];
+  }
+}
+
+double envPowerShape(double p, double power) =>
+    power.abs() < 1e-4 ? p : (math.exp(power * p) - 1) / (math.exp(power) - 1);
+
+EnvSegments computeEnvSegments(
+  Rect plot, {
+  required double delayMs,
+  required double attackMs,
+  required double holdMs,
+  required double decayMs,
+  required double sustain,
+  required double releaseMs,
+  double curveA = 0.0,
+  double curveD = -3.0,
+  double curveR = -3.0,
+  double minStageW = 14.0,
+}) {
+  final u = [
+    delayMs > 0 ? delayMs : 0.0,
+    attackMs > 0 ? attackMs : 0.0,
+    holdMs > 0 ? holdMs : 0.0,
+    decayMs > 0 ? decayMs : 0.0,
+    releaseMs > 0 ? releaseMs : 0.0,
+  ];
+  final timed = u[0] + u[1] + u[2] + u[3] + u[4];
+  final sustainMs = math.max(100.0, timed * 0.25);
+  final totalMs = timed + sustainMs;
+  final sustainWidth = timed > 0 ? plot.width / 5.0 : plot.width;
+  final availW = math.max(0.0, plot.width - sustainWidth);
+  final w = List<double>.filled(5, 0.0);
+  final nonZero = u.where((v) => v > 0).length;
+  if (nonZero > 0 && availW > 0) {
+    if (nonZero * minStageW >= availW) {
+      for (var i = 0; i < 5; i++) {
+        w[i] = u[i] > 0 ? availW / nonZero : 0.0;
+      }
+    } else {
+      var lo = 0.0;
+      var hi = availW / timed;
+      for (var it = 0; it < 60; it++) {
+        final mid = 0.5 * (lo + hi);
+        var sum = 0.0;
+        for (var i = 0; i < 5; i++) {
+          if (u[i] > 0) sum += math.max(minStageW, u[i] * mid);
+        }
+        if (sum < availW) {
+          lo = mid;
+        } else {
+          hi = mid;
+        }
+      }
+      for (var i = 0; i < 5; i++) {
+        w[i] = u[i] > 0 ? math.max(minStageW, u[i] * hi) : 0.0;
+      }
+    }
+  }
+  final x0 = plot.left;
+  final x1 = x0 + w[0];
+  final x2 = x1 + w[1];
+  final x3 = x2 + w[2];
+  final x4 = x3 + w[3];
+  final x5 = x4 + sustainWidth;
+  final x6 = x5 + w[4];
+  final cu0 = 0.0;
+  final cu1 = u[0];
+  final cu2 = cu1 + u[1];
+  final cu3 = cu2 + u[2];
+  final cu4 = cu3 + u[3];
+  final cu5 = cu4;
+  final cu6 = cu4 + u[4];
+  return EnvSegments(
+    x: [x0, x1, x2, x3, x4, x5, x6],
+    cu: [cu0, cu1, cu2, cu3, cu4, cu5, cu6],
+    sustain: sustain.clamp(0.0, 1.0).toDouble(),
+    totalMs: totalMs,
+    curveA: curveA,
+    curveD: curveD,
+    curveR: curveR,
+  );
+}
+
+({Path line, Path fill}) buildEnvPaths(Rect plot, EnvSegments seg, {int stepsPerSegment = 64}) {
+  final top = plot.top;
+  final bottom = plot.bottom;
+  final sustainY = bottom - seg.sustain * plot.height;
+  final line = Path()..moveTo(seg.x[0], bottom);
+  if (seg.x[1] > seg.x[0]) {
+    line.lineTo(seg.x[1], bottom);
+  }
+  if (seg.x[2] > seg.x[1]) {
+    for (var i = 1; i <= stepsPerSegment; i++) {
+      final p = i / stepsPerSegment;
+      final y = bottom - envPowerShape(p, -seg.curveA) * plot.height;
+      line.lineTo(seg.x[1] + p * (seg.x[2] - seg.x[1]), y);
+    }
+  } else {
+    line.lineTo(seg.x[2], top);
+  }
+  if (seg.x[3] > seg.x[2]) {
+    line.lineTo(seg.x[3], top);
+  }
+  if (seg.x[4] > seg.x[3]) {
+    for (var i = 1; i <= stepsPerSegment; i++) {
+      final p = i / stepsPerSegment;
+      final y = top + envPowerShape(p, seg.curveD) * (sustainY - top);
+      line.lineTo(seg.x[3] + p * (seg.x[4] - seg.x[3]), y);
+    }
+  } else {
+    line.lineTo(seg.x[4], sustainY);
+  }
+  line.lineTo(seg.x[5], sustainY);
+  if (seg.x[6] > seg.x[5]) {
+    for (var i = 1; i <= stepsPerSegment; i++) {
+      final p = i / stepsPerSegment;
+      final y = sustainY + envPowerShape(p, seg.curveR) * (bottom - sustainY);
+      line.lineTo(seg.x[5] + p * (seg.x[6] - seg.x[5]), y);
+    }
+  }
+  final fill = Path.from(line)
+    ..lineTo(seg.x[6], bottom)
+    ..lineTo(seg.x[0], bottom)
+    ..close();
+  return (line: line, fill: fill);
 }
 
 class _Curve extends CustomPainter {
-  const _Curve(this.marker, this.frame, this.inputs);
+  const _Curve(this.marker, this.frame, this.inputs, {this.phaseBound = false});
   final String marker;
   final Rect frame;
   final List<double> inputs;
+  final bool phaseBound;
 
   @override
   bool shouldRepaint(_Curve oldDelegate) =>
       marker != oldDelegate.marker ||
       frame != oldDelegate.frame ||
+      phaseBound != oldDelegate.phaseBound ||
       !listEquals(inputs, oldDelegate.inputs);
 
   @override
@@ -129,41 +310,46 @@ class _Curve extends CustomPainter {
     }
 
     late final double Function(double) curve;
+    Path? envLine;
+    Path? envFill;
     if (env) {
-      double time(int i) => math.pow(inputs[i], 1 / .3).toDouble();
-      final delay = time(7),
-          attack = delay + time(0),
-          hold = attack + time(8),
-          decay = hold + time(1),
-          sustain = inputs[2],
-          release = time(3);
-      final total = math.max(.00001, (decay + release) * 1.3);
-      final off = total - release;
-      double ramp(double t, double start, double end, int id) {
-        final amount = inputs[id] * 40 - 20;
-        final p = (t - start) / (end - start);
-        return amount.abs() < .001 ? p : (math.exp(amount * p) - 1) / (math.exp(amount) - 1);
-      }
-
-      curve = (x) {
-        final t = x * total;
-        if (t < delay) return 0;
-        if (t < attack) return ramp(t, delay, attack, 4);
-        if (t < hold) return 1;
-        if (t < decay) return 1 - (1 - sustain) * ramp(t, hold, decay, 5);
-        if (t < off || release == 0) return sustain;
-        return sustain * (1 - ramp(t, off, total, 6));
-      };
+      double timeMs(int i, double maxMs, double skew) =>
+          inputs[i] <= 0 ? 0.0 : maxMs * math.pow(inputs[i], 1 / skew).toDouble();
+      final delayMs = timeMs(7, 4000, 0.4);
+      final attackMs = timeMs(0, 10000, 0.3);
+      final holdMs = timeMs(8, 4000, 0.4);
+      final decayMs = timeMs(1, 10000, 0.3);
+      final sustain = inputs[2].clamp(0.0, 1.0).toDouble();
+      final releaseMs = timeMs(3, 10000, 0.3);
+      final seg = computeEnvSegments(
+        rect,
+        delayMs: delayMs,
+        attackMs: attackMs,
+        holdMs: holdMs,
+        decayMs: decayMs,
+        sustain: sustain,
+        releaseMs: releaseMs,
+        curveA: inputs[4] * 40 - 20,
+        curveD: inputs[5] * 40 - 20,
+        curveR: inputs[6] * 40 - 20,
+      );
+      final paths = buildEnvPaths(rect, seg);
+      envLine = paths.line;
+      envFill = paths.fill;
+      curve = (x) => sustain;
       canvas.drawRect(
-        Rect.fromPoints(point(decay / total, 1), point(off / total, 0)),
+        Rect.fromLTRB(seg.x[4], rect.top, seg.x[5], rect.bottom),
         Paint()..color = const Color(0x15ffb37e),
       );
-      cursor(off / total, 'NOTE OFF');
-      dots.addAll([
-        point(attack / total, 1),
-        point(decay / total, sustain),
-        point(off / total, sustain),
-      ]);
+      final offNorm = rect.width > 0 ? ((seg.x[5] - rect.left) / rect.width).clamp(0.0, 1.0) : 1.0;
+      cursor(offNorm, 'NOTE OFF');
+      final sustainY = rect.bottom - sustain * rect.height;
+      if (delayMs > 0) dots.add(Offset(seg.x[1], rect.bottom));
+      dots.add(Offset(seg.x[2], rect.top));
+      if (holdMs > 0) dots.add(Offset(seg.x[3], rect.top));
+      dots.add(Offset(seg.x[4], sustainY));
+      dots.add(Offset(seg.x[5], sustainY));
+      if (releaseMs > 0) dots.add(Offset(seg.x[6], rect.bottom));
     } else if (osc || lfo) {
       final shape = (inputs.first * (osc ? 15 : 12)).round();
       final random = math.Random(8);
@@ -171,9 +357,9 @@ class _Curve extends CustomPainter {
           ? List.generate(8, (_) => random.nextDouble())
           : const <double>[];
       curve = (x) {
-        final t = (x + inputs[1]) % 1;
+        final t = lfo ? x : (x + inputs[1]) % 1;
         if (lfo) {
-          final step = (8 * t).floor();
+          final step = (8 * t).floor().clamp(0, 7);
           return switch (shape) {
             1 => 1 - (2 * t - 1).abs(),
             2 => t,
@@ -198,9 +384,16 @@ class _Curve extends CustomPainter {
         };
       };
       if (lfo) {
-        cursor(0, 'START');
+        final phase = phaseBound ? inputs[1].clamp(0.0, 1.0).toDouble() : 0.0;
+        if (phaseBound) {
+          cursor(phase, 'START');
+          dots.add(point(phase, curve(phase)));
+        }
         for (var i = 0; i <= 2; i++) {
-          dots.add(point(i / 2, curve(i / 2)));
+          final x = i / 2;
+          if (!phaseBound || (x - phase).abs() > 0.02) {
+            dots.add(point(x, curve(x)));
+          }
         }
       }
     } else if (rnd) {
@@ -229,21 +422,28 @@ class _Curve extends CustomPainter {
       curve = (x) => x;
       dots.addAll([point(0, 0), point(1, 1)]);
     }
-    final line = Path();
-    final count = rect.width.ceil().clamp(64, 1280);
-    for (var i = 0; i <= count; i++) {
-      final p = point(i / count, curve(i / count));
-      if (i == 0) {
-        line.moveTo(p.dx, p.dy);
-      } else {
-        line.lineTo(p.dx, p.dy);
+    late final Path line;
+    late final Path fill;
+    if (envLine != null && envFill != null) {
+      line = envLine;
+      fill = envFill;
+    } else {
+      line = Path();
+      final count = rect.width.ceil().clamp(64, 1280);
+      for (var i = 0; i <= count; i++) {
+        final p = point(i / count, curve(i / count));
+        if (i == 0) {
+          line.moveTo(p.dx, p.dy);
+        } else {
+          line.lineTo(p.dx, p.dy);
+        }
       }
+      final baseline = osc || lfo || rnd ? rect.center.dy : rect.bottom;
+      fill = Path.from(line)
+        ..lineTo(rect.right, baseline)
+        ..lineTo(rect.left, baseline)
+        ..close();
     }
-    final baseline = osc || lfo || rnd ? rect.center.dy : rect.bottom;
-    final fill = Path.from(line)
-      ..lineTo(rect.right, baseline)
-      ..lineTo(rect.left, baseline)
-      ..close();
     if (!mapping && !rnd) {
       canvas.drawPath(
         fill,

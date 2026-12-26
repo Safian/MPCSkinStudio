@@ -178,16 +178,24 @@ class _PlayDisplay extends CustomPainter {
   void _envelope(Canvas c) {
     const plot = Rect.fromLTRB(460, 84, 820, 382);
     const bottom = 382.0;
-    final timed = attack + decay + release;
-    final hold = math.max(100.0, timed * 0.25);
-    final total = timed + hold;
-    // Keep even short attack segments visible, as in core/src/env_display.cpp.
-    double weight(double ms) => ms == 0 ? 0 : math.max(0.015, ms / total);
-    final scale = plot.width / (weight(attack) + weight(decay) + hold / total + weight(release));
-    final peak = plot.left + scale * weight(attack);
-    final start = peak + scale * weight(decay);
-    final off = start + scale * hold / total;
-    final level = bottom - sustain * plot.height;
+    final seg = computeEnvSegments(
+      plot,
+      delayMs: 0,
+      attackMs: attack,
+      holdMs: 0,
+      decayMs: decay,
+      sustain: sustain,
+      releaseMs: release,
+      curveA: 0.0,
+      curveD: -3.0,
+      curveR: -3.0,
+      minStageW: math.max(5.0, plot.width * 0.015),
+    );
+    final peak = seg.x[2];
+    final start = seg.x[4];
+    final off = seg.x[5];
+    final level = bottom - seg.sustain * plot.height;
+    final total = seg.totalMs;
     void caption(String text, double x, double y) {
       final p = TextPainter(
         text: TextSpan(
@@ -213,7 +221,7 @@ class _PlayDisplay extends CustomPainter {
         : 100;
     for (var i = 1; i < 10 && i * interval < total; i++) {
       final ms = interval * i;
-      final x = plot.left + plot.width * ms / total;
+      final x = seg.xAtMs(ms.toDouble());
       c.drawLine(Offset(x, plot.top), Offset(x, bottom), grid);
       caption(ms % 1000 == 0 ? '${ms ~/ 1000} s' : '$ms ms', x, bottom + 3);
     }
@@ -222,24 +230,14 @@ class _PlayDisplay extends CustomPainter {
       Paint()..color = const Color(0x30765143),
     );
     c.drawLine(Offset(off, plot.top), Offset(off, bottom), _stroke(0xffa57252));
-    caption('NOTE OFF', off - 30, plot.top + 2);
-    caption('SUSTAIN', start + 35, math.max(plot.top + 17, level - 16));
-    final curve = Path()
-      ..moveTo(plot.left, bottom)
-      ..lineTo(peak, plot.top);
-    void segment(double left, double right, double y1, double y2) {
-      for (var i = 1; i <= 96; i++) {
-        final t = i / 96;
-        final power = (1 - math.exp(-3 * t)) / (1 - math.exp(-3));
-        curve.lineTo(left + t * (right - left), y1 + power * (y2 - y1));
-      }
+    final bandCenter = 0.5 * (start + off);
+    caption('NOTE OFF', math.max(plot.left + 28, off - 28), plot.top + 2);
+    if (off - start >= 48) {
+      caption('SUSTAIN', bandCenter, math.max(plot.top + 17, level - 16));
     }
-
-    segment(peak, start, plot.top, level);
-    curve.lineTo(off, level);
-    segment(off, plot.right, level, bottom);
+    final paths = buildEnvPaths(plot, seg, stepsPerSegment: 96);
     c.drawPath(
-      Path.from(curve)..close(),
+      paths.fill,
       Paint()
         ..shader = const LinearGradient(
           begin: Alignment.topCenter,
@@ -247,12 +245,12 @@ class _PlayDisplay extends CustomPainter {
           colors: [Color(0x40f2b58b), Color(0x00f2b58b)],
         ).createShader(plot),
     );
-    c.drawPath(curve, _stroke(0xffffb37e, 1.5));
+    c.drawPath(paths.line, _stroke(0xffffb37e, 1.5));
     for (final p in [
       plot.bottomLeft,
       Offset(peak, plot.top),
       Offset(start, level),
-      plot.bottomRight,
+      if (release > 0) plot.bottomRight else Offset(off, level),
     ]) {
       c.drawCircle(p, 6, Paint()..color = const Color(0xff100c09));
       c.drawCircle(p, 6, _stroke(0xffffad74, 1.6));

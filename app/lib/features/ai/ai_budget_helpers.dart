@@ -81,15 +81,19 @@ extension _AiBudgetHelpers on _AiAssistantState {
     final chosen = await FilePicker.platform.pickFiles(
       type: FileType.custom,
       allowedExtensions: ['json'],
+      withData: true,
     );
-    final path = chosen?.files.single.path;
-    if (path == null || !mounted) return;
+    final file = chosen?.files.single;
+    if (file == null || !mounted) return;
     try {
-      final file = File(path);
-      if (await file.length() > 1024 * 1024) {
+      if (file.size > 1024 * 1024) {
         throw const BridgeException('Workflow exceeds size budget.');
       }
-      final data = jsonDecode(await file.readAsString()) as Json;
+      final bytes = file.bytes;
+      if (bytes == null || bytes.length > 1024 * 1024) {
+        throw const BridgeException('Workflow exceeds size budget.');
+      }
+      final data = jsonDecode(utf8.decode(bytes)) as Json;
       if (!mounted) return;
       _updateState(() {
         comfyWorkflow = data;

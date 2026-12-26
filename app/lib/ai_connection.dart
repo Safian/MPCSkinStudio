@@ -3,7 +3,6 @@
 
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -38,7 +37,7 @@ Future<void> refreshAppleAgent({Map<String, dynamic>? profile}) async {
       (preference == 'automatic' || preference == 'apple') && readiness == 'ready';
 }
 
-bool get supportsAiConnection => !kIsWeb;
+bool get supportsAiConnection => true;
 AiValidationClient? _activeValidation;
 int _validationGeneration = 0;
 bool _couldReadProfile = true;

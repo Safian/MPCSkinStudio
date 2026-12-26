@@ -31,6 +31,26 @@ class SynthyBoyOffline {
   static Map<String, dynamic> _ms(num def, [num max = 10000]) =>
       _m(0, max, def, unit: 'ms', decimals: 0, skew: 0.3);
 
+  static const voiceRows = ['PAN', 'DETUNE', 'CUTOFF', 'ENV', 'MOD 1', 'MOD 2'];
+  static const voiceSteps = [
+    'STEP 1',
+    'STEP 2',
+    'STEP 3',
+    'STEP 4',
+    'STEP 5',
+    'STEP 6',
+    'STEP 7',
+    'STEP 8',
+  ];
+
+  static Map<String, dynamic> _choices(List<String> options, [int def = 0]) => {
+    'min': 0,
+    'max': options.length - 1,
+    'default': def,
+    'interval': 1,
+    'choices': options,
+  };
+
   /// Voice sequence step rows: ids 131–178 repeat PAN, DETUNE, CUTOFF, ENV,
   /// MOD 1, MOD 2 for eight steps, so each row has its own range and pattern.
   static Map<String, dynamic>? _voiceStep(int id) {
@@ -38,12 +58,16 @@ class SynthyBoyOffline {
     final row = (id - 131) % 6;
     final step = (id - 131) ~/ 6;
     final pattern = const [0, 25, 0, -25, 0, 25, 0, -25][step];
+    final envPattern = const [0, 15, 30, 15, 0, -15, -30, -15][step];
+    final mod1Pattern = const [0, 20, 40, 20, 0, -20, -40, -20][step];
+    final mod2Pattern = const [0, -20, -40, -20, 0, 20, 40, 20][step];
     return switch (row) {
       0 => _m(-100, 100, pattern, unit: '%', decimals: 0, pan: true),
       1 => _m(-100, 100, pattern ~/ 5, unit: 'ct', decimals: 0),
       2 => _bi(pattern),
-      3 => _bi(0),
-      _ => _bi(0),
+      3 => _bi(envPattern),
+      4 => _bi(mod1Pattern),
+      _ => _bi(mod2Pattern),
     };
   }
 
@@ -55,6 +79,9 @@ class SynthyBoyOffline {
     184: _m(0.25, 4, 1, unit: 'x', decimals: 2),
     185: _m(0.25, 4, 1, unit: 'x', decimals: 2),
     193: _pct(50),
+    413: _choices(voiceRows),
+    414: _choices(voiceSteps),
+    415: _bi(0),
     for (var i = 238; i <= 257; i++) i: _pct(50),
     for (var i = 473; i <= 501; i++) i: _pct(50),
     for (var i = 535; i <= 545; i++) i: _pct(50),
