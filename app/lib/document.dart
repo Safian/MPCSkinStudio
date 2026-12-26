@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Safian Szabolcs
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'dart:async' show unawaited;
-import 'dart:math' show Random;
+import 'dart:math' show Random, max;
 
 import 'mpc/readings_stub.dart' if (dart.library.io) 'mpc/readings.dart';
 import 'project_chat.dart';
@@ -168,6 +168,24 @@ class StudioDocument extends ChangeNotifier {
 
   /// Editor-only: locked layers are skipped by canvas clicks, so they cannot be dragged by accident.
   Set<String> get lockedLayers => _locked.putIfAbsent(_page, () => <String>{});
+  void setLayersHidden(Iterable<String> ids, bool hidden) {
+    final set = hiddenLayers;
+    var changed = false;
+    for (final id in ids) {
+      if (hidden ? set.add(id) : set.remove(id)) changed = true;
+    }
+    if (changed) notifyListeners();
+  }
+
+  void setLayersLocked(Iterable<String> ids, bool locked) {
+    final set = lockedLayers;
+    var changed = false;
+    for (final id in ids) {
+      if (locked ? set.add(id) : set.remove(id)) changed = true;
+    }
+    if (changed) notifyListeners();
+  }
+
   void toggleLocked(String id) {
     lockedLayers.contains(id) ? lockedLayers.remove(id) : lockedLayers.add(id);
     notifyListeners();
@@ -252,6 +270,17 @@ class StudioDocument extends ChangeNotifier {
   bool get canUndo => _timeline.canUndo;
   bool get canRedo => _timeline.canRedo;
   bool get hasEdits => _timeline.hasEdits;
+  int get historyCursor => _timeline.cursor;
+  List<({int index, String label, String revision, bool current})> get historyEntries => [
+    for (var i = 0; i < _timeline.entries.length; i++)
+      (
+        index: i,
+        label: _timeline.labelAt(i),
+        revision: _timeline.entries[i].$2,
+        current: i == _timeline.cursor,
+      ),
+  ];
+  Future<void> jumpToHistory(int index) => _timeline.jumpTo(index);
   List<Json> get screens => (inspection?['screens'] as List? ?? []).cast<Json>();
   List<Json> get nodes => (projection?['nodes'] as List? ?? []).cast<Json>();
   Json? get selected {
@@ -396,6 +425,7 @@ class StudioDocument extends ChangeNotifier {
     activeProject = null;
     _timeline.savedSource = null;
     _timeline.savedRevision = null;
+    _timeline.labels.clear();
     _hidden.clear();
     _locked.clear();
   }

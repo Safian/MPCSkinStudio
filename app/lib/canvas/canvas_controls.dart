@@ -84,10 +84,7 @@ extension _SkinCanvasChrome on _SkinCanvasState {
       },
       itemBuilder: (_) => [
         if (!doc.livePreview) ...[
-          PopupMenuItem<VoidCallback>(
-            value: () => transform.value = Matrix4.identity(),
-            child: const Text('Reset zoom'),
-          ),
+          PopupMenuItem<VoidCallback>(value: _resetZoom, child: const Text('Reset zoom')),
           const PopupMenuDivider(),
         ] else ...[
           toggle(
@@ -109,6 +106,15 @@ extension _SkinCanvasChrome on _SkinCanvasState {
           () => doc.setPalettePreview(!doc.previewPalette),
         ),
         toggle('Outlines', outlines, () => _update(() => outlines = !outlines)),
+        if (!doc.livePreview)
+          toggle(
+            'Smart guides',
+            smartGuidesEnabled,
+            () => _update(() {
+              smartGuidesEnabled = !smartGuidesEnabled;
+              if (!smartGuidesEnabled) _activeGuides = const [];
+            }),
+          ),
         if (!doc.livePreview)
           toggle(
             'Show all conditional layers',
@@ -288,6 +294,100 @@ extension _SkinCanvasChrome on _SkinCanvasState {
     );
   }
 
+  Widget _zoomPill() {
+    final colours = Theme.of(context).colorScheme;
+    return ValueListenableBuilder<Matrix4>(
+      valueListenable: transform,
+      builder: (context, matrix, _) {
+        final zoom = matrix.getMaxScaleOnAxis();
+        final pct = (zoom * 100).round();
+        return Material(
+          color: colours.surface,
+          borderRadius: BorderRadius.circular(8),
+          child: Container(
+            height: 36,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: colours.outlineVariant.withValues(alpha: 0.6)),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Tooltip(
+                  message: 'Zoom out',
+                  child: InkWell(
+                    borderRadius: const BorderRadius.horizontal(left: Radius.circular(8)),
+                    onTap: zoom > 0.405 ? () => _zoomBy(0.8) : null,
+                    child: SizedBox(
+                      width: 30,
+                      height: 36,
+                      child: Icon(
+                        Icons.remove,
+                        size: 16,
+                        color: zoom > 0.405
+                            ? colours.onSurface
+                            : colours.onSurface.withValues(alpha: 0.38),
+                      ),
+                    ),
+                  ),
+                ),
+                PopupMenuButton<double>(
+                  tooltip: 'Zoom level',
+                  position: PopupMenuPosition.under,
+                  onSelected: (value) {
+                    if (value < 0) {
+                      _resetZoom();
+                    } else {
+                      _setZoom(value);
+                    }
+                  },
+                  itemBuilder: (_) => const [
+                    PopupMenuItem<double>(value: -1.0, child: Text('Fit')),
+                    PopupMenuDivider(),
+                    PopupMenuItem<double>(value: 0.5, child: Text('50%')),
+                    PopupMenuItem<double>(value: 1.0, child: Text('100%')),
+                    PopupMenuItem<double>(value: 1.5, child: Text('150%')),
+                    PopupMenuItem<double>(value: 2.0, child: Text('200%')),
+                  ],
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    child: Text(
+                      '$pct%',
+                      style: TextStyle(
+                        color: colours.onSurface,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
+                ),
+                Tooltip(
+                  message: 'Zoom in',
+                  child: InkWell(
+                    borderRadius: const BorderRadius.horizontal(right: Radius.circular(8)),
+                    onTap: zoom < 4.995 ? () => _zoomBy(1.25) : null,
+                    child: SizedBox(
+                      width: 30,
+                      height: 36,
+                      child: Icon(
+                        Icons.add,
+                        size: 16,
+                        color: zoom < 4.995
+                            ? colours.onSurface
+                            : colours.onSurface.withValues(alpha: 0.38),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   Widget _header(StudioDocument doc, Json page) => Padding(
     padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
     child: Row(
@@ -305,6 +405,8 @@ extension _SkinCanvasChrome on _SkinCanvasState {
             ],
           ),
         ),
+        _zoomPill(),
+        const SizedBox(width: 8),
         _mode(),
         _viewMenu(doc, page),
         if (widget.onFocus != null)

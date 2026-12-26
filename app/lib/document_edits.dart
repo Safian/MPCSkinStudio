@@ -32,7 +32,7 @@ extension DocumentEdits on StudioDocument {
           'index': node['definitionIndex'],
           'rect': rect,
         },
-      ]);
+      ], label: 'Move / resize');
       return;
     }
     if (node == null || node['editable'] != true) {
@@ -41,18 +41,18 @@ extension DocumentEdits on StudioDocument {
     }
     await _apply([
       {'op': 'setBounds', 'index': node['topIndex'], 'rect': rect},
-    ]);
+    ], label: 'Move / resize');
   }
 
   Future<void> editBackgroundColour(String colour) async {
     if (generic) {
       await _apply([
         {'op': 'setBackgroundColour', 'colour': colour},
-      ]);
+      ], label: 'Background colour');
     }
   }
 
-  Future<void> editGeometry(Map<String, Rect> rects) async {
+  Future<void> editGeometry(Map<String, Rect> rects, {String label = 'Move / resize'}) async {
     if (rects.isEmpty || busy) return;
     final editable = {
       for (final node in nodes)
@@ -69,7 +69,7 @@ extension DocumentEdits on StudioDocument {
           'index': editable[entry.key]!['topIndex'],
           'rect': integerRect(entry.value),
         },
-    ]);
+    ], label: label);
   }
 
   Json? swapTarget(Json source, Rect proposed) => _Placement(this).target(source, proposed);
@@ -78,18 +78,22 @@ extension DocumentEdits on StudioDocument {
 
   Future<void> swapControls(Json first, Json second) async {
     final moves = _Placement(this).swap(first, second);
-    if (moves != null) await editGeometry(moves);
+    if (moves != null) await editGeometry(moves, label: 'Swap controls');
   }
 
   Future<void> swapContainers() async {
     final moves = _Placement(this).containers;
-    if (moves != null) await editGeometry(moves);
+    if (moves != null) await editGeometry(moves, label: 'Swap containers');
   }
 
-  Future<void> align(AlignEdge edge) =>
-      allSelectedEditable ? editGeometry(alignRects(editableSelection, edge)) : Future.value();
+  Future<void> align(AlignEdge edge) => allSelectedEditable
+      ? editGeometry(alignRects(editableSelection, edge), label: 'Align')
+      : Future.value();
   Future<void> distribute({required bool horizontal}) => allSelectedEditable
-      ? editGeometry(distributeRects(editableSelection, horizontal: horizontal))
+      ? editGeometry(
+          distributeRects(editableSelection, horizontal: horizontal),
+          label: 'Distribute',
+        )
       : Future.value();
 
   bool get canPasteLayer =>
@@ -168,7 +172,7 @@ extension DocumentEdits on StudioDocument {
         if (fromSource) 'anchor': copied.index,
         'rect': integerRect(target & bounds.size),
       },
-    ], selectInserted: true);
+    ], selectInserted: true, label: 'Paste');
   }
 
   int? backwardTarget(Json node) {
@@ -203,6 +207,7 @@ extension DocumentEdits on StudioDocument {
           {'op': 'reorderInstance', 'index': index, 'target': target},
         ],
         selection: {'root/$target'},
+        label: 'Reorder layer',
       );
       _shiftLayerState(
         (current) => current == index
@@ -239,6 +244,7 @@ extension DocumentEdits on StudioDocument {
         {'op': 'duplicateInstance', 'index': index, 'rect': integerRect(rect)},
       ],
       selection: {'root/${index + 1}'},
+      label: 'Duplicate',
     );
   }
 
@@ -282,7 +288,7 @@ extension DocumentEdits on StudioDocument {
             ? 'shared'
             : 'instance',
       },
-    ]);
+    ], label: 'Edit label font');
   }
 
   Json _fitLabelEdit(Json node, Size size) => {
@@ -302,7 +308,7 @@ extension DocumentEdits on StudioDocument {
     if (node == null || selectedIds.length != 1) return;
     final fitted = fittedLabelRect(node);
     if (fitted != null && fitted.size != nodeRect(node).size) {
-      await _apply([_fitLabelEdit(node, fitted.size)]);
+      await _apply([_fitLabelEdit(node, fitted.size)], label: 'Fit label');
     }
   }
 
@@ -344,19 +350,35 @@ extension DocumentEdits on StudioDocument {
     return nodeRect(node).topLeft & label.size;
   }
 
+  static String _propertyEditLabel(Object? op) => switch (op) {
+    'setLabelText' => 'Edit text',
+    'setLabelFont' => 'Edit font',
+    'setLabelColour' || 'setLabelColourValue' => 'Edit text colour',
+    'setLabelAlignment' => 'Align text',
+    'setElementColour' => 'Edit colour',
+    'setElementImage' => 'Edit image',
+    'setBinding' || 'setDirectBinding' => 'Edit binding',
+    'setCaption' => 'Edit caption',
+    'setWaveStrip' || 'setDialStrip' => 'Edit strip',
+    'renameInstance' => 'Rename layer',
+    'setBounds' || 'setDefinitionBounds' => 'Move / resize',
+    _ => 'Edit property',
+  };
+
   Future<void> editProperty(Json node, Json operation) async {
     if (!identical(node, selected) || selectedIds.length != 1) return;
+    final label = _propertyEditLabel(operation['op']);
     if (node['editable'] == true) {
       final fitted = fittedLabelRect(node, operation);
       await _apply([
         {...operation, 'index': node['topIndex']},
         if (fitted != null && fitted.size != nodeRect(node).size) _fitLabelEdit(node, fitted.size),
-      ]);
+      ], label: label);
     } else if (node['definitionEditable'] == true) {
       // A part of a shared component definition: the edit applies to every instance.
       await _apply([
         {...operation, 'definition': node['definitionOwner'], 'index': node['definitionIndex']},
-      ]);
+      ], label: label);
     }
   }
 
@@ -390,13 +412,13 @@ extension DocumentEdits on StudioDocument {
         if (bytes != null) 'bytes': bytes,
         if (clearImage) 'clearImage': true,
       },
-    ]);
+    ], label: 'Component background');
   }
 
   Future<void> applyControlFinish(Map<String, Uint8List> images, Map<String, String> roles) =>
       _apply([
         {'op': 'controlFinish', 'images': images, 'roles': roles},
-      ]);
+      ], label: 'Control finish');
 
   Future<void> fillEmptyBackgrounds(int count, Uint8List? image) => _apply([
     {
@@ -404,7 +426,7 @@ extension DocumentEdits on StudioDocument {
       'count': count,
       if (image == null) 'reuse': true else 'bytes': image,
     },
-  ]);
+  ], label: 'Fill backgrounds');
 
   /// Screen background (transparent by default): a colour as eight-digit ARGB hex, or a PNG picture.
   Future<void> _setScreenBackground({
@@ -422,25 +444,25 @@ extension DocumentEdits on StudioDocument {
         if (imagePath != null) 'path': imagePath,
         if (imageBytes != null) 'bytes': imageBytes,
       },
-  ]);
+  ], label: 'Screen background');
 
   Future<void> setQLink(int slot, int parameter, Json expectedProjection) async {
     if (!identical(expectedProjection, projection)) return;
     await _apply([
       {'op': 'setQLink', 'slot': slot, 'parameter': parameter},
-    ]);
+    ], label: 'Q-Link assignment');
   }
 
   Future<void> setQLinkDirection(String direction, Json expectedProjection) async {
     if (!identical(expectedProjection, projection)) return;
     await _apply([
       {'op': 'setQLinkDirection', 'direction': direction},
-    ]);
+    ], label: 'Q-Link direction');
   }
 
   Future<void> editPalette(List<Json> edits, String expectedRevision) async {
     if (inspection?['revision'] != expectedRevision) return;
-    await _apply(edits);
+    await _apply(edits, label: 'Edit palette');
   }
 
   /// The UI tab's elements: the MPC's own widgets (SDK widget catalogue). No plugin skin is read for them.
@@ -530,7 +552,7 @@ extension DocumentEdits on StudioDocument {
           'sdk': sdk,
           'prefix': prefix,
         },
-      ]);
+      ], label: 'Bind control');
       _timeline.settingsByIndex[_timeline.cursor] = preview.settings;
     } catch (_) {
       _useSettings(before);
@@ -556,6 +578,7 @@ extension DocumentEdits on StudioDocument {
         {'op': 'placeElements', 'parts': parts, if (background != null) 'background': background},
       ],
       selection: {for (var i = 0; i < insertedCount; i++) 'root/${at + i}'},
+      label: 'Place elements',
     );
     _timeline.settingsByIndex[_timeline.cursor] = preview.settings;
   });
@@ -606,7 +629,7 @@ extension DocumentEdits on StudioDocument {
         'name': item['title'].toString().replaceAll(RegExp(r'[^A-Za-z0-9 ]'), ''),
         'rect': integerRect(Rect.fromLTWH(at.dx, at.dy, w, h)),
       },
-    ], selection: {});
+    ], selection: {}, label: 'Insert element');
   }
 
   /// Screen layout: [count] rectangles (panels) side by side inside the 1280x628 artboard, one structural insert each.
@@ -630,7 +653,7 @@ extension DocumentEdits on StudioDocument {
     if (selectedIds.length != 1 || node == null || node['editable'] != true) return;
     await _apply([
       {'op': 'detachInstance', 'index': node['topIndex']},
-    ], selection: {});
+    ], selection: {}, label: 'Detach component');
   }
 
   /// Make unique: this instance gets its own copy of the shared definition (a per-instance override).
@@ -639,7 +662,7 @@ extension DocumentEdits on StudioDocument {
     if (selectedIds.length != 1 || node == null || node['editable'] != true) return;
     await _apply([
       {'op': 'makeUnique', 'index': node['topIndex']},
-    ]);
+    ], label: 'Make unique');
   }
 
   /// Make component: the selected controls become one shared component with local handles.
@@ -655,6 +678,7 @@ extension DocumentEdits on StudioDocument {
         {'op': 'groupToComponent', 'index': picked.first, 'indices': picked},
       ],
       selection: {'root/${picked.first}'},
+      label: 'Group component',
     );
   }
 
@@ -670,15 +694,129 @@ extension DocumentEdits on StudioDocument {
         : ['IndexedEnabling/$state/$count/Local/$count/$group'];
     await _apply([
       for (final i in picked) {'op': 'setGates', 'index': i, 'gates': gates},
-    ]);
+    ], label: 'Assign state');
   }
 
   Future<void> removeSelected() async {
-    final node = selected;
-    if (selectedIds.length != 1 || node == null || node['editable'] != true) return;
-    await _apply([
-      {'op': 'removeInstance', 'index': node['topIndex']},
-    ], selection: {});
+    if (busy || livePreview) return;
+    final indices = {
+      for (final n in selectedNodes)
+        if (n['editable'] == true && n['topIndex'] is int) n['topIndex'] as int,
+    };
+    if (indices.isEmpty) return;
+    final sortedDesc = indices.toList()..sort((a, b) => b.compareTo(a));
+    await _run(() async {
+      for (final idx in sortedDesc) {
+        await _applyNow(
+          [
+            {'op': 'removeInstance', 'index': idx},
+          ],
+          selection: {},
+          label: 'Remove',
+        );
+      }
+    }, label: 'Remove');
+  }
+
+  Future<void> duplicateSelected() async {
+    if (busy || livePreview || projection == null) return;
+    final byIndex = <int, Json>{};
+    for (final n in selectedNodes) {
+      if (n['editable'] == true && n['topIndex'] is int) {
+        byIndex.putIfAbsent(n['topIndex'] as int, () => n);
+      }
+    }
+    if (byIndex.isEmpty) return;
+    final sortedAsc = byIndex.keys.toList()..sort();
+    final selection = <String>{
+      for (var i = 0; i < sortedAsc.length; i++) 'root/${sortedAsc[i] + i + 1}',
+    };
+    final board = projection?['rect'];
+    final hasBoard =
+        board is List && board.length == 4 && board.every((v) => v is num && v.isFinite);
+    final boardW = hasBoard ? (board[2] as num).toDouble() : null;
+    final boardH = hasBoard ? (board[3] as num).toDouble() : null;
+    await _run(() async {
+      for (var i = sortedAsc.length - 1; i >= 0; i--) {
+        final idx = sortedAsc[i];
+        final rect = nodeRect(byIndex[idx]!);
+        final shifted = hasBoard
+            ? Rect.fromLTWH(
+                (rect.left + 16).clamp(0.0, max(0.0, boardW! - rect.width)).toDouble(),
+                (rect.top + 16).clamp(0.0, max(0.0, boardH! - rect.height)).toDouble(),
+                rect.width,
+                rect.height,
+              )
+            : rect.shift(const Offset(16, 16));
+        await _applyNow(
+          [
+            {'op': 'duplicateInstance', 'index': idx, 'rect': integerRect(shifted)},
+          ],
+          selection: i == 0 ? selection : null,
+          label: 'Duplicate',
+        );
+      }
+    }, label: 'Duplicate');
+  }
+
+  Future<void> batchEditLabels({int? fontSize, String? colour}) async {
+    if (busy || livePreview || (fontSize == null && colour == null)) return;
+    if (fontSize != null && (fontSize < 1 || fontSize > 256)) return;
+    String? argb;
+    if (colour != null) {
+      final hex = colour.startsWith('#') ? colour.substring(1) : colour;
+      final normalized = (hex.length == 6 ? 'ff$hex' : hex).toLowerCase();
+      if (!RegExp(r'^[0-9a-f]{8}$').hasMatch(normalized)) {
+        reportError(const BridgeException('Expected eight-digit ARGB colour'));
+        return;
+      }
+      argb = normalized;
+    }
+    final seen = <int>{};
+    final labels = [
+      for (final n in selectedNodes)
+        if (n['editable'] == true &&
+            n['type'] == 'Label' &&
+            n['topIndex'] is int &&
+            !lockedLayers.contains(n['id']) &&
+            !lockedLayers.contains("root/${n['topIndex']}") &&
+            seen.add(n['topIndex'] as int))
+          n,
+    ];
+    if (labels.isEmpty) return;
+    final edits = <Json>[];
+    for (final node in labels) {
+      final topIndex = node['topIndex'] as int;
+      if (fontSize != null) {
+        final data = node['data'] as Json?;
+        final style = data?['textStyle'] as Json?;
+        final font = style?['font'] as Json?;
+        final fontOp = <String, dynamic>{
+          'op': 'setLabelFont',
+          'index': topIndex,
+          'name': font?['name'] as String? ?? 'Titillium Web',
+          'style': font?['style'] as String? ?? 'Regular',
+          'height': fontSize.toDouble(),
+          'heightIsDouble': true,
+        };
+        edits.add(fontOp);
+        if (data != null) {
+          final fitted = fittedLabelRect(node, fontOp);
+          if (fitted != null && fitted.size != nodeRect(node).size) {
+            edits.add(_fitLabelEdit(node, fitted.size));
+          }
+        }
+      }
+      if (argb != null) {
+        edits.add({
+          'op': 'setLabelColourValue',
+          'index': topIndex,
+          'colour': argb,
+        });
+      }
+    }
+    if (edits.isEmpty) return;
+    await _apply(edits, label: 'Edit label style');
   }
 
   bool canReorder(int delta) {
@@ -699,16 +837,54 @@ extension DocumentEdits on StudioDocument {
         {'op': 'reorderInstance', 'index': index, 'target': target},
       ],
       selection: {'root/$target'},
+      label: 'Reorder layer',
     );
   }
 
-  Future<void> _apply(List<Json> edits, {Set<String>? selection, bool selectInserted = false}) =>
-      _run(() => _applyNow(edits, selection: selection, selectInserted: selectInserted));
+  Future<void> reorderLayer(int fromTopIndex, int toTopIndex) async {
+    if (busy || livePreview || fromTopIndex == toTopIndex) return;
+    final fromEditable = nodes.any(
+      (n) => n['id'] == 'root/$fromTopIndex' && n['editable'] == true,
+    );
+    final toEditable = nodes.any(
+      (n) => n['id'] == 'root/$toTopIndex' && n['editable'] == true,
+    );
+    if (!fromEditable || !toEditable) return;
+    final beforeRev = inspection?['revision'];
+    await _run(() async {
+      await _applyNow(
+        [
+          {'op': 'reorderInstance', 'index': fromTopIndex, 'target': toTopIndex},
+        ],
+        selection: {'root/$toTopIndex'},
+        label: 'Reorder layer',
+      );
+      if (inspection?['revision'] != beforeRev) {
+        _shiftLayerState((current) {
+          if (current == fromTopIndex) return toTopIndex;
+          if (fromTopIndex > toTopIndex) {
+            return current >= toTopIndex && current < fromTopIndex ? current + 1 : current;
+          }
+          return current > fromTopIndex && current <= toTopIndex ? current - 1 : current;
+        });
+      }
+    });
+  }
+
+  Future<void> _apply(
+    List<Json> edits, {
+    Set<String>? selection,
+    bool selectInserted = false,
+    String label = 'Edit',
+  }) => _run(
+    () => _applyNow(edits, selection: selection, selectInserted: selectInserted, label: label),
+  );
 
   Future<void> _applyNow(
     List<Json> edits, {
     Set<String>? selection,
     bool selectInserted = false,
+    String label = 'Edit',
   }) async {
     final path = source;
     final current = screen;
@@ -754,7 +930,7 @@ extension DocumentEdits on StudioDocument {
     if (inserted is int) _shiftLayerState((index) => index >= inserted ? index + 1 : index);
     selectedIds.addAll(keepSelection.where((id) => nodes.any((n) => n['id'] == id)));
     selectedId = selectedIds.isEmpty ? null : selectedIds.last;
-    _timeline.recordEdit(output, result['revision'] as String);
+    _timeline.recordEdit(output, result['revision'] as String, label: label);
     notice = activeProject == null && _timeline.workspace == null
         ? 'Edited snapshot. Export to keep a permanent copy.'
         : null;

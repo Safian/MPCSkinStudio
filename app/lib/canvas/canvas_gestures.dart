@@ -26,6 +26,7 @@ extension _SkinCanvasGestures on _SkinCanvasState {
     swapDestination = null;
     original = {};
     draft = {};
+    _activeGuides = const [];
     resizing = false;
     gestureProjection = null;
     gpuGesture = null;
@@ -349,7 +350,7 @@ extension _SkinCanvasGestures on _SkinCanvasState {
 
   void begin(PointerDownEvent event, double scale, List<Json> visible) {
     final doc = widget.document;
-    if ((!editMode && !doc.livePreview) ||
+    if (((!editMode || _spacePanning) && !doc.livePreview) ||
         doc.busy ||
         pointer != null ||
         (event.kind == PointerDeviceKind.mouse && (event.buttons & kPrimaryMouseButton) == 0)) {
@@ -486,9 +487,38 @@ extension _SkinCanvasGestures on _SkinCanvasState {
     }
     if (delta.distance < 1 && draft.isEmpty) return;
     _update(() {
-      draft = resizing
-          ? {original.keys.single: resizeRect(original.values.single, delta)}
-          : moveRects(original, delta);
+      if (resizing) {
+        draft = {original.keys.single: resizeRect(original.values.single, delta)};
+        _activeGuides = const [];
+        swapDestination = null;
+        return;
+      }
+      final doc = widget.document;
+      final page = doc.projection;
+      final proposed = moveRects(original, delta);
+      if (page != null && page['rect'] is List) {
+        final art = (page['rect'] as List).map((v) => (v as num).toDouble()).toList();
+        final artboard = Rect.fromLTWH(0, 0, art[2], art[3]);
+        final origin = Offset(art[0], art[1]);
+        final selectedKeys = <String>{...doc.selectedIds, ...original.keys};
+        final peerRects = <Rect>[
+          for (final node in doc.nodes.where(_visible))
+            if (!selectedKeys.contains(node['id']) &&
+                !selectedKeys.contains("root/${node['topIndex']}"))
+              nodeRect(node, local: false).shift(-origin),
+        ].where((r) => !r.isEmpty).toList();
+        final result = computeSmartGuides(
+          proposed: proposed,
+          peerRects: peerRects,
+          artboard: artboard,
+          snapEnabled: smartGuidesEnabled && !HardwareKeyboard.instance.isAltPressed,
+        );
+        draft = result.snapped;
+        _activeGuides = result.guides;
+      } else {
+        draft = proposed;
+        _activeGuides = const [];
+      }
       swapDestination = _targetForDraft();
     });
   }
@@ -680,9 +710,35 @@ extension _SkinCanvasGestures on _SkinCanvasState {
     }
   }
 
+  bool _editableTextFocused() {
+    final field = FocusManager.instance.primaryFocus?.context;
+    return field?.widget is EditableText ||
+        field?.findAncestorWidgetOfExactType<EditableText>() != null;
+  }
+
   KeyEventResult keyEvent(FocusNode _, KeyEvent event) {
-    if (event is! KeyDownEvent || widget.document.busy) return KeyEventResult.ignored;
     final doc = widget.document;
+    if (event.logicalKey == LogicalKeyboardKey.space) {
+      if (event is KeyUpEvent) {
+        if (_spacePanning) {
+          _update(() => _spacePanning = false);
+          return KeyEventResult.handled;
+        }
+        return KeyEventResult.ignored;
+      }
+      if (!doc.livePreview && !doc.busy && !_editableTextFocused()) {
+        if (event is KeyDownEvent) {
+          if (!_spacePanning) _update(() => _spacePanning = true);
+          return KeyEventResult.handled;
+        }
+        if (event is KeyRepeatEvent && _spacePanning) {
+          return KeyEventResult.handled;
+        }
+      }
+      return KeyEventResult.ignored;
+    }
+
+    if (event is! KeyDownEvent || doc.busy) return KeyEventResult.ignored;
     if (doc.livePreview) {
       if (event.logicalKey == LogicalKeyboardKey.escape &&
           (_setupRoot != null || doc.preview.overlay != null || previewControls)) {
@@ -716,6 +772,72 @@ extension _SkinCanvasGestures on _SkinCanvasState {
         }
       }
       return KeyEventResult.ignored;
+    }
+
+    if (_editableTextFocused()) return KeyEventResult.ignored;
+
+    final keyboard = HardwareKeyboard.instance;
+    final primary = keyboard.isMetaPressed || keyboard.isControlPressed;
+    final shift = keyboard.isShiftPressed;
+    final alt = keyboard.isAltPressed;
+
+    if (primary && !alt) {
+      if (!shift &&
+          (event.logicalKey == LogicalKeyboardKey.digit0 ||
+              event.logicalKey == LogicalKeyboardKey.numpad0)) {
+        _resetZoom();
+        return KeyEventResult.handled;
+      }
+      if (event.logicalKey == LogicalKeyboardKey.equal ||
+          event.logicalKey == LogicalKeyboardKey.add ||
+          event.logicalKey == LogicalKeyboardKey.numpadAdd) {
+        _zoomBy(1.25);
+        return KeyEventResult.handled;
+      }
+      if (!shift &&
+          (event.logicalKey == LogicalKeyboardKey.minus ||
+              event.logicalKey == LogicalKeyboardKey.numpadSubtract)) {
+        _zoomBy(0.8);
+        return KeyEventResult.handled;
+      }
+      if (event.logicalKey == LogicalKeyboardKey.keyZ) {
+        if (shift) {
+          if (doc.canRedo) unawaited(doc.redo());
+        } else {
+          if (doc.canUndo) unawaited(doc.undo());
+        }
+        return KeyEventResult.handled;
+      }
+      if (!shift && event.logicalKey == LogicalKeyboardKey.keyY) {
+        if (doc.canRedo) unawaited(doc.redo());
+        return KeyEventResult.handled;
+      }
+    }
+
+    if (editMode && pointer == null) {
+      if (primary && !shift && !alt && event.logicalKey == LogicalKeyboardKey.keyD) {
+        if (doc.allSelectedEditable && doc.selectedIds.isNotEmpty) {
+          unawaited(doc.duplicateSelected());
+          return KeyEventResult.handled;
+        }
+      }
+      if (primary && !shift && !alt && event.logicalKey == LogicalKeyboardKey.keyG) {
+        if (!doc.generic && doc.selectedIds.length > 1 && doc.allSelectedEditable) {
+          unawaited(doc.groupSelected());
+          return KeyEventResult.handled;
+        }
+      }
+      if (!primary &&
+          !alt &&
+          (event.logicalKey == LogicalKeyboardKey.delete ||
+              event.logicalKey == LogicalKeyboardKey.backspace)) {
+        if (doc.allSelectedEditable &&
+            doc.selectedIds.isNotEmpty &&
+            !doc.selectedIds.any(_locked)) {
+          unawaited(doc.removeSelected());
+          return KeyEventResult.handled;
+        }
+      }
     }
     if (editMode &&
         pointer == null &&

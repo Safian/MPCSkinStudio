@@ -1,5 +1,6 @@
 // Copyright (C) 2026 Safian Szabolcs
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
@@ -8,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'agent_team.dart' show reviewBoard;
 import 'canvas/canvas_face.dart';
+import 'canvas/smart_guides.dart';
 import 'core/skin_document.dart' show directParameter;
 import 'core/studio_log.dart';
 import 'document.dart';
@@ -75,8 +77,11 @@ class _SkinCanvasState extends State<SkinCanvas> {
   final transform = TransformationController();
   bool showAllLayers = false;
   bool outlines = false;
+  bool smartGuidesEnabled = true;
   bool editMode = true;
+  bool _spacePanning = false;
   bool previewControls = false;
+  List<SmartGuideLine> _activeGuides = const [];
   bool wasPlaying = false;
   int? playing;
   double initialValue = 0;
@@ -93,6 +98,7 @@ class _SkinCanvasState extends State<SkinCanvas> {
   (Json, Offset, Duration, PointerDeviceKind)? _previousTap;
 
   final boardKey = GlobalKey();
+  final _viewerKey = GlobalKey();
   final focus = FocusNode();
   int? pointer;
   bool resizing = false;
@@ -120,6 +126,26 @@ class _SkinCanvasState extends State<SkinCanvas> {
     if (mounted) setState(fn);
   }
 
+  void _resetZoom() => transform.value = Matrix4.identity();
+
+  void _zoomBy(double factor) => _setZoom(transform.value.getMaxScaleOnAxis() * factor);
+
+  void _setZoom(double targetScale) {
+    final current = transform.value;
+    final currentScale = current.getMaxScaleOnAxis();
+    final nextScale = targetScale.clamp(0.4, 5.0).toDouble();
+    if ((nextScale - currentScale).abs() < 1e-6) return;
+    final box = _viewerKey.currentContext?.findRenderObject();
+    final center = box is RenderBox && box.hasSize ? box.size.center(Offset.zero) : Offset.zero;
+    final factor = nextScale / currentScale;
+    final zoom = Matrix4.translationValues(
+      center.dx * (1 - factor),
+      center.dy * (1 - factor),
+      0,
+    )..multiply(Matrix4.diagonal3Values(factor, factor, 1));
+    transform.value = zoom..multiply(current);
+  }
+
   @override
   void didUpdateWidget(covariant SkinCanvas oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -132,6 +158,7 @@ class _SkinCanvasState extends State<SkinCanvas> {
       _lastControl = null;
       wasPlaying = widget.document.livePreview;
       _previousTap = null;
+      _spacePanning = false;
       clearGesture();
       previewControls = false;
       editMode = true;
@@ -250,11 +277,12 @@ class _SkinCanvasState extends State<SkinCanvas> {
                             math.max(1.0, constraints.maxHeight - inset) / height,
                           );
                           return InteractiveViewer(
+                            key: _viewerKey,
                             transformationController: transform,
                             minScale: 0.4,
                             maxScale: 5,
-                            panEnabled: !editMode && !doc.livePreview,
-                            scaleEnabled: !editMode && !doc.livePreview,
+                            panEnabled: (!editMode || _spacePanning) && !doc.livePreview,
+                            scaleEnabled: (!editMode || _spacePanning) && !doc.livePreview,
                             boundaryMargin: const EdgeInsets.all(300),
                             child: Center(
                               child: Container(
@@ -382,6 +410,17 @@ class _SkinCanvasState extends State<SkinCanvas> {
                                                 for (final node in visible)
                                                   if (doc.selectedIds.contains(node['id']))
                                                     _selection(node, art, scale),
+                                              if (!doc.livePreview && _activeGuides.isNotEmpty)
+                                                Positioned.fill(
+                                                  child: IgnorePointer(
+                                                    child: CustomPaint(
+                                                      painter: SmartGuidesPainter(
+                                                        guides: _activeGuides,
+                                                        scale: scale,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ),
                                               if (doc.showPhoto &&
                                                   doc.hasDevicePhoto(projection['name'] as String))
                                                 Positioned.fill(

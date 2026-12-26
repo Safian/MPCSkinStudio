@@ -1,12 +1,17 @@
 // Copyright (C) 2026 Safian Szabolcs
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import 'dart:typed_data';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 
 import 'core/plugin_export.dart';
+import 'core/plugin_export_layout.dart';
 import 'core/plugin_export_stub.dart' if (dart.library.io) 'core/plugin_export_io.dart' as disk;
+import 'core/skin_connection.dart';
 import 'core/skin_files.dart' as files;
+import 'core/skin_folder_export.dart';
 import 'core/skin_store.dart';
 import 'document.dart';
 import 'github_dialog.dart';
@@ -15,6 +20,7 @@ import 'platform/platform_info.dart';
 import 'platform/project_share.dart';
 import 'platform/skin_store_default.dart';
 import 'state/ui_effect_cubit.dart';
+import 'widgets/skin_diff_sheet.dart';
 
 Future<void> showProjectExportDialog(BuildContext context, StudioDocument doc) async {
   // Pin the open snapshot before a picker or confirmation can yield control.
@@ -172,33 +178,63 @@ class _ExportDialogState extends State<_ExportDialog> {
     return null;
   }
 
+  static bool _isEditorFile(String name) {
+    final parts = name.toLowerCase().split('/');
+    final file = parts.last;
+    return parts.any((part) => part.startsWith('.') || part == '__macosx') ||
+        (file.startsWith('studio-') && file.endsWith('.json')) ||
+        const {'project.json', 'theme.json', 'colors.json', 'skin-sync.json'}.contains(file);
+  }
+
+  Future<PluginFiles> _projectedExportFiles(String targetLayout) async {
+    final raw = await readLayout(appStore, widget.source);
+    final filtered = <String, Uint8List>{
+      for (final entry in raw.entries)
+        if (!_isEditorFile(entry.key)) entry.key: entry.value,
+    };
+    final native = nativePluginLayout(filtered);
+    return targetLayout == 'modular' ? splitPluginLayout(native) : native;
+  }
+
   Future<String?> _publish() async {
     final pending = plan!;
-    final replace = pending.conflicts > 0;
+    final remoteConn = StoreFolderConnection(appStore, pending.target);
+    final targets = await remoteConn.listTargets();
+    final localFiles = await _projectedExportFiles(pending.layout);
+    final diff = targets.isEmpty
+        ? SkinDiff.compute(localFiles, const {})
+        : await remoteConn.diff(targets.single, localFiles);
+    if (!mounted) return null;
+    final replace = pending.conflicts > 0 || diff.hasChanges;
     final confirm = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
       builder: (c) => AlertDialog(
         title: Text(replace ? 'Replace existing skin files?' : 'Write to this plugin project?'),
         scrollable: true,
-        content: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SelectableText(pending.target),
-            const SizedBox(height: 12),
-            Text('Files to write: ${pending.fileCount}'),
-            if (replace) ...[
-              Text(_changes(pending)),
-              if (pending.layout == 'modular')
-                const Text('Screen files missing from this export will be removed.'),
-              const SizedBox(height: 8),
-              Text(
-                'This cannot be undone. Back up the current skin first if you want to keep it.',
-                style: TextStyle(color: Theme.of(c).colorScheme.error),
-              ),
+        content: SizedBox(
+          width: 440,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SelectableText(pending.target),
+              const SizedBox(height: 12),
+              Text('Files to write: ${pending.fileCount}'),
+              const SizedBox(height: 12),
+              SkinDiffList(diff: diff),
+              if (replace) ...[
+                const SizedBox(height: 8),
+                if (pending.layout == 'modular')
+                  const Text('Screen files missing from this export will be removed.'),
+                const SizedBox(height: 8),
+                Text(
+                  'This cannot be undone. Back up the current skin first if you want to keep it.',
+                  style: TextStyle(color: Theme.of(c).colorScheme.error),
+                ),
+              ],
             ],
-          ],
+          ),
         ),
         actions: [
           TextButton(

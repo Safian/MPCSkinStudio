@@ -12,6 +12,7 @@ import 'core/skin_structure.dart' show fontNames, fontStyles;
 import 'display_names.dart';
 import 'document.dart';
 import 'geometry.dart';
+import 'inspector/batch_inspector.dart';
 import 'inspector/inspector_dialogs.dart';
 import 'inspector_colour.dart';
 import 'label_layout.dart' show nativeLabelPosition;
@@ -437,7 +438,6 @@ class Inspector extends StatelessWidget {
       ],
     ];
     final fit = node == null || doc.selectedIds.length != 1 ? null : doc.fittedLabelRect(node);
-    final match = _matchedSizes();
     final canSwap = doc.canSwapContainers;
     final peers = node == null ? <Json>[] : doc.placementPeers;
     final position = peers.indexWhere((peer) => peer['id'] == node?['id']);
@@ -449,7 +449,10 @@ class Inspector extends StatelessWidget {
         children: [
           if (node != null && !doc.generic && node['definitionOwner'] != null)
             ComponentParts(doc: doc, node: node, parentOnly: true),
-          header,
+          if (doc.selectedIds.length > 1)
+            BatchInspector(doc: doc)
+          else
+            header,
           if (node != null &&
               node['definitionEditable'] == true &&
               node['editable'] != true &&
@@ -457,7 +460,8 @@ class Inspector extends StatelessWidget {
             Text('Editing all instances', style: TextStyle(color: colours.onSurfaceVariant))
           else if (node != null && !editable)
             Text('Read-only', style: TextStyle(color: colours.onSurfaceVariant)),
-          if (node == null || node['editable'] != true) const SizedBox(height: 8),
+          if (doc.selectedIds.length <= 1 && (node == null || node['editable'] != true))
+            const SizedBox(height: 8),
           if (node != null && node['editable'] == true)
             for (final binding in bindings)
               if (binding['alias'] == 'Caption' &&
@@ -649,45 +653,7 @@ class Inspector extends StatelessWidget {
               ],
             ),
           ],
-          if (doc.selectedIds.length > 1) ...[
-            if (!doc.generic) CreateComponentButton(doc: doc),
-            Tooltip(
-              message: 'Use the size of the first selected control. Choose unlocked controls of the same type that fit on the screen.',
-              child: OutlinedButton.icon(
-                icon: const Icon(Icons.aspect_ratio),
-                label: const Text('Match sizes'),
-                onPressed: match == null
-                    ? null
-                    : () {
-                        final current = _matchedSizes();
-                        if (current != null) doc.editGeometry(current);
-                      },
-              ),
-            ),
-            const Text('Align / distribute'),
-            Wrap(
-              spacing: 4,
-              children: [
-                for (final edge in AlignEdge.values)
-                  OutlinedButton(
-                    onPressed: doc.busy || !doc.allSelectedEditable ? null : () => doc.align(edge),
-                    child: Text(displayName(edge.name)),
-                  ),
-                OutlinedButton(
-                  onPressed: doc.busy || !doc.allSelectedEditable || doc.selectedIds.length < 3
-                      ? null
-                      : () => doc.distribute(horizontal: true),
-                  child: const Text('Space horizontally'),
-                ),
-                OutlinedButton(
-                  onPressed: doc.busy || !doc.allSelectedEditable || doc.selectedIds.length < 3
-                      ? null
-                      : () => doc.distribute(horizontal: false),
-                  child: const Text('Space vertically'),
-                ),
-              ],
-            ),
-          ] else if (node == null && projection != null && !doc.generic)
+          if (doc.selectedIds.length <= 1 && node == null && projection != null && !doc.generic)
             _artwork(context, null, background ?? {})
           else if (node != null) ...[
             if (node['editable'] == true && !doc.generic)

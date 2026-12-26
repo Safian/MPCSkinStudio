@@ -13,6 +13,7 @@ class _DocumentHistory {
   Map<int, ParameterSettings> savedSettings = const {};
 
   final List<(String, String)> entries = [];
+  final List<String> labels = [];
   int cursor = -1;
   String? temp;
   String? workspace;
@@ -35,10 +36,27 @@ class _DocumentHistory {
     return p.join(temp!, 'snapshot-${++sequence}');
   }
 
-  void recordEdit(String path, String revision) {
-    entries.removeRange(cursor + 1, entries.length);
+  String labelAt(int index) => index >= 0 && index < labels.length
+      ? labels[index]
+      : (index == 0 ? 'Initial' : 'Snapshot ${index + 1}');
+
+  void _syncLabels() {
+    if (labels.length > entries.length) {
+      labels.removeRange(entries.length, labels.length);
+    }
+    while (labels.length < entries.length) {
+      labels.add(labels.isEmpty ? 'Initial' : 'Snapshot ${labels.length + 1}');
+    }
+  }
+
+  void recordEdit(String path, String revision, {String label = 'Edit'}) {
+    _syncLabels();
+    final keep = (cursor + 1).clamp(0, entries.length);
+    entries.removeRange(keep, entries.length);
+    labels.removeRange(keep, labels.length);
     settingsByIndex.removeWhere((index, _) => index > cursor);
     entries.add((path, revision));
+    labels.add(label);
     cursor++;
   }
 
@@ -99,6 +117,7 @@ class _DocumentHistory {
   }
 
   Future<void> _writeManifest(String folder, List<(String, String)> history, int nextSequence) {
+    _syncLabels();
     final screen = document.screen;
     final manifest = {
       'version': 1,
@@ -112,7 +131,12 @@ class _DocumentHistory {
       'sequence': nextSequence,
       'screen': screen == null ? null : {'tab': screen['tab'], 'screen': screen['screen']},
       'history': [
-        for (final entry in history) {'folder': p.posix.basename(entry.$1), 'revision': entry.$2},
+        for (var i = 0; i < history.length; i++)
+          {
+            'folder': p.posix.basename(history[i].$1),
+            'revision': history[i].$2,
+            'label': labelAt(i),
+          },
       ],
     };
     return appStore.write(
@@ -132,6 +156,8 @@ class _DocumentHistory {
     if (document.source == null) return;
     final store = appStore;
     if (await store.exists(output)) throw const BridgeException('Choose a new project directory.');
+    _syncLabels();
+    final savedLabels = [for (var i = 0; i < entries.length; i++) labelAt(i)];
     final staged = await createTempFolder('studio-save-');
     final history = <(String, String)>[];
     try {
@@ -173,6 +199,9 @@ class _DocumentHistory {
       entries
         ..clear()
         ..addAll(history);
+      labels
+        ..clear()
+        ..addAll(savedLabels);
       document._commit(history[cursor].$1, restored);
       document.notice = 'Project saved; edits now autosave.';
       if (document.chat.messages.isNotEmpty || document.chat.reference != null) {
@@ -202,11 +231,15 @@ class _DocumentHistory {
       throw const BridgeException('Invalid project fields.');
     }
     final history = <(String, String)>[];
+    final historyLabels = <String>[];
     final folders = <String>{};
     final sequence = data['sequence'] as int;
-    for (final entry in data['history'] as List) {
+    final rawHistory = data['history'] as List;
+    for (var i = 0; i < rawHistory.length; i++) {
+      final entry = rawHistory[i];
       final folder = entry['folder'];
       final revision = entry['revision'];
+      final rawLabel = entry['label'];
       if (folder is! String ||
           !RegExp(r'^snapshot-[1-9][0-9]*$').hasMatch(folder) ||
           !folders.add(folder) ||
@@ -216,6 +249,11 @@ class _DocumentHistory {
         throw const BridgeException('Invalid project snapshot.');
       }
       history.add((p.posix.join(directory, folder), revision));
+      historyLabels.add(
+        rawLabel is String && rawLabel.isNotEmpty
+            ? rawLabel
+            : (i == 0 ? 'Initial' : 'Snapshot ${i + 1}'),
+      );
     }
     final cursor = data['cursor'] as int;
     if (cursor < 0 || cursor >= history.length) {
@@ -262,6 +300,9 @@ class _DocumentHistory {
     entries
       ..clear()
       ..addAll(history);
+    labels
+      ..clear()
+      ..addAll(historyLabels);
     settingsByIndex.addAll(parameterHistory);
     restoreSettings(cursor);
     document._commit(history[cursor].$1, next);
@@ -275,9 +316,8 @@ class _DocumentHistory {
     document._useSettings(settingsByIndex[index] ?? const {});
   }
 
-  Future<void> navigate(int delta) => document._run(() async {
-    final index = cursor + delta;
-    if (index < 0 || index >= entries.length) return;
+  Future<void> jumpTo(int index) => document._run(() async {
+    if (index == cursor || index < 0 || index >= entries.length) return;
     final (path, revision) = entries[index];
     final next = await document._read(path, document.screen);
     if (next.$1['revision'] != revision) {
@@ -287,4 +327,6 @@ class _DocumentHistory {
     cursor = index;
     restoreSettings(index);
   });
+
+  Future<void> navigate(int delta) => jumpTo(cursor + delta);
 }

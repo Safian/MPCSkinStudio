@@ -50,65 +50,6 @@ extension _InspectorAppearance on Inspector {
     );
   }
 
-  /// Match the first selected control without moving any top-left corner.
-  /// Reject the whole edit when a layer cannot safely take the new size.
-  Map<String, Rect>? _matchedSizes() {
-    final projection = doc.projection;
-    if (doc.busy ||
-        doc.livePreview ||
-        doc.selectedIds.length < 2 ||
-        projection == null ||
-        projection['editablePage'] != true ||
-        projection['revision'] != doc.inspection?['revision']) {
-      return null;
-    }
-    final board = projection['rect'];
-    if (board is! List || board.length != 4 || !board.every((v) => v is num && v.isFinite)) {
-      return null;
-    }
-    final selected = {for (final n in doc.selectedNodes) n['id']: n};
-    final first = selected[doc.selectedIds.first];
-    if (first == null || first['type'] == null) return null;
-    final blocked = {
-      for (final id in [...doc.lockedLayers, ...doc.hiddenLayers]) id.split('/').take(2).join('/'),
-    };
-    final changes = <String, Rect>{};
-    Size? target;
-    for (final id in doc.selectedIds) {
-      final n = selected[id];
-      if (n == null ||
-          n['editable'] != true ||
-          blocked.contains(id) ||
-          n['topIndex'] is! int ||
-          n['topIndex'] < 0 ||
-          id != 'root/${n['topIndex']}' ||
-          n['type'] != first['type'] ||
-          n['definition'] != first['definition'] ||
-          n['definitionOwner'] != null) {
-        return null;
-      }
-      final bounds = n['bounds'];
-      if (bounds is Map && bounds['boundsType'] != null && bounds['boundsType'] != 'Absolute') {
-        return null;
-      }
-      final box = n['localRect'] ?? n['rect'];
-      if (box is! List ||
-          box.length != 4 ||
-          !box.every((v) => v is num && v.isFinite && v == v.round())) {
-        return null;
-      }
-      final original = nodeRect(n);
-      if (original.isEmpty) return null;
-      target ??= original.size;
-      final next = original.topLeft & target;
-      if (next.left < 0 || next.top < 0 || next.right > board[2] || next.bottom > board[3]) {
-        return null;
-      }
-      if (next != original) changes[id] = next;
-    }
-    return changes.isEmpty ? null : changes;
-  }
-
   Widget _input(
     String label,
     String initial,

@@ -3,21 +3,16 @@
 import 'dart:convert' show jsonDecode, utf8;
 import 'dart:math' as math;
 
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
 import 'catalogue_panel.dart';
-import 'display_names.dart';
 import 'document.dart';
 import 'inspector_panel.dart' show TextPropertyDialog;
+import 'navigator/layers_list.dart';
 import 'palette_editor.dart';
 import 'platform/skin_store_default.dart';
 import 'tool_bridge.dart';
-
-/// Layers lists the elements of the screen, back to front. Device-protocol markers of a new skin are not layers the user works with.
-bool _layerShown(Json n) =>
-    !RegExp(r'^Overlay (Marker|Instance|Background Sentinel)').hasMatch(n['name'].toString());
 
 class _NewScreenDialog extends StatefulWidget {
   const _NewScreenDialog({required this.tab});
@@ -196,7 +191,34 @@ class NavigatorPanel extends StatelessWidget {
       onInspect: onInspect,
       compact: compact,
     );
-    final layers = _layers(context);
+    final layers = Column(
+      children: [
+        if (!doc.generic) _quickAdd(context),
+        if (compact && !doc.generic && doc.selectedIds.length > 1 && onInspect != null)
+          TextButton.icon(
+            onPressed: doc.busy ? null : onInspect,
+            icon: const Icon(Icons.dashboard_customize_outlined, size: 18),
+            label: const Text('Edit selection'),
+          ),
+        if (doc.generic &&
+            doc.selectedIds.length == 1 &&
+            doc.selected?['editable'] == true &&
+            doc.screen != null)
+          TextButton(
+            onPressed: doc.busy ? null : () => _pageAction(context, doc.screen!, 'moveInstance'),
+            child: const Text('Move selection to another screen'),
+          ),
+        Expanded(
+          child: LayersList(
+            doc: doc,
+            compact: compact,
+            onPicked: onPicked,
+            onInspect: onInspect,
+            onLayerSelected: onLayerSelected,
+          ),
+        ),
+      ],
+    );
     final colours = Theme.of(context).colorScheme;
     return ColoredBox(
       color: colours.surface,
@@ -221,131 +243,6 @@ class NavigatorPanel extends StatelessWidget {
           ],
         ),
       ),
-    );
-  }
-
-  Widget _layers(BuildContext context) {
-    final layers = doc.nodes.where(_layerShown).toList();
-    final colours = Theme.of(context).colorScheme;
-    return Column(
-      children: [
-        if (!doc.generic) _quickAdd(context),
-        if (layers.isEmpty)
-          const Expanded(child: Center(child: Text('No layers on this screen.')))
-        else ...[
-          if (compact && !doc.generic && doc.selectedIds.length > 1 && onInspect != null)
-            TextButton.icon(
-              onPressed: doc.busy ? null : onInspect,
-              icon: const Icon(Icons.dashboard_customize_outlined, size: 18),
-              label: Text('Edit selection'),
-            ),
-          if (doc.generic &&
-              doc.selectedIds.length == 1 &&
-              doc.selected?['editable'] == true &&
-              doc.screen != null)
-            TextButton(
-              onPressed: doc.busy ? null : () => _pageAction(context, doc.screen!, 'moveInstance'),
-              child: const Text('Move selection to another screen'),
-            ),
-          Expanded(
-            child: ListView.builder(
-              itemCount: layers.length,
-              itemBuilder: (_, i) {
-                final node = layers[i];
-                final id = node['id'] as String;
-                final name = displayName(node['name'] ?? node['type']);
-                final selected = doc.selectedIds.contains(id);
-                final icon = switch (node['type']) {
-                  'Knob' => Icons.radio_button_checked,
-                  'Slider' => Icons.tune,
-                  'Button' => Icons.toggle_on_outlined,
-                  'Label' => Icons.title,
-                  'Image' => Icons.image_outlined,
-                  _ => Icons.layers_outlined,
-                };
-                final hidden = doc.hiddenLayers.contains(id);
-                final locked = doc.lockedLayers.contains(id);
-                final readOnly = node['editable'] != true && node['definitionEditable'] != true;
-                return Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
-                  child: Material(
-                    color: selected ? colours.primaryContainer : Colors.transparent,
-                    borderRadius: BorderRadius.circular(7),
-                    child: InkWell(
-                      onTap: doc.busy
-                          ? null
-                          : () {
-                              doc.selectNode(id, toggle: HardwareKeyboard.instance.isShiftPressed);
-                              if (!HardwareKeyboard.instance.isShiftPressed) {
-                                (onLayerSelected ?? onInspect ?? onPicked)?.call();
-                              }
-                            },
-                      child: Row(
-                        children: [
-                          IconButton(
-                            tooltip: selected ? 'Remove from selection' : 'Add to selection',
-                            onPressed: doc.busy ? null : () => doc.selectNode(id, toggle: true),
-                            padding: EdgeInsets.zero,
-                            constraints: BoxConstraints.tightFor(
-                              width: compact ? 44 : 34,
-                              height: compact ? 44 : 36,
-                            ),
-                            icon: Icon(selected ? Icons.check_circle_outline : icon, size: 17),
-                          ),
-                          Expanded(
-                            child: Tooltip(
-                              message: '$name · ${displayName(node['type'])}',
-                              child: Text(
-                                name,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  color: selected ? colours.onPrimaryContainer : colours.onSurface,
-                                ),
-                              ),
-                            ),
-                          ),
-                          if (hidden)
-                            const Tooltip(
-                              message: 'Hidden in editor',
-                              child: Icon(Icons.visibility_off_outlined, size: 14),
-                            ),
-                          if (locked || readOnly)
-                            Tooltip(
-                              message: readOnly ? 'Read only' : 'Locked in editor',
-                              child: const Icon(Icons.lock_outline, size: 14),
-                            ),
-                          PopupMenuButton<String>(
-                            enabled: !doc.busy,
-                            tooltip: 'Layer options',
-                            padding: EdgeInsets.zero,
-                            icon: const Icon(Icons.more_horiz, size: 18),
-                            onSelected: (action) {
-                              if (action == 'visibility') doc.toggleHidden(id);
-                              if (action == 'lock') doc.toggleLocked(id);
-                            },
-                            itemBuilder: (_) => [
-                              PopupMenuItem(
-                                value: 'visibility',
-                                child: Text(hidden ? 'Show in editor' : 'Hide in editor'),
-                              ),
-                              PopupMenuItem(
-                                value: 'lock',
-                                child: Text(locked ? 'Unlock in editor' : 'Lock in editor'),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                );
-              },
-            ),
-          ),
-        ],
-      ],
     );
   }
 
@@ -454,7 +351,7 @@ class _ScreenListState extends State<_ScreenList> {
               .toList();
           if (v.length != 4 || !v.every((n) => n.isFinite) || v[2] <= 0 || v[3] <= 0) continue;
           final component = entry['componentData'] as Json;
-          if (!_layerShown(component)) continue;
+          if (!isLayerShown(component)) continue;
           parts.add((Rect.fromLTWH(v[0], v[1], v[2], v[3]), component['type'].toString()));
         }
         next[(page['fnKeyIndex'] as int, page['fnKeySubIndex'] as int)] = parts;

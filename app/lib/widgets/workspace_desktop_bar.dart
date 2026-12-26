@@ -10,6 +10,7 @@ import '../state/document_providers.dart';
 import '../state/workspace_layout_cubit.dart';
 import '../studio_theme.dart';
 import 'workspace_dialogs.dart';
+import 'workspace_history_button.dart';
 import 'workspace_mpc_badge.dart';
 
 class WorkspaceDesktopBar extends ConsumerWidget {
@@ -122,6 +123,7 @@ class WorkspaceDesktopBar extends ConsumerWidget {
               ),
             icon('Undo', Icons.undo, busy || !status.canUndo ? null : doc.undo),
             icon('Redo', Icons.redo, busy || !status.canRedo ? null : doc.redo),
+            const WorkspaceHistoryButton(),
             if (tablet)
               tab('Properties', Icons.tune)
             else if (!layout.inspectorVisible)
