@@ -36,7 +36,7 @@ void main() {
     });
     await tester.pumpAndSettle();
     expect(find.text('New skin'), findsOneWidget);
-    expect(find.text('Import ZIP'), findsOneWidget);
+    expect(find.text('ZIP'), findsOneWidget);
   });
   testWidgets('cloud assistant requires only a provider key and restores it securely', (
     tester,

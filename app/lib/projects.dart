@@ -1,18 +1,23 @@
 // Copyright (C) 2026 Safian Szabolcs
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:async' show unawaited;
 import 'dart:convert';
 import 'dart:math' as math;
 
 import 'project_thumbnail.dart';
 import 'mpc/lan_stub.dart' if (dart.library.io) 'mpc/lan_dialog.dart' as lan;
+import 'mpc/mpc_picker_stub.dart' if (dart.library.io) 'mpc/mpc_picker_dialog.dart' as mpc_picker;
 import 'mpc/project_link.dart';
 import 'mpc/lan_backup.dart';
 import 'core/plugin_export_layout.dart' show PluginFiles;
 import 'issue_report.dart';
-import 'github_dialog.dart';
-import 'ai_connection.dart';
+import 'github_accounts.dart' show savedGitHubRepoCount;
+import 'github_picker_dialog.dart' show showAddGitHubRepoFlow, showGitHubImportPicker;
 import 'project_export_dialog.dart';
+import 'widgets/add_project_dialog.dart';
+import 'widgets/onboarding_dialog.dart';
+import 'widgets/studio_settings_dialog.dart';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart'
@@ -68,7 +73,7 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _library.refresh();
-      startupAiSetup(context);
+      unawaited(_openOnboarding(auto: true));
     });
     _stopSharedProjects = listenForSharedProjects(
       (name, bytes) async {
@@ -138,6 +143,38 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
     if (mounted) await _library.refresh();
   }
 
+  Future<void> _openOnboarding({required bool auto}) {
+    final onAddMpc = lan.lanAvailable
+        ? () async {
+            await mpc_picker.showAddMpcFlow(context);
+          }
+        : null;
+    final onAddGitHub = !platform.kIsWeb
+        ? () async {
+            await showAddGitHubRepoFlow(context);
+          }
+        : null;
+    return auto
+        ? maybeShowOnboarding(
+            context,
+            onAddMpc: onAddMpc,
+            onAddGitHub: onAddGitHub,
+            savedMpcCount: mpc_picker.savedMpcCount,
+            savedGitHubCount: savedGitHubRepoCount,
+            showMpc: lan.lanAvailable,
+            showGitHub: !platform.kIsWeb,
+          )
+        : showOnboarding(
+            context,
+            onAddMpc: onAddMpc,
+            onAddGitHub: onAddGitHub,
+            savedMpcCount: mpc_picker.savedMpcCount,
+            savedGitHubCount: savedGitHubRepoCount,
+            showMpc: lan.lanAvailable,
+            showGitHub: !platform.kIsWeb,
+          );
+  }
+
   Future<void> _newSkin() async {
     final name = await showDialog<String>(context: context, builder: (_) => const _NameDialog());
     if (name == null || !mounted) return;
@@ -160,66 +197,16 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
       }
       if (!mounted || working) return;
     }
-    final choice = await showDialog<String>(
-      context: context,
-      builder: (c) => SimpleDialog(
-        title: const Text('Add project'),
-        children: [
-          ListTile(
-            autofocus: true,
-            onTap: () => Navigator.pop(c, 'new'),
-            leading: const Icon(Icons.add),
-            title: const Text('New skin'),
-          ),
-          if (lan.lanAvailable)
-            ListTile(
-              onTap: () => Navigator.pop(c, 'lan'),
-              leading: const Icon(Icons.link),
-              title: const Text('Connect to MPC'),
-              subtitle: const Text('Back up or open an installed plugin skin over SSH'),
-            ),
-          if (backups.isNotEmpty)
-            ListTile(
-              onTap: () => Navigator.pop(c, 'backups'),
-              leading: const Icon(Icons.archive_outlined),
-              title: const Text('MPC backups'),
-              subtitle: const Text('Open a local backup as a new project'),
-            ),
-          if (!platform.kIsWeb)
-            ListTile(
-              onTap: () => Navigator.pop(c, 'github'),
-              leading: const Icon(Icons.cloud_download_outlined),
-              title: const Text('Import from GitHub'),
-            ),
-          ListTile(
-            onTap: () => Navigator.pop(c, 'file'),
-            leading: const Icon(Icons.archive_outlined),
-            title: const Text('Import ZIP'),
-          ),
-          ListTile(
-            onTap: () => Navigator.pop(c, 'tui'),
-            leading: const Icon(Icons.description_outlined),
-            title: const Text('Import TUI.json'),
-          ),
-          if (isDesktop)
-            ListTile(
-              onTap: () => Navigator.pop(c, 'compose'),
-              leading: const Icon(Icons.layers),
-              title: const Text('Build from screen'),
-              subtitle: const Text('Pick layers and colours from a skin folder'),
-            ),
-          if (isDesktop || _iosFolderPicker)
-            ListTile(
-              onTap: () => Navigator.pop(c, 'folder'),
-              leading: const Icon(Icons.folder_open),
-              title: const Text('Import project folder'),
-              subtitle: const Text('A Studio project, skin or MPC plugin folder'),
-            ),
-        ],
-      ),
+    final choice = await showAddProjectDialog(
+      context,
+      showFolder: isDesktop || _iosFolderPicker,
+      showGitHub: !platform.kIsWeb,
+      showMpc: lan.lanAvailable,
+      showCompose: isDesktop,
+      hasBackups: backups.isNotEmpty,
     );
     if (choice == null || !mounted) return;
-    if (choice == 'backups') {
+    if (choice == AddProjectChoice.backups) {
       await _guard('open this MPC backup', () async {
         final backup = await showDialog<LanBackup>(
           context: context,
@@ -240,22 +227,25 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
       });
       return;
     }
-    if (choice == 'lan') {
-      await _guard('connect to MPC', () => lan.newFromMpcLan(context));
+    if (choice == AddProjectChoice.mpc) {
+      await _guard('connect to MPC', () => mpc_picker.showMpcImportPicker(context));
       return;
     }
-    if (choice == 'new') {
+    if (choice == AddProjectChoice.newSkin) {
       await _newSkin();
       return;
     }
-    if (choice == 'github') {
-      await _guard('import this skin from GitHub', () => showGitHubImport(context, projectStore()));
+    if (choice == AddProjectChoice.github) {
+      await _guard(
+        'import this skin from GitHub',
+        () => showGitHubImportPicker(context, projectStore()),
+      );
       return;
     }
     await _guard('import this skin', () async {
       final bridge = ref.read(documentProvider).bridge;
       final args = <String, dynamic>{'store': projectStore()};
-      if (choice == 'compose') {
+      if (choice == AddProjectChoice.compose) {
         final root = await FilePicker.platform.getDirectoryPath(
           dialogTitle: 'Choose the skin folder containing TUI.json',
         );
@@ -299,7 +289,7 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
           selection.$3,
         );
       }
-      if (choice == 'folder') {
+      if (choice == AddProjectChoice.folder) {
         if (_iosFolderPicker) {
           final selection = await _projectFolderChannel.invokeMapMethod<String, String>('pick');
           if (selection == null) return null;
@@ -321,7 +311,7 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
         if (path == null || !mounted) return null;
         args['source'] = path;
       } else {
-        final tui = choice == 'tui';
+        final tui = choice == AddProjectChoice.tui;
         final picked = await FilePicker.platform.pickFiles(
           dialogTitle: tui ? 'Choose TUI.json' : 'Choose a ZIP file',
           type: FileType.custom,
@@ -664,8 +654,16 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
       centerTitle: false,
       actions: [
         IconButton(
-          tooltip: 'AI settings',
-          onPressed: () => showAiSettings(context),
+          tooltip: 'Setup guide',
+          onPressed: () => unawaited(_openOnboarding(auto: false)),
+          icon: const Icon(Icons.help_outline),
+        ),
+        IconButton(
+          tooltip: 'Settings',
+          onPressed: () => showStudioSettings(
+            context,
+            onOpenOnboarding: () => unawaited(_openOnboarding(auto: false)),
+          ),
           icon: const Icon(Icons.settings_outlined),
         ),
         IconButton(

@@ -34,10 +34,14 @@ MpcLanDevice? get _device => activeSession?.device;
 MpcLanTarget? get _target => activeSession?.target;
 set _target(MpcLanTarget? target) => activeSession?.target = target;
 
-Future<Json?> newFromMpcLan(BuildContext context) => showDialog<Json>(
+Future<Json?> newFromMpcLan(
+  BuildContext context, {
+  bool startAdding = false,
+  MpcAddress? prefill,
+}) => showDialog<Json>(
   context: context,
   barrierDismissible: false,
-  builder: (_) => const _LanDialog(),
+  builder: (_) => _LanDialog(startAdding: startAdding, prefill: prefill),
 );
 
 Future<void> showMpcLan(
@@ -179,19 +183,33 @@ Future<void> reconcileMpcProject(BuildContext context, StudioDocument doc) async
 }
 
 class _LanDialog extends StatefulWidget {
-  const _LanDialog({this.prepare, this.check, this.document});
+  const _LanDialog({
+    this.prepare,
+    this.check,
+    this.document,
+    this.startAdding = false,
+    this.prefill,
+  });
   final StudioDocument? document;
   final Future<PluginExportPlan> Function()? prepare;
   final void Function()? check;
+  final bool startAdding;
+  final MpcAddress? prefill;
 
   @override
   State<_LanDialog> createState() => _LanDialogState();
 }
 
 class _LanDialogState extends State<_LanDialog> {
-  late final _host = TextEditingController(text: lastMpcAddress?.host ?? '');
-  late final _port = TextEditingController(text: lastMpcAddress?.port.toString() ?? '22');
-  late final _username = TextEditingController(text: lastMpcAddress?.user ?? 'root');
+  late final _host = TextEditingController(
+    text: widget.prefill?.host ?? lastMpcAddress?.host ?? '',
+  );
+  late final _port = TextEditingController(
+    text: (widget.prefill?.port ?? lastMpcAddress?.port)?.toString() ?? '22',
+  );
+  late final _username = TextEditingController(
+    text: widget.prefill?.user ?? lastMpcAddress?.user ?? 'root',
+  );
   final _password = TextEditingController();
   late final LanSessionCubit _cubit = LanSessionCubit(
     effects: context.read<UiEffectCubit>(),
@@ -211,7 +229,9 @@ class _LanDialogState extends State<_LanDialog> {
   @override
   void initState() {
     super.initState();
-    if (_device != null) {
+    if (widget.startAdding) {
+      _cubit.setAdding(true);
+    } else if (_device != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && _device != null) _run(_listTargets);
       });

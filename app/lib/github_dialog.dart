@@ -1,9 +1,12 @@
 // Copyright (C) 2026 Safian Szabolcs
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import 'dart:async' show unawaited;
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'core/github_device_auth.dart' show githubNewTokenUrl;
 import 'core/github_exchange.dart';
 import 'core/lossless_json.dart' show CoreError;
 import 'core/plugin_export.dart';
@@ -11,10 +14,23 @@ import 'core/skin_projects.dart';
 import 'platform/skin_store_default.dart';
 import 'tool_bridge.dart';
 
-Future<Json?> showGitHubImport(BuildContext context, String projects) => showDialog<Json>(
+Future<Json?> showGitHubImport(
+  BuildContext context,
+  String projects, {
+  String repository = '',
+  String base = '',
+  String initialToken = '',
+  bool autoLoad = false,
+}) => showDialog<Json>(
   context: context,
   barrierDismissible: false,
-  builder: (_) => _GitHubDialog(projects: projects),
+  builder: (_) => _GitHubDialog(
+    projects: projects,
+    repository: repository,
+    base: base,
+    initialToken: initialToken,
+    autoLoad: autoLoad,
+  ),
 );
 
 Future<bool> showGitHubExport(
@@ -33,8 +49,18 @@ Future<bool> showGitHubExport(
     false;
 
 class _GitHubDialog extends StatefulWidget {
-  const _GitHubDialog({this.projects, this.folder, this.prepare, this.repository, this.base});
+  const _GitHubDialog({
+    this.projects,
+    this.folder,
+    this.prepare,
+    this.repository,
+    this.base,
+    this.initialToken = '',
+    this.autoLoad = false,
+  });
   final String? projects, folder, repository, base;
+  final String initialToken;
+  final bool autoLoad;
   final Future<PluginExportPlan> Function()? prepare;
 
   @override
@@ -44,7 +70,7 @@ class _GitHubDialog extends StatefulWidget {
 class _GitHubDialogState extends State<_GitHubDialog> {
   late final repository = TextEditingController(text: widget.repository);
   late final ref = TextEditingController(text: widget.base);
-  final token = TextEditingController();
+  late final token = TextEditingController(text: widget.initialToken);
   late final folder = TextEditingController(text: widget.folder);
   GitHubRepository? downloadedFrom;
   RepositorySkinArchive? archive;
@@ -53,6 +79,16 @@ class _GitHubDialogState extends State<_GitHubDialog> {
   ({Uri url, bool opened})? review;
   bool busy = false, nothingChanged = false, openPullRequest = false;
   bool get exporting => widget.prepare != null;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.autoLoad && !exporting && repository.text.trim().isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(submit());
+      });
+    }
+  }
 
   @override
   void dispose() {
@@ -226,6 +262,19 @@ class _GitHubDialogState extends State<_GitHubDialog> {
                   enableSuggestions: false,
                   decoration: InputDecoration(
                     labelText: exporting ? 'GitHub token' : 'GitHub token for private repositories',
+                  ),
+                ),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    onPressed: busy
+                        ? null
+                        : () => launchUrl(
+                            Uri.parse(githubNewTokenUrl),
+                            mode: LaunchMode.externalApplication,
+                          ),
+                    icon: const Icon(Icons.open_in_new, size: 16),
+                    label: const Text('Create token in browser'),
                   ),
                 ),
                 if (exporting) ...[

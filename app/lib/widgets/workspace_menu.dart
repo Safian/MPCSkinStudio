@@ -24,6 +24,7 @@ import '../state/mpc_session_cubit.dart';
 import '../state/workspace_layout_cubit.dart';
 import '../studio_theme.dart';
 import 'connections_dialog.dart';
+import 'studio_settings_dialog.dart';
 
 class WorkspaceMenu extends ConsumerWidget {
   const WorkspaceMenu({
@@ -170,6 +171,7 @@ class WorkspaceMenu extends ConsumerWidget {
                 layoutCubit.toggleInspector,
               ),
             ],
+            item('Settings…', () => showStudioSettings(context)),
             item('AI settings…', () => showAiSettings(context)),
             if (isDesktop)
               item(

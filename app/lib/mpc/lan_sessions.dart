@@ -8,6 +8,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../core/studio_log.dart';
 import 'lan_device.dart';
+import 'saved_mpcs.dart';
 
 const mpcSecureStorage = FlutterSecureStorage(
   mOptions: MacOsOptions(useDataProtectionKeyChain: false),
@@ -91,6 +92,16 @@ Future<void> rememberMpc(MpcAddress address) async {
     key: _lastKey,
     value: jsonEncode({'host': address.host, 'port': address.port, 'user': address.user}),
   );
+  unawaited(
+    saveMpcDevice(
+      SavedMpcDevice(
+        host: address.host,
+        port: address.port,
+        user: address.user,
+        lastConnectedIso: DateTime.now().toUtc().toIso8601String(),
+      ),
+    ),
+  );
 }
 
 void registerMpc(LanSession session, {required bool activate}) {
@@ -115,6 +126,9 @@ void registerMpc(LanSession session, {required bool activate}) {
       if (!identical(_sessions[endpoint], session)) return;
       session.model = model;
       _announce();
+      if (model != null && model.trim().isNotEmpty) {
+        unawaited(updateSavedMpcName(endpoint, model));
+      }
     }),
   );
   unawaited(

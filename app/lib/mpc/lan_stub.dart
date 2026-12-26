@@ -14,7 +14,8 @@ bool get lanLinked => lanStatus.value != null;
 Future<void> reconcileMpcProject(BuildContext context, StudioDocument doc) async {}
 Future<void> reconnectLastMpc() async {}
 
-Future<Json?> newFromMpcLan(BuildContext context) async => null;
+Future<Json?> newFromMpcLan(BuildContext context, {bool startAdding = false, Object? prefill}) async =>
+    null;
 
 Future<void> showMpcLan(
   BuildContext context,
