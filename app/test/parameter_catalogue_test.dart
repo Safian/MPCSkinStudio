@@ -151,8 +151,12 @@ void main() {
     expect(catalogue.rows[0]['name'], 'Routing');
     expect(catalogue.rows[0]['metadata']['choices'], ['Filter 1', 'Filter 2']);
     expect(catalogue.rows[1]['name'], 'Cutoff');
-    expect(catalogue.rows[1]['metadata']['default'], 0.5);
+    expect(catalogue.rows[1]['metadata']['default'], 8000);
+    expect(catalogue.rows[1]['metadata']['min'], 20);
+    expect(catalogue.rows[1]['metadata']['max'], 20000);
+    expect(catalogue.rows[1]['metadata']['unit'], 'Hz');
     expect(catalogue.rows[2]['name'], 'Parameter 214');
+    expect(catalogue.rows[2]['metadata']['default'], 0.5);
   });
 
   test('empty choice entry (Parameter 641) preserves indices and stepped mapping', () {
