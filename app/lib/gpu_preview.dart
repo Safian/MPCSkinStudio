@@ -6,7 +6,9 @@ import 'dart:typed_data';
 import 'package:material_ui/material_ui.dart';
 
 import 'document.dart';
+import 'studio_theme.dart';
 import 'tool_bridge.dart';
+import 'widgets/studio_chrome.dart';
 
 /// Uses the real scene renderer via the trusted local bridge. Fixture state is
 /// separate from the skin and does not write plugin parameters.
@@ -102,66 +104,95 @@ class _GpuPreviewDialogState extends State<GpuPreviewDialog> {
   };
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Native GPU scene preview'),
-    content: SizedBox(
+  Widget build(BuildContext context) {
+    final tokens = context.studio;
+    return StudioModal(
+      title: 'Native GPU scene preview',
+      titleIcon: Icons.memory_outlined,
       width: 680,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
+      footer: Row(
+        mainAxisAlignment: MainAxisAlignment.end,
         children: [
-          const Text(
-            'Production C++ scene • CPU reference renderer • deterministic sample state, not live DSP or screen composition.',
+          TextButton(
+            onPressed: busy || kind == null ? null : render,
+            child: const Text('Refresh'),
           ),
-          Wrap(
-            spacing: 20,
-            children: [
-              if (kind != null)
-                DropdownButton<String>(
-                  value: kind,
+          SizedBox(width: tokens.spaceSm),
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close')),
+        ],
+      ),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Production C++ scene • CPU reference renderer • deterministic sample state, not live DSP or screen composition.',
+              style: tokens.caption,
+            ),
+            SizedBox(height: tokens.spaceSm),
+            Wrap(
+              spacing: 20,
+              children: [
+                if (kind != null)
+                  DropdownButton<String>(
+                    value: kind,
+                    items: [
+                      for (final k in kinds)
+                        DropdownMenuItem(value: k, child: Text(k.toUpperCase())),
+                    ],
+                    onChanged: busy
+                        ? null
+                        : (k) {
+                            setState(() => kind = k);
+                            render();
+                          },
+                  ),
+                DropdownButton<int>(
+                  value: look,
                   items: [
-                    for (final k in kinds) DropdownMenuItem(value: k, child: Text(k.toUpperCase())),
+                    for (var i = 1; i <= 3; i++)
+                      DropdownMenuItem(value: i, child: Text('Look $i')),
                   ],
                   onChanged: busy
                       ? null
-                      : (k) {
-                          setState(() => kind = k);
+                      : (v) {
+                          setState(() => look = v!);
                           render();
                         },
                 ),
-              DropdownButton<int>(
-                value: look,
-                items: [
-                  for (var i = 1; i <= 3; i++) DropdownMenuItem(value: i, child: Text('Look $i')),
-                ],
-                onChanged: busy
-                    ? null
-                    : (v) {
-                        setState(() => look = v!);
-                        render();
-                      },
-              ),
-            ],
-          ),
-          SizedBox(
-            height: 260,
-            child: Center(
-              child: busy
-                  ? const CircularProgressIndicator()
-                  : png != null
-                  ? Image.memory(png!, fit: BoxFit.contain)
-                  : Text(error ?? 'Loading preview…'),
+              ],
             ),
-          ),
-          Text('$valueLabel: ${value.toStringAsFixed(2)}'),
-          Slider(
-            value: value,
-            onChanged: busy || kind == null ? null : (v) => setState(() => value = v),
-            onChangeEnd: (_) => render(),
-          ),
-          TextButton(onPressed: busy || kind == null ? null : render, child: const Text('Refresh')),
-        ],
+            SizedBox(height: tokens.spaceSm),
+            Container(
+              height: 260,
+              decoration: BoxDecoration(
+                color: tokens.surface2,
+                borderRadius: BorderRadius.circular(tokens.radiusMd),
+                border: Border.all(color: tokens.borderSubtle),
+              ),
+              child: Center(
+                child: busy
+                    ? const CircularProgressIndicator()
+                    : png != null
+                    ? Image.memory(png!, fit: BoxFit.contain)
+                    : Text(error ?? 'Loading preview…', style: tokens.caption),
+              ),
+            ),
+            SizedBox(height: tokens.spaceMd),
+            Text(
+              '$valueLabel: ${value.toStringAsFixed(2)}',
+              style: tokens.body,
+              textAlign: TextAlign.center,
+            ),
+            Slider(
+              value: value,
+              onChanged: busy || kind == null ? null : (v) => setState(() => value = v),
+              onChangeEnd: (_) => render(),
+            ),
+          ],
+        ),
       ),
-    ),
-    actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close'))],
-  );
+    );
+  }
 }

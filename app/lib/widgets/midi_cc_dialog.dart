@@ -7,6 +7,7 @@ import '../core/bridge_types.dart';
 import '../core/midi_cc_map.dart';
 import '../document.dart';
 import '../mpc/lan_stub.dart' if (dart.library.io) '../mpc/lan_dialog.dart' as lan;
+import '../studio_theme.dart';
 import 'studio_chrome.dart';
 
 Future<void> showLivePlayOptionsDialog(BuildContext context, StudioDocument doc) =>
@@ -36,7 +37,7 @@ class _LivePlayOptionsDialogState extends State<_LivePlayOptionsDialog> {
     return ListenableBuilder(
       listenable: doc,
       builder: (context, _) {
-        final theme = Theme.of(context);
+        final tokens = context.studio;
         final transportHint = switch (doc.liveTransport) {
           LiveControlTransport.auto =>
             'Sends MIDI CC for mapped parameters (even behind MPC popups); '
@@ -48,88 +49,85 @@ class _LivePlayOptionsDialogState extends State<_LivePlayOptionsDialog> {
             'MIDI CC only over ALSA/SSH. Works in the background regardless '
                 'of which screen is shown on the MPC.',
         };
-        return AlertDialog(
-          title: const Text('Live Play & MIDI CC'),
-          content: SizedBox(
-            width: 480,
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Live MPC control'),
-                    subtitle: const Text('Send Play-mode changes to the connected MPC'),
-                    value: doc.liveControlEnabled,
-                    onChanged: (v) => doc.setLiveControlEnabled(v),
+        return StudioModal(
+          title: 'Live Play & MIDI CC',
+          titleIcon: Icons.piano_outlined,
+          width: 480,
+          footer: Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close')),
+            ],
+          ),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Live MPC control'),
+                  subtitle: const Text('Send Play-mode changes to the connected MPC'),
+                  value: doc.liveControlEnabled,
+                  onChanged: (v) => doc.setLiveControlEnabled(v),
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Sync tabs from phone → MPC'),
+                  subtitle: const Text(
+                    'Tap the MPC bottom tab bar when switching screens in Play mode '
+                    '(paused if an MPC popup is open)',
                   ),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Sync tabs from phone → MPC'),
-                    subtitle: const Text(
-                      'Tap the MPC bottom tab bar when switching screens in Play mode '
-                      '(paused if an MPC popup is open)',
-                    ),
-                    value: doc.syncTabsToMpc,
-                    onChanged: doc.liveControlEnabled ? (v) => doc.setSyncTabsToMpc(v) : null,
-                  ),
-                  const SizedBox(height: 10),
-                  Text('Control transport', style: theme.textTheme.titleSmall),
-                  const SizedBox(height: 8),
-                  SegmentedButton<LiveControlTransport>(
-                    showSelectedIcon: false,
-                    segments: const [
-                      ButtonSegment(value: LiveControlTransport.auto, label: Text('Auto')),
-                      ButtonSegment(value: LiveControlTransport.touch, label: Text('Touch')),
-                      ButtonSegment(value: LiveControlTransport.midi, label: Text('MIDI CC')),
-                    ],
-                    selected: {doc.liveTransport},
-                    onSelectionChanged: (v) => doc.setLiveTransport(v.single),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    transportHint,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                  if (lan.lanAvailable) ...[
-                    const Divider(height: 24),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Touch helper: ${caps.touchBinary ?? 'not detected'}',
-                                style: theme.textTheme.bodySmall,
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                'MIDI output: ${doc.customMidiPort ?? caps.midiPort ?? 'not detected'}',
-                                style: theme.textTheme.bodySmall,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
+                  value: doc.syncTabsToMpc,
+                  onChanged: doc.liveControlEnabled ? (v) => doc.setSyncTabsToMpc(v) : null,
+                ),
+                SizedBox(height: tokens.spaceMd),
+                Text('Control transport', style: tokens.bodyStrong),
+                SizedBox(height: tokens.spaceSm),
+                SegmentedButton<LiveControlTransport>(
+                  showSelectedIcon: false,
+                  segments: const [
+                    ButtonSegment(value: LiveControlTransport.auto, label: Text('Auto')),
+                    ButtonSegment(value: LiveControlTransport.touch, label: Text('Touch')),
+                    ButtonSegment(value: LiveControlTransport.midi, label: Text('MIDI CC')),
                   ],
-                  const SizedBox(height: 14),
-                  FilledButton.tonalIcon(
-                    onPressed: () => showMidiCcDialog(context, doc),
-                    icon: const Icon(Icons.piano_outlined),
-                    label: Text('Configure MIDI CC map (${doc.midiCcMap.length} mapped)…'),
+                  selected: {doc.liveTransport},
+                  onSelectionChanged: (v) => doc.setLiveTransport(v.single),
+                ),
+                SizedBox(height: tokens.spaceSm),
+                Text(transportHint, style: tokens.caption),
+                if (lan.lanAvailable) ...[
+                  Divider(height: 24, color: tokens.borderSubtle),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Touch helper: ${caps.touchBinary ?? 'not detected'}',
+                              style: tokens.caption,
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              'MIDI output: ${doc.customMidiPort ?? caps.midiPort ?? 'not detected'}',
+                              style: tokens.caption,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
                 ],
-              ),
+                SizedBox(height: tokens.spaceMd),
+                FilledButton.tonalIcon(
+                  onPressed: () => showMidiCcDialog(context, doc),
+                  icon: const Icon(Icons.piano_outlined),
+                  label: Text('Configure MIDI CC map (${doc.midiCcMap.length} mapped)…'),
+                ),
+              ],
             ),
           ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close')),
-          ],
         );
       },
     );
@@ -211,105 +209,113 @@ class _MidiCcDialogState extends State<_MidiCcDialog> {
       final saved = await showDialog<MidiCcBinding>(
         context: context,
         builder: (c) => StatefulBuilder(
-          builder: (c, setInner) => AlertDialog(
-            title: Text(existing == null ? 'Add MIDI CC mapping' : 'Edit MIDI CC mapping'),
-            content: SizedBox(
-              width: 400,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+          builder: (c, setInner) {
+            final tokens = c.studio;
+            return StudioModal(
+              title: existing == null ? 'Add MIDI CC mapping' : 'Edit MIDI CC mapping',
+              titleIcon: Icons.tune,
+              width: 420,
+              footer: Row(
+                mainAxisAlignment: MainAxisAlignment.end,
                 children: [
-                  if (rows.isNotEmpty)
-                    DropdownButtonFormField<int>(
-                      initialValue: rows.any((r) => r['index'] == selectedParam)
-                          ? selectedParam
-                          : null,
-                      isExpanded: true,
-                      decoration: const InputDecoration(labelText: 'Parameter'),
-                      items: [
-                        for (final r in rows)
-                          if (r['index'] is int)
-                            DropdownMenuItem<int>(
-                              value: r['index'] as int,
-                              child: Text(
-                                '${pageParamIds.contains(r['index']) ? '★ ' : ''}'
-                                '#${r['index']} ${r['name'] ?? 'Parameter'}',
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                      ],
-                      onChanged: (v) {
-                        if (v == null) return;
-                        setInner(() {
-                          selectedParam = v;
-                          paramController.text = '$v';
-                        });
-                      },
-                    )
-                  else
-                    TextField(
-                      controller: paramController,
-                      keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(labelText: 'Parameter ID'),
-                      onChanged: (v) => selectedParam = int.tryParse(v.trim()) ?? selectedParam,
-                    ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: DropdownButtonFormField<int>(
-                          initialValue: channel,
-                          decoration: const InputDecoration(labelText: 'MIDI Channel'),
-                          items: [
-                            for (var ch = 1; ch <= 16; ch++)
-                              DropdownMenuItem(value: ch, child: Text('Ch $ch')),
-                          ],
-                          onChanged: (v) {
-                            if (v != null) setInner(() => channel = v);
-                          },
+                  TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancel')),
+                  SizedBox(width: tokens.spaceSm),
+                  FilledButton(
+                    onPressed: () {
+                      final parsedId = int.tryParse(paramController.text.trim()) ?? selectedParam;
+                      final parsedCc = int.tryParse(ccController.text.trim()) ?? cc;
+                      final matchedName = rows
+                          .where((r) => r['index'] == parsedId)
+                          .firstOrNull?['name']
+                          ?.toString();
+                      Navigator.pop(
+                        c,
+                        MidiCcBinding(
+                          parameterId: parsedId < 0 ? 0 : parsedId,
+                          channel: channel.clamp(1, 16),
+                          cc: parsedCc.clamp(0, 127),
+                          label: matchedName ?? existing?.label,
                         ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: TextField(
-                          controller: ccController,
-                          keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(labelText: 'CC (0–127)'),
-                          onChanged: (v) {
-                            final parsed = int.tryParse(v.trim());
-                            if (parsed != null) cc = parsed.clamp(0, 127);
-                          },
-                        ),
-                      ),
-                    ],
+                      );
+                    },
+                    child: const Text('Save'),
                   ),
                 ],
               ),
-            ),
-            actions: [
-              TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancel')),
-              FilledButton(
-                onPressed: () {
-                  final parsedId = int.tryParse(paramController.text.trim()) ?? selectedParam;
-                  final parsedCc = int.tryParse(ccController.text.trim()) ?? cc;
-                  final matchedName = rows
-                      .where((r) => r['index'] == parsedId)
-                      .firstOrNull?['name']
-                      ?.toString();
-                  Navigator.pop(
-                    c,
-                    MidiCcBinding(
-                      parameterId: parsedId < 0 ? 0 : parsedId,
-                      channel: channel.clamp(1, 16),
-                      cc: parsedCc.clamp(0, 127),
-                      label: matchedName ?? existing?.label,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (rows.isNotEmpty)
+                      DropdownButtonFormField<int>(
+                        initialValue: rows.any((r) => r['index'] == selectedParam)
+                            ? selectedParam
+                            : null,
+                        isExpanded: true,
+                        decoration: const InputDecoration(labelText: 'Parameter'),
+                        items: [
+                          for (final r in rows)
+                            if (r['index'] is int)
+                              DropdownMenuItem<int>(
+                                value: r['index'] as int,
+                                child: Text(
+                                  '${pageParamIds.contains(r['index']) ? '★ ' : ''}'
+                                  '#${r['index']} ${r['name'] ?? 'Parameter'}',
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                        ],
+                        onChanged: (v) {
+                          if (v == null) return;
+                          setInner(() {
+                            selectedParam = v;
+                            paramController.text = '$v';
+                          });
+                        },
+                      )
+                    else
+                      TextField(
+                        controller: paramController,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(labelText: 'Parameter ID'),
+                        onChanged: (v) => selectedParam = int.tryParse(v.trim()) ?? selectedParam,
+                      ),
+                    SizedBox(height: tokens.spaceMd),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: DropdownButtonFormField<int>(
+                            initialValue: channel,
+                            decoration: const InputDecoration(labelText: 'MIDI Channel'),
+                            items: [
+                              for (var ch = 1; ch <= 16; ch++)
+                                DropdownMenuItem(value: ch, child: Text('Ch $ch')),
+                            ],
+                            onChanged: (v) {
+                              if (v != null) setInner(() => channel = v);
+                            },
+                          ),
+                        ),
+                        SizedBox(width: tokens.spaceMd),
+                        Expanded(
+                          child: TextField(
+                            controller: ccController,
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(labelText: 'CC (0–127)'),
+                            onChanged: (v) {
+                              final parsed = int.tryParse(v.trim());
+                              if (parsed != null) cc = parsed.clamp(0, 127);
+                            },
+                          ),
+                        ),
+                      ],
                     ),
-                  );
-                },
-                child: const Text('Save'),
+                  ],
+                ),
               ),
-            ],
-          ),
+            );
+          },
         ),
       );
       if (saved != null) {
