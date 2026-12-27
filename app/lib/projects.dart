@@ -163,6 +163,8 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
             savedGitHubCount: savedGitHubRepoCount,
             showMpc: lan.lanAvailable,
             showGitHub: !platform.kIsWeb,
+            showFolder: isDesktop || _iosFolderPicker,
+            onImport: _runChoice,
           )
         : showOnboarding(
             context,
@@ -172,6 +174,8 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
             savedGitHubCount: savedGitHubRepoCount,
             showMpc: lan.lanAvailable,
             showGitHub: !platform.kIsWeb,
+            showFolder: isDesktop || _iosFolderPicker,
+            onImport: _runChoice,
           );
   }
 
@@ -206,6 +210,14 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
       hasBackups: backups.isNotEmpty,
     );
     if (choice == null || !mounted) return;
+    await _runChoice(choice, backups: backups);
+  }
+
+  Future<void> _runChoice(
+    AddProjectChoice choice, {
+    List<LanBackup> backups = const <LanBackup>[],
+  }) async {
+    if (!mounted) return;
     if (choice == AddProjectChoice.backups) {
       await _guard('open this MPC backup', () async {
         final backup = await showDialog<LanBackup>(

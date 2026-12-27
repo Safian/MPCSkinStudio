@@ -7,6 +7,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../ai_connection.dart';
+import 'add_project_dialog.dart';
 
 /// Persists whether the user has completed or dismissed first-open onboarding.
 class OnboardingPrefs {
@@ -46,11 +47,14 @@ Future<void> maybeShowOnboarding(
   Future<int> Function()? savedGitHubCount,
   bool showMpc = true,
   bool showGitHub = true,
+  bool showFolder = true,
+  Future<void> Function(AddProjectChoice choice)? onImport,
 }) async {
   unawaited(refreshAppleAgent().catchError((Object _) {}));
   unawaited(checkAiConnection().catchError((Object _) => null));
   if (await OnboardingPrefs.isCompleted()) return;
   if (!context.mounted) return;
+  unawaited(OnboardingPrefs.markCompleted());
   await showOnboarding(
     context,
     onAddMpc: onAddMpc,
@@ -59,8 +63,9 @@ Future<void> maybeShowOnboarding(
     savedGitHubCount: savedGitHubCount,
     showMpc: showMpc,
     showGitHub: showGitHub,
+    showFolder: showFolder,
+    onImport: onImport,
   );
-  await OnboardingPrefs.markCompleted();
 }
 
 /// Displays the 3-step MPC Skin Studio onboarding wizard dialog.
@@ -72,8 +77,10 @@ Future<void> showOnboarding(
   Future<int> Function()? savedGitHubCount,
   bool showMpc = true,
   bool showGitHub = true,
+  bool showFolder = true,
+  Future<void> Function(AddProjectChoice choice)? onImport,
 }) async {
-  await showDialog<void>(
+  final choice = await showDialog<AddProjectChoice>(
     context: context,
     barrierDismissible: false,
     builder: (_) => _OnboardingDialog(
@@ -83,8 +90,11 @@ Future<void> showOnboarding(
       savedGitHubCount: savedGitHubCount,
       showMpc: showMpc,
       showGitHub: showGitHub,
+      showFolder: showFolder,
+      canImport: onImport != null,
     ),
   );
+  if (choice != null && onImport != null) await onImport(choice);
 }
 
 class _OnboardingDialog extends StatefulWidget {
@@ -95,8 +105,12 @@ class _OnboardingDialog extends StatefulWidget {
     required this.savedGitHubCount,
     required this.showMpc,
     required this.showGitHub,
+    required this.showFolder,
+    required this.canImport,
   });
 
+  final bool showFolder;
+  final bool canImport;
   final Future<void> Function()? onAddMpc;
   final Future<void> Function()? onAddGitHub;
   final Future<int> Function()? savedMpcCount;
@@ -223,7 +237,12 @@ class _OnboardingDialogState extends State<_OnboardingDialog> {
               onConfigure: () => _runAction(() => showAiSettings(context)),
               busy: _busyAction,
             ),
-            _ => const _WelcomeStep(),
+            _ => _WelcomeStep(
+              showFolder: widget.showFolder,
+              showGitHub: widget.showGitHub && widget.onAddGitHub != null,
+              showMpc: widget.showMpc && widget.onAddMpc != null,
+              onPick: widget.canImport ? (c) => Navigator.of(context).pop(c) : null,
+            ),
           },
         ),
       ),
@@ -253,45 +272,63 @@ class _OnboardingDialogState extends State<_OnboardingDialog> {
 }
 
 class _WelcomeStep extends StatelessWidget {
-  const _WelcomeStep();
+  const _WelcomeStep({
+    required this.showFolder,
+    required this.showGitHub,
+    required this.showMpc,
+    required this.onPick,
+  });
+
+  final bool showFolder;
+  final bool showGitHub;
+  final bool showMpc;
+  final void Function(AddProjectChoice choice)? onPick;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    void Function()? tap(AddProjectChoice c) => onPick == null ? null : () => onPick!(c);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
         Text(
-          'Design, preview, and sync custom MPC skins from any source:',
+          'Start by opening a skin. Tap a source to import it now, or press Get started and add one later.',
           style: theme.textTheme.bodyMedium?.copyWith(color: colors.onSurfaceVariant),
         ),
         const SizedBox(height: 14),
-        const Wrap(
+        Wrap(
           spacing: 10,
           runSpacing: 10,
           children: [
             _SourceTile(
               icon: Icons.folder_zip_outlined,
-              title: 'ZIP',
-              subtitle: 'Import & export .zip archives',
+              title: 'Open ZIP',
+              subtitle: 'Import a skin from a .zip file',
+              onTap: tap(AddProjectChoice.zip),
             ),
-            _SourceTile(
-              icon: Icons.folder_outlined,
-              title: 'Folder',
-              subtitle: 'Work directly with local folders',
-            ),
-            _SourceTile(
-              icon: Icons.code_outlined,
-              title: 'GitHub',
-              subtitle: 'Pull, diff & push repo skins',
-            ),
-            _SourceTile(
-              icon: Icons.dns_outlined,
-              title: 'MPC',
-              subtitle: 'Sync to hardware over SSH',
-            ),
+            if (showFolder)
+              _SourceTile(
+                icon: Icons.folder_outlined,
+                title: 'Open folder',
+                subtitle: 'Edit a skin or plugin folder',
+                onTap: tap(AddProjectChoice.folder),
+              ),
+            if (showGitHub)
+              _SourceTile(
+                icon: Icons.code_outlined,
+                title: 'From GitHub',
+                subtitle: 'Pull a skin from a repository',
+                onTap: tap(AddProjectChoice.github),
+              ),
+            if (showMpc)
+              _SourceTile(
+                icon: Icons.dns_outlined,
+                title: 'From MPC',
+                subtitle: 'Read the skin from your hardware',
+                onTap: tap(AddProjectChoice.mpc),
+              ),
           ],
         ),
       ],
@@ -300,7 +337,14 @@ class _WelcomeStep extends StatelessWidget {
 }
 
 class _SourceTile extends StatelessWidget {
-  const _SourceTile({required this.icon, required this.title, required this.subtitle});
+  const _SourceTile({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  final VoidCallback? onTap;
 
   final IconData icon;
   final String title;
@@ -310,36 +354,42 @@ class _SourceTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    return Container(
-      width: 245,
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: colors.surfaceContainer,
+    return Material(
+      color: colors.surfaceContainer,
+      shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: colors.outlineVariant),
+        side: BorderSide(color: colors.outlineVariant),
       ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, size: 20, color: colors.primary),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: onTap,
+        child: Container(
+          width: 245,
+          padding: const EdgeInsets.all(12),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(icon, size: 20, color: colors.primary),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      style: theme.textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  subtitle,
-                  style: theme.textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }

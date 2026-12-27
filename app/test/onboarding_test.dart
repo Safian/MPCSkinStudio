@@ -120,10 +120,10 @@ void main() {
       await tapText(tester, 'Next');
       expect(find.text('Step 3 of 3'), findsOneWidget);
       expect(find.text('Welcome to MPC Skin Studio'), findsOneWidget);
-      expect(find.text('ZIP'), findsOneWidget);
-      expect(find.text('Folder'), findsOneWidget);
-      expect(find.text('GitHub'), findsOneWidget);
-      expect(find.text('MPC'), findsOneWidget);
+      expect(find.text('Open ZIP'), findsOneWidget);
+      expect(find.text('Open folder'), findsOneWidget);
+      expect(find.text('From GitHub'), findsOneWidget);
+      expect(find.text('From MPC'), findsOneWidget);
       expect(find.text('Workflow'), findsNothing);
       expect(find.text('Close'), findsOneWidget);
       expect(find.text('Get started'), findsOneWidget);
