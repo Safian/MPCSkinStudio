@@ -836,88 +836,82 @@ class _ProjectCardState extends State<_ProjectCard> {
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
       child: Material(
-        color: colours.surfaceContainer,
+        color: _hovered ? colours.surfaceContainerHigh : colours.surfaceContainer,
         shape: RoundedRectangleBorder(
           borderRadius: widget.corners,
           side: BorderSide(color: borderColor),
         ),
         clipBehavior: Clip.antiAlias,
-        child: Column(
-          children: [
-            Expanded(
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  ColoredBox(
+        child: InkWell(
+          onTap: widget.enabled ? widget.onTap : null,
+          hoverColor: Colors.transparent,
+          child: Semantics(
+            label: 'Open ${widget.title}',
+            button: true,
+            child: Column(
+              children: [
+                Expanded(
+                  child: ColoredBox(
                     color: const Color(0xff0b0d11),
-                    child: widget.preview ?? const SizedBox.shrink(),
-                  ),
-                  Material(
-                    color: Colors.transparent,
-                    child: Semantics(
-                      label: 'Open ${widget.title}',
-                      button: true,
-                      child: InkWell(onTap: widget.enabled ? widget.onTap : null),
+                    child: SizedBox.expand(
+                      child: widget.preview ?? const SizedBox.shrink(),
                     ),
                   ),
-                ],
-              ),
-            ),
-            Divider(height: 1, thickness: 1, color: colours.outlineVariant),
-            SizedBox(
-              height: widget.captionHeight,
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Tooltip(
-                      message: widget.details.isEmpty
-                          ? widget.title
-                          : '${widget.title}\n${widget.details}',
-                      child: InkWell(
-                        onTap: widget.enabled ? widget.onTap : null,
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(12, 6, 4, 6),
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                widget.title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w600,
-                                  fontSize: 13.5,
-                                  color: colours.onSurface,
-                                ),
-                              ),
-                              if (widget.details.isNotEmpty) ...[
-                                const SizedBox(height: 1),
+                ),
+                Divider(height: 1, thickness: 1, color: colours.outlineVariant),
+                SizedBox(
+                  height: widget.captionHeight,
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Tooltip(
+                          message: widget.details.isEmpty
+                              ? widget.title
+                              : '${widget.title}\n${widget.details}',
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(12, 6, 4, 6),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
                                 Text(
-                                  widget.details,
+                                  widget.title,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
-                                    fontSize: 11,
-                                    color: colours.onSurfaceVariant,
+                                    fontWeight: FontWeight.w600,
+                                    fontSize: 13.5,
+                                    color: colours.onSurface,
                                   ),
                                 ),
+                                if (widget.details.isNotEmpty) ...[
+                                  const SizedBox(height: 1),
+                                  Text(
+                                    widget.details,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      color: colours.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ],
                               ],
-                            ],
+                            ),
                           ),
                         ),
                       ),
-                    ),
+                      if (widget.trailing != null)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 4),
+                          child: widget.trailing!,
+                        ),
+                    ],
                   ),
-                  if (widget.trailing != null)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 4),
-                      child: widget.trailing!,
-                    ),
-                ],
-              ),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );
