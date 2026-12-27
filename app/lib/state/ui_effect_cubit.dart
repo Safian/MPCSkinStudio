@@ -62,11 +62,15 @@ void _displaySnackBar(
 }) {
   final messenger = ScaffoldMessenger.maybeOf(context);
   if (messenger == null) return;
+  final bottomMargin = MediaQuery.sizeOf(context).width < 600 ? 68.0 : 16.0;
   messenger
     ..hideCurrentSnackBar()
     ..showSnackBar(
       SnackBar(
         duration: duration,
+        behavior: SnackBarBehavior.floating,
+        margin: EdgeInsets.fromLTRB(12, 0, 12, bottomMargin),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
         backgroundColor: isError ? Theme.of(context).colorScheme.error : null,
         content: Text(message),
       ),

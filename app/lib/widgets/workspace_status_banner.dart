@@ -8,16 +8,19 @@ import 'package:material_ui/material_ui.dart';
 import '../document.dart';
 import '../state/busy_cubit.dart';
 import '../state/document_providers.dart';
+import '../studio_theme.dart';
 
 class WorkspaceStatusBanner extends ConsumerWidget {
   const WorkspaceStatusBanner({
     super.key,
     required this.maxHeight,
     required this.onRetrySave,
+    this.bottomOffset = 12,
   });
 
   final double maxHeight;
   final VoidCallback onRetrySave;
+  final double bottomOffset;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -25,38 +28,53 @@ class WorkspaceStatusBanner extends ConsumerWidget {
     final activeProject = ref.watch(documentActiveProjectProvider);
     final busy = ref.watch(documentBusyProvider);
     final doc = ref.read(documentProvider);
+    final tokens = context.studio;
 
     final retry = activeProject != null && status.needsSave && !busy;
     final message = status.error ?? (retry ? 'Changes are not saved yet.' : status.notice);
     if (message == null) return const SizedBox.shrink();
 
+    final isError = status.error != null;
     return Positioned(
-      left: 8,
-      right: 8,
-      bottom: 8,
+      left: 10,
+      right: 10,
+      bottom: bottomOffset,
       child: Material(
-        elevation: 6,
-        color: status.error == null
-            ? Theme.of(context).colorScheme.surface
-            : Theme.of(context).colorScheme.errorContainer,
-        borderRadius: BorderRadius.circular(12),
-        child: Row(
-          children: [
-            const SizedBox(width: 16),
-            Expanded(
-              child: ConstrainedBox(
-                constraints: BoxConstraints(maxHeight: maxHeight * .25),
-                child: SingleChildScrollView(child: Text(message)),
+        elevation: 8,
+        color: isError ? tokens.danger.withValues(alpha: 0.16) : tokens.surface3,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(tokens.radiusMd),
+          side: BorderSide(
+            color: isError ? tokens.danger.withValues(alpha: 0.45) : tokens.borderSubtle,
+          ),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Row(
+            children: [
+              const SizedBox(width: 14),
+              Expanded(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxHeight: maxHeight * .25),
+                  child: SingleChildScrollView(
+                    child: Text(
+                      message,
+                      style: tokens.body.copyWith(
+                        color: isError ? tokens.danger : tokens.textPrimary,
+                      ),
+                    ),
+                  ),
+                ),
               ),
-            ),
-            if (retry) TextButton(onPressed: onRetrySave, child: const Text('Retry save')),
-            if (!retry || status.error != null)
-              IconButton(
-                tooltip: 'Dismiss',
-                onPressed: status.error != null ? doc.clearError : doc.clearNotice,
-                icon: const Icon(Icons.close, size: 21),
-              ),
-          ],
+              if (retry) TextButton(onPressed: onRetrySave, child: const Text('Retry save')),
+              if (!retry || isError)
+                IconButton(
+                  tooltip: 'Dismiss',
+                  onPressed: isError ? doc.clearError : doc.clearNotice,
+                  icon: Icon(Icons.close, size: 19, color: tokens.textSecondary),
+                ),
+            ],
+          ),
         ),
       ),
     );

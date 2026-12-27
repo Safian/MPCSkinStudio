@@ -154,10 +154,9 @@ extension DocumentProjects on StudioDocument {
       _hidden.clear();
       _locked.clear();
       _timeline.recordEdit(output, next.$1['revision'] as String);
-      notice = 'Project updated from the MPC.';
       StudioLog.info(
         'import',
-        'takeMpcSkin complete (${nextBinding.rows.length} catalogue rows, ${nodes.length} nodes)',
+        'Project updated from the MPC (${nextBinding.rows.length} catalogue rows, ${nodes.length} nodes)',
         durationMs: watch.elapsedMilliseconds,
       );
     });

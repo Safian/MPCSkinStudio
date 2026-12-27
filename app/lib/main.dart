@@ -747,6 +747,7 @@ class _WorkspaceState extends ConsumerState<Workspace> with WidgetsBindingObserv
           ),
         WorkspaceStatusBanner(
           maxHeight: size.maxHeight,
+          bottomOffset: phone && !full ? 68 : 12,
           onRetrySave: () => _fileActions.saveProjectChanges(context, doc),
         ),
         const WorkspaceBusyBar(),
