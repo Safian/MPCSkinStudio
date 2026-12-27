@@ -241,19 +241,12 @@ extension _SkinCanvasGestures on _SkinCanvasState {
       if (node['type'] == 'Button') {
         doc.beginPreviewInteraction(param);
         doc.endPreviewInteraction(param);
-        doc.selectPreviewParameter(
-          param,
-          toggle: true,
-          button: node['data'] as Json?,
-        );
+        doc.selectPreviewParameter(param, toggle: true, button: node['data'] as Json?);
         _liveControl.sendTap(doc, node, normalizedValue: doc.preview.value(param));
         return;
       }
       if (node['type'] == 'ComboBox') _chooseValue(doc, node, param, event.position);
-      doc.selectPreviewParameter(
-        param,
-        button: node['data'] as Json?,
-      );
+      doc.selectPreviewParameter(param, button: node['data'] as Json?);
       return;
     }
     if (doc.preview.overlay != null) _closeDetail();

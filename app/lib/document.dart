@@ -112,6 +112,7 @@ class StudioDocument extends ChangeNotifier {
   ParameterCatalogue binding = ParameterCatalogue.none;
   Json colourRoles = {};
   final PreviewState preview = PreviewState();
+
   /// Lightweight ticker for high-frequency Play-mode knob/slider drags so the
   /// canvas repaints at 120 fps without rebuilding the entire Workspace tree.
   final ValueNotifier<int> previewTick = ValueNotifier<int>(0);
@@ -159,6 +160,7 @@ class StudioDocument extends ChangeNotifier {
   }
 
   bool livePreview = false;
+
   /// When false, Play mode runs 100% locally (no LiveSkinControl SSH send and no PluginFeed polling).
   bool liveControlEnabled = true;
   LiveControlTransport liveTransport = LiveControlTransport.auto;
@@ -308,21 +310,14 @@ class StudioDocument extends ChangeNotifier {
   bool get allSelectedEditable =>
       selectedIds.isNotEmpty && editableSelection.length == selectedIds.length;
 
-  Future<void> _run(
-    Future<void> Function() action, {
-    String? label,
-    bool blocking = false,
-  }) async {
+  Future<void> _run(Future<void> Function() action, {String? label, bool blocking = false}) async {
     if (busy || _disposed) return;
     busy = true;
     error = null;
     notice = null;
     notifyListeners();
     final taskId = label != null
-        ? studioOrchestrator.observer?.onTaskStarted(
-            label: label,
-            blocking: blocking,
-          )
+        ? studioOrchestrator.observer?.onTaskStarted(label: label, blocking: blocking)
         : null;
     try {
       if (activeProject != null) _undoFolders.markSaved(false);
@@ -336,7 +331,11 @@ class StudioDocument extends ChangeNotifier {
       if (activeProject != null && !needsSave) _undoFolders.markSaved(true);
     } catch (e) {
       error = e.toString();
-      StudioLog.error('error', 'Document action failed${label == null ? '' : ' ($label)'}', error: e);
+      StudioLog.error(
+        'error',
+        'Document action failed${label == null ? '' : ' ($label)'}',
+        error: e,
+      );
     } finally {
       if (taskId != null) {
         studioOrchestrator.observer?.onTaskFinished(taskId);
@@ -462,8 +461,6 @@ class StudioDocument extends ChangeNotifier {
     }
     return null;
   }
-
-
 
   Future<void> _refreshSkinCatalogue(String path) async {
     if (generic || binding.reference) return;

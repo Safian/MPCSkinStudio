@@ -316,7 +316,10 @@ extension DocumentPreview on StudioDocument {
   void setLiveControlEnabled(bool enabled) {
     if (liveControlEnabled == enabled) return;
     liveControlEnabled = enabled;
-    StudioLog.info('live', 'Play live MPC control ${enabled ? 'enabled' : 'disabled (pure local)'}');
+    StudioLog.info(
+      'live',
+      'Play live MPC control ${enabled ? 'enabled' : 'disabled (pure local)'}',
+    );
     _watchPlugin();
     _syncViewFollower();
     _notify();

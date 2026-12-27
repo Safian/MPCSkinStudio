@@ -166,9 +166,8 @@ class _PlayScreenSwitcherPill extends StatelessWidget {
   final List<Json> screens;
   final String? mpcOverlayState;
 
-  int get _currentIndex => screens.indexWhere(
-    (s) => s['tab'] == current['tab'] && s['screen'] == current['screen'],
-  );
+  int get _currentIndex =>
+      screens.indexWhere((s) => s['tab'] == current['tab'] && s['screen'] == current['screen']);
 
   void _step(int delta) {
     if (screens.length <= 1) return;
@@ -195,19 +194,15 @@ class _PlayScreenSwitcherPill extends StatelessWidget {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
               children: [
-                Text(
-                  'Switch Play screen',
-                  style: Theme.of(sheetContext).textTheme.titleMedium,
-                ),
+                Text('Switch Play screen', style: Theme.of(sheetContext).textTheme.titleMedium),
                 const SizedBox(height: 10),
                 for (final tab in tabs) ...[
                   Padding(
                     padding: const EdgeInsets.only(top: 8, bottom: 4),
                     child: Text(
                       'Tab ${tab + 1}',
-                      style: Theme.of(sheetContext).textTheme.labelSmall?.copyWith(
-                        color: Theme.of(sheetContext).colorScheme.onSurfaceVariant,
-                      ),
+                      style: Theme.of(sheetContext).textTheme.labelSmall
+                          ?.copyWith(color: Theme.of(sheetContext).colorScheme.onSurfaceVariant),
                     ),
                   ),
                   Wrap(
@@ -218,8 +213,7 @@ class _PlayScreenSwitcherPill extends StatelessWidget {
                         ChoiceChip(
                           label: Text(item['name']?.toString() ?? 'Screen'),
                           selected:
-                              item['tab'] == current['tab'] &&
-                              item['screen'] == current['screen'],
+                              item['tab'] == current['tab'] && item['screen'] == current['screen'],
                           onSelected: (_) => Navigator.pop(sheetContext, item),
                         ),
                     ],

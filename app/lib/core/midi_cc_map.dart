@@ -124,7 +124,8 @@ class MidiCcMap {
   Json toJson() => {
     'version': 1,
     'bindings': [
-      for (final b in _bindings.values.toList()..sort((a, b) => a.parameterId.compareTo(b.parameterId)))
+      for (final b
+          in _bindings.values.toList()..sort((a, b) => a.parameterId.compareTo(b.parameterId)))
         b.toJson(),
     ],
   };
@@ -156,14 +157,26 @@ class MidiCcMap {
     final ch = channel.clamp(1, 16);
     const rules = <({int cc, List<String> exact, List<String> contains})>[
       (cc: 74, exact: ['filter 1 cutoff', 'f1 cutoff'], contains: ['filter 1', 'cutoff']),
-      (cc: 71, exact: ['filter 1 resonance', 'filter 1 reso', 'f1 reso'], contains: ['filter 1', 'reso']),
+      (
+        cc: 71,
+        exact: ['filter 1 resonance', 'filter 1 reso', 'f1 reso'],
+        contains: ['filter 1', 'reso'],
+      ),
       (cc: 76, exact: ['filter 2 cutoff', 'f2 cutoff'], contains: ['filter 2', 'cutoff']),
-      (cc: 77, exact: ['filter 2 resonance', 'filter 2 reso', 'f2 reso'], contains: ['filter 2', 'reso']),
+      (
+        cc: 77,
+        exact: ['filter 2 resonance', 'filter 2 reso', 'f2 reso'],
+        contains: ['filter 2', 'reso'],
+      ),
       (cc: 73, exact: ['env 1 attack'], contains: ['env 1', 'attack']),
       (cc: 75, exact: ['env 1 decay'], contains: ['env 1', 'decay']),
       (cc: 70, exact: ['env 1 sustain'], contains: ['env 1', 'sustain']),
       (cc: 72, exact: ['env 1 release'], contains: ['env 1', 'release']),
-      (cc: 7, exact: ['master volume', 'output level', 'main level', 'volume'], contains: ['master', 'volume']),
+      (
+        cc: 7,
+        exact: ['master volume', 'output level', 'main level', 'volume'],
+        contains: ['master', 'volume'],
+      ),
       (cc: 10, exact: ['master pan', 'output pan', 'pan'], contains: ['master', 'pan']),
       (cc: 16, exact: ['lfo 1 rate', 'lfo1 rate'], contains: ['lfo 1', 'rate']),
       (cc: 17, exact: ['lfo 1 depth', 'lfo 1 amount', 'lfo1 depth'], contains: ['lfo 1', 'depth']),

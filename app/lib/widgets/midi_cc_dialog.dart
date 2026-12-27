@@ -8,10 +8,11 @@ import '../core/midi_cc_map.dart';
 import '../document.dart';
 import '../mpc/lan_stub.dart' if (dart.library.io) '../mpc/lan_dialog.dart' as lan;
 
-Future<void> showLivePlayOptionsDialog(BuildContext context, StudioDocument doc) => showDialog<void>(
-  context: context,
-  builder: (_) => _LivePlayOptionsDialog(doc: doc),
-);
+Future<void> showLivePlayOptionsDialog(BuildContext context, StudioDocument doc) =>
+    showDialog<void>(
+      context: context,
+      builder: (_) => _LivePlayOptionsDialog(doc: doc),
+    );
 
 Future<void> showMidiCcDialog(BuildContext context, StudioDocument doc) => showDialog<void>(
   context: context,

@@ -40,7 +40,10 @@ class MpcTabSync {
       return false;
     }
     if (doc.mpcOverlayState?.startsWith('hidden') == true) {
-      StudioLog.info('live', 'Skipped MPC tab sync while MPC popup/overlay is ${doc.mpcOverlayState}');
+      StudioLog.info(
+        'live',
+        'Skipped MPC tab sync while MPC popup/overlay is ${doc.mpcOverlayState}',
+      );
       return false;
     }
     final device = activeSession?.device;

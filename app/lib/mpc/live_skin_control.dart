@@ -48,7 +48,11 @@ class LiveSkinControl {
   }
 
   bool _canSendBase(StudioDocument doc) {
-    if (!enabled || _disposed || !doc.livePreview || !doc.liveControlEnabled || doc.preview.mockMode) {
+    if (!enabled ||
+        _disposed ||
+        !doc.livePreview ||
+        !doc.liveControlEnabled ||
+        doc.preview.mockMode) {
       return false;
     }
     return activeSession != null;

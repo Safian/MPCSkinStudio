@@ -14,7 +14,9 @@ import '../github_accounts.dart';
 import '../github_picker_dialog.dart';
 import '../issue_report.dart';
 import '../mpc/lan_stub.dart' if (dart.library.io) '../mpc/lan_dialog.dart' as lan;
-import '../mpc/mpc_picker_stub.dart' if (dart.library.io) '../mpc/mpc_picker_dialog.dart' as mpc_picker;
+import '../mpc/mpc_picker_stub.dart'
+    if (dart.library.io) '../mpc/mpc_picker_dialog.dart'
+    as mpc_picker;
 import '../studio_theme.dart';
 import 'midi_cc_dialog.dart';
 import 'onboarding_dialog.dart';
@@ -27,10 +29,7 @@ Future<void> showStudioSettings(
   VoidCallback? onOpenOnboarding,
 }) => showDialog<void>(
   context: context,
-  builder: (_) => _StudioSettingsDialog(
-    initialTab: initialTab,
-    onOpenOnboarding: onOpenOnboarding,
-  ),
+  builder: (_) => _StudioSettingsDialog(initialTab: initialTab, onOpenOnboarding: onOpenOnboarding),
 );
 
 class _StudioSettingsDialog extends StatefulWidget {
@@ -67,10 +66,7 @@ class _StudioSettingsDialogState extends State<_StudioSettingsDialog> {
   }
 
   Future<void> _reloadAll() async {
-    await Future.wait([
-      if (lan.lanAvailable) _reloadMpcs(),
-      if (!kIsWeb) _reloadGitHub(),
-    ]);
+    await Future.wait([if (lan.lanAvailable) _reloadMpcs(), if (!kIsWeb) _reloadGitHub()]);
   }
 
   Future<void> _reloadMpcs() async {
@@ -105,10 +101,7 @@ class _StudioSettingsDialogState extends State<_StudioSettingsDialog> {
               onPressed: () => Navigator.pop(c, false),
               child: const Text('Cancel'),
             ),
-            FilledButton(
-              onPressed: () => Navigator.pop(c, true),
-              child: const Text('Delete'),
-            ),
+            FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Delete')),
           ],
         ),
       ) ??
@@ -492,10 +485,7 @@ class _StudioSettingsDialogState extends State<_StudioSettingsDialog> {
               showSelectedIcon: false,
               segments: [
                 for (final section in _sections)
-                  ButtonSegment(
-                    value: section,
-                    label: Text(_sectionLabel(section)),
-                  ),
+                  ButtonSegment(value: section, label: Text(_sectionLabel(section))),
               ],
               selected: {_section},
               onSelectionChanged: (v) => setState(() => _section = v.single),

@@ -19,8 +19,11 @@ void setActiveMpcCustomMidiPort(String? port) {}
 Future<void> reconcileMpcProject(BuildContext context, StudioDocument doc) async {}
 Future<void> reconnectLastMpc() async {}
 
-Future<Json?> newFromMpcLan(BuildContext context, {bool startAdding = false, Object? prefill}) async =>
-    null;
+Future<Json?> newFromMpcLan(
+  BuildContext context, {
+  bool startAdding = false,
+  Object? prefill,
+}) async => null;
 
 Future<void> showMpcLan(
   BuildContext context,

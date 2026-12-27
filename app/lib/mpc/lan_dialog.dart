@@ -34,10 +34,8 @@ MpcLanDevice? get _device => activeSession?.device;
 MpcLanTarget? get _target => activeSession?.target;
 set _target(MpcLanTarget? target) => activeSession?.target = target;
 
-({String? touchBinary, String? midiPort}) activeMpcCapabilities() => (
-  touchBinary: _device?.remoteTouchBinary,
-  midiPort: _device?.midiOutputLabel,
-);
+({String? touchBinary, String? midiPort}) activeMpcCapabilities() =>
+    (touchBinary: _device?.remoteTouchBinary, midiPort: _device?.midiOutputLabel);
 
 Future<String?> detectActiveMpcMidiPort() async => await _device?.detectMidiOutput();
 
@@ -824,219 +822,219 @@ class _LanDialogState extends State<_LanDialog> {
   Widget build(BuildContext context) => BlocBuilder<LanSessionCubit, LanSessionState>(
     bloc: _cubit,
     builder: (context, _) => PopScope(
-    canPop: !_busy,
-    child: AlertDialog(
-      scrollable: true,
-      title: const Text('Connect to MPC'),
-      content: SizedBox(
-        width: 440,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (sessions.isNotEmpty)
-              DropdownButton<LanSession>(
-                isExpanded: true,
-                value: _adding ? null : activeSession,
-                hint: const Text('Connected MPCs'),
-                items: [
-                  for (final session in sessions)
-                    DropdownMenuItem(
-                      value: session,
-                      child: Text(session.label, overflow: TextOverflow.ellipsis),
-                    ),
-                ],
-                onChanged: _busy
-                    ? null
-                    : (session) {
-                        if (session == null) return;
-                        _cubit.setAdding(false);
-                        unawaited(
-                          _run(() async {
-                            selectMpc(session);
-                            await rememberMpc(session.address);
-                            await _listTargets();
-                          }),
-                        );
-                      },
-              ),
-            if (_device != null && !_adding)
-              TextButton(
-                onPressed: _busy ? null : () => _cubit.setAdding(true),
-                child: const Text('Connect another MPC'),
-              ),
-            if (_device == null || _adding) ...[
-              const Text(
-                'Turn on Developer Mode on the MPC. Use its SSH address on the same local network.',
-              ),
-              TextField(
-                controller: _host,
-                enabled: !_busy,
-                autocorrect: false,
-                decoration: const InputDecoration(labelText: 'MPC address'),
-              ),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _username,
-                      enabled: !_busy,
-                      autocorrect: false,
-                      decoration: const InputDecoration(labelText: 'SSH username'),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  SizedBox(
-                    width: 70,
-                    child: TextField(
-                      controller: _port,
-                      enabled: !_busy,
-                      keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(labelText: 'Port'),
-                    ),
-                  ),
-                ],
-              ),
-              TextField(
-                controller: _password,
-                enabled: !_busy,
-                obscureText: true,
-                decoration: InputDecoration(
-                  labelText: _privateKey == null
-                      ? 'MPC SSH password'
-                      : 'SSH key passphrase (if encrypted)',
+      canPop: !_busy,
+      child: AlertDialog(
+        scrollable: true,
+        title: const Text('Connect to MPC'),
+        content: SizedBox(
+          width: 440,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (sessions.isNotEmpty)
+                DropdownButton<LanSession>(
+                  isExpanded: true,
+                  value: _adding ? null : activeSession,
+                  hint: const Text('Connected MPCs'),
+                  items: [
+                    for (final session in sessions)
+                      DropdownMenuItem(
+                        value: session,
+                        child: Text(session.label, overflow: TextOverflow.ellipsis),
+                      ),
+                  ],
+                  onChanged: _busy
+                      ? null
+                      : (session) {
+                          if (session == null) return;
+                          _cubit.setAdding(false);
+                          unawaited(
+                            _run(() async {
+                              selectMpc(session);
+                              await rememberMpc(session.address);
+                              await _listTargets();
+                            }),
+                          );
+                        },
                 ),
-              ),
-              CheckboxListTile(
-                value: _rememberCredentials,
-                onChanged: _busy
-                    ? null
-                    : (value) => _cubit.setRememberCredentials(value == true),
-                title: const Text('Remember SSH credentials on this device'),
-                contentPadding: EdgeInsets.zero,
-              ),
-              if (_privateKey == null)
+              if (_device != null && !_adding)
                 TextButton(
-                  onPressed: _busy ? null : () => _run(_selectKey),
-                  child: const Text('Use an SSH key file'),
-                )
-              else
+                  onPressed: _busy ? null : () => _cubit.setAdding(true),
+                  child: const Text('Connect another MPC'),
+                ),
+              if (_device == null || _adding) ...[
+                const Text(
+                  'Turn on Developer Mode on the MPC. Use its SSH address on the same local network.',
+                ),
+                TextField(
+                  controller: _host,
+                  enabled: !_busy,
+                  autocorrect: false,
+                  decoration: const InputDecoration(labelText: 'MPC address'),
+                ),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _username,
+                        enabled: !_busy,
+                        autocorrect: false,
+                        decoration: const InputDecoration(labelText: 'SSH username'),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    SizedBox(
+                      width: 70,
+                      child: TextField(
+                        controller: _port,
+                        enabled: !_busy,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(labelText: 'Port'),
+                      ),
+                    ),
+                  ],
+                ),
+                TextField(
+                  controller: _password,
+                  enabled: !_busy,
+                  obscureText: true,
+                  decoration: InputDecoration(
+                    labelText: _privateKey == null
+                        ? 'MPC SSH password'
+                        : 'SSH key passphrase (if encrypted)',
+                  ),
+                ),
+                CheckboxListTile(
+                  value: _rememberCredentials,
+                  onChanged: _busy ? null : (value) => _cubit.setRememberCredentials(value == true),
+                  title: const Text('Remember SSH credentials on this device'),
+                  contentPadding: EdgeInsets.zero,
+                ),
+                if (_privateKey == null)
+                  TextButton(
+                    onPressed: _busy ? null : () => _run(_selectKey),
+                    child: const Text('Use an SSH key file'),
+                  )
+                else
+                  TextButton(
+                    onPressed: _busy
+                        ? null
+                        : () => setState(() {
+                            _cubit.setPrivateKey(null, null);
+                          }),
+                    child: Text('Remove selected key · $_keyName'),
+                  ),
+              ] else ...[
+                Text(_device!.peer),
+                if (widget.document?.projection != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8, bottom: 2),
+                    child: FilledButton.icon(
+                      onPressed: _busy
+                          ? null
+                          : () {
+                              final doc = widget.document!;
+                              Navigator.pop(context);
+                              doc.setLiveControlEnabled(true);
+                              doc.setLivePreview(true);
+                            },
+                      icon: const Icon(Icons.bolt, size: 18),
+                      label: const Text('Live Play · fast skin UI'),
+                    ),
+                  )
+                else
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Text(
+                      'Open a downloaded skin project and tap Play for 120 fps live MPC control.',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ),
+                if (_targets.isNotEmpty)
+                  DropdownButton<MpcLanTarget>(
+                    isExpanded: true,
+                    value: _target,
+                    hint: const Text('Choose installed plugin'),
+                    onChanged: _busy ? null : (target) => setState(() => _target = target),
+                    items: [
+                      for (final target in _targets)
+                        DropdownMenuItem(
+                          value: target,
+                          child: Text(target.label, overflow: TextOverflow.ellipsis),
+                        ),
+                    ],
+                  ),
+                if (_target case final target?) ...[
+                  Text(target.path, style: Theme.of(context).textTheme.bodySmall),
+                  const SizedBox(height: 12),
+                  OutlinedButton(
+                    onPressed: _busy ? null : () => _run(() => _download()),
+                    child: Text(
+                      widget.prepare == null
+                          ? 'Open or link a project'
+                          : 'Save separate MPC backup',
+                    ),
+                  ),
+                  if (widget.prepare == null)
+                    FilledButton(
+                      onPressed: _busy ? null : () => _run(() => _download(newProject: true)),
+                      child: const Text('Download skin as new project'),
+                    ),
+                  if (widget.document?.activeProject != null)
+                    OutlinedButton(
+                      onPressed: _busy ? null : () => _run(_pull),
+                      child: const Text('Update project from MPC'),
+                    ),
+                  if (widget.document?.activeProject != null)
+                    FilledButton(
+                      onPressed: _busy || !target.previewSupported ? null : () => _run(_push),
+                      child: const Text('Send skin to MPC'),
+                    ),
+                  OutlinedButton(
+                    onPressed: _busy || !target.previewSupported ? null : () => _run(_restore),
+                    child: const Text('Restore original'),
+                  ),
+                  if (!target.previewSupported)
+                    const Text(
+                      'Download and backup are available. Sending and restoring a skin requires a supported MPC application service.',
+                    ),
+                ],
                 TextButton(
                   onPressed: _busy
                       ? null
-                      : () => setState(() {
-                          _cubit.setPrivateKey(null, null);
+                      : () => _run(() async {
+                          if (activeSession case final session?) await disconnectMpc(session);
+                          _cubit.clearTargets();
+                          if (activeSession != null) await _listTargets();
                         }),
-                  child: Text('Remove selected key · $_keyName'),
+                  child: const Text('Disconnect'),
                 ),
-            ] else ...[
-              Text(_device!.peer),
-              if (widget.document?.projection != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8, bottom: 2),
-                  child: FilledButton.icon(
-                    onPressed: _busy
-                        ? null
-                        : () {
-                            final doc = widget.document!;
-                            Navigator.pop(context);
-                            doc.setLiveControlEnabled(true);
-                            doc.setLivePreview(true);
-                          },
-                    icon: const Icon(Icons.bolt, size: 18),
-                    label: const Text('Live Play · fast skin UI'),
-                  ),
-                )
-              else
-                Padding(
-                  padding: const EdgeInsets.only(top: 6),
-                  child: Text(
-                    'Open a downloaded skin project and tap Play for 120 fps live MPC control.',
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                ),
-              if (_targets.isNotEmpty)
-                DropdownButton<MpcLanTarget>(
-                  isExpanded: true,
-                  value: _target,
-                  hint: const Text('Choose installed plugin'),
-                  onChanged: _busy ? null : (target) => setState(() => _target = target),
-                  items: [
-                    for (final target in _targets)
-                      DropdownMenuItem(
-                        value: target,
-                        child: Text(target.label, overflow: TextOverflow.ellipsis),
-                      ),
-                  ],
-                ),
-              if (_target case final target?) ...[
-                Text(target.path, style: Theme.of(context).textTheme.bodySmall),
-                const SizedBox(height: 12),
-                OutlinedButton(
-                  onPressed: _busy ? null : () => _run(() => _download()),
-                  child: Text(
-                    widget.prepare == null ? 'Open or link a project' : 'Save separate MPC backup',
-                  ),
-                ),
-                if (widget.prepare == null)
-                  FilledButton(
-                    onPressed: _busy ? null : () => _run(() => _download(newProject: true)),
-                    child: const Text('Download skin as new project'),
-                  ),
-                if (widget.document?.activeProject != null)
-                  OutlinedButton(
-                    onPressed: _busy ? null : () => _run(_pull),
-                    child: const Text('Update project from MPC'),
-                  ),
-                if (widget.document?.activeProject != null)
-                  FilledButton(
-                    onPressed: _busy || !target.previewSupported ? null : () => _run(_push),
-                    child: const Text('Send skin to MPC'),
-                  ),
-                OutlinedButton(
-                  onPressed: _busy || !target.previewSupported ? null : () => _run(_restore),
-                  child: const Text('Restore original'),
-                ),
-                if (!target.previewSupported)
-                  const Text(
-                    'Download and backup are available. Sending and restoring a skin requires a supported MPC application service.',
-                  ),
               ],
-              TextButton(
-                onPressed: _busy
-                    ? null
-                    : () => _run(() async {
-                        if (activeSession case final session?) await disconnectMpc(session);
-                        _cubit.clearTargets();
-                        if (activeSession != null) await _listTargets();
-                      }),
-                child: const Text('Disconnect'),
-              ),
+              if (_busy) const LinearProgressIndicator(),
+              if (_status != null) Text(_status!),
+              if (_error != null)
+                Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
             ],
-            if (_busy) const LinearProgressIndicator(),
-            if (_status != null) Text(_status!),
-            if (_error != null)
-              Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
-          ],
-        ),
-      ),
-      actions: [
-        TextButton.icon(
-          onPressed: () => showDiagnosticLog(context),
-          icon: const Icon(Icons.receipt_long_outlined, size: 16),
-          label: const Text('Log'),
-        ),
-        TextButton(
-          onPressed: _busy ? null : () => Navigator.pop(context),
-          child: const Text('Close'),
-        ),
-        if (_device == null || _adding)
-          FilledButton(
-            onPressed: _busy ? null : () => _run(_connect),
-            child: const Text('Connect'),
           ),
-      ],
+        ),
+        actions: [
+          TextButton.icon(
+            onPressed: () => showDiagnosticLog(context),
+            icon: const Icon(Icons.receipt_long_outlined, size: 16),
+            label: const Text('Log'),
+          ),
+          TextButton(
+            onPressed: _busy ? null : () => Navigator.pop(context),
+            child: const Text('Close'),
+          ),
+          if (_device == null || _adding)
+            FilledButton(
+              onPressed: _busy ? null : () => _run(_connect),
+              child: const Text('Connect'),
+            ),
+        ],
+      ),
     ),
-  ),
   );
 }

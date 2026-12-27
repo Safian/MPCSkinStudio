@@ -99,7 +99,12 @@ class MpcLanDevice {
       StudioLog.info('ssh', 'Connected to $host:$port', durationMs: watch.elapsedMilliseconds);
       return MpcLanDevice._(client, '$host:$port');
     } catch (error) {
-      StudioLog.error('ssh', 'Connect failed ($host:$port)', error: error, durationMs: watch.elapsedMilliseconds);
+      StudioLog.error(
+        'ssh',
+        'Connect failed ($host:$port)',
+        error: error,
+        durationMs: watch.elapsedMilliseconds,
+      );
       client.close();
       rethrow;
     }
@@ -176,7 +181,11 @@ class MpcLanDevice {
           onError: (Object error) => _resetTouchShell(error),
         );
         unawaited(shell.stderr.drain<void>());
-        StudioLog.info('ssh', 'Opened persistent touch shell', durationMs: openWatch.elapsedMilliseconds);
+        StudioLog.info(
+          'ssh',
+          'Opened persistent touch shell',
+          durationMs: openWatch.elapsedMilliseconds,
+        );
       }
       final token = '__OK_${++_touchSeq}__';
       final ack = Completer<void>();
@@ -189,7 +198,12 @@ class MpcLanDevice {
           StudioLog.warn('ssh', 'Slow touch: $command', durationMs: totalWatch.elapsedMilliseconds);
         }
       } catch (error) {
-        StudioLog.error('ssh', 'Touch failed: $command', error: error, durationMs: totalWatch.elapsedMilliseconds);
+        StudioLog.error(
+          'ssh',
+          'Touch failed: $command',
+          error: error,
+          durationMs: totalWatch.elapsedMilliseconds,
+        );
         _resetTouchShell(error);
         rethrow;
       }
@@ -231,19 +245,29 @@ class MpcLanDevice {
   Future<String?> detectTouchBinary() async {
     final watch = Stopwatch()..start();
     try {
-      final raw = utf8.decode(
-        await _run(
-          'if test -x /tmp/xtouch; then echo /tmp/xtouch; elif test -x /tmp/mtouch; then echo /tmp/mtouch; fi',
-          limit: 64,
-          operationTimeout: const Duration(seconds: 4),
-        ),
-        allowMalformed: true,
-      ).trim();
+      final raw = utf8
+          .decode(
+            await _run(
+              'if test -x /tmp/xtouch; then echo /tmp/xtouch; elif test -x /tmp/mtouch; then echo /tmp/mtouch; fi',
+              limit: 64,
+              operationTimeout: const Duration(seconds: 4),
+            ),
+            allowMalformed: true,
+          )
+          .trim();
       final result = raw == '/tmp/xtouch' || raw == '/tmp/mtouch' ? raw : null;
-      StudioLog.info('ssh', 'detectTouchBinary -> ${result ?? 'none'}', durationMs: watch.elapsedMilliseconds);
+      StudioLog.info(
+        'ssh',
+        'detectTouchBinary -> ${result ?? 'none'}',
+        durationMs: watch.elapsedMilliseconds,
+      );
       return result;
     } catch (error) {
-      StudioLog.warn('ssh', 'detectTouchBinary failed: $error', durationMs: watch.elapsedMilliseconds);
+      StudioLog.warn(
+        'ssh',
+        'detectTouchBinary failed: $error',
+        durationMs: watch.elapsedMilliseconds,
+      );
       return null;
     }
   }
@@ -251,9 +275,10 @@ class MpcLanDevice {
   Future<String?> detectMidiOutput() async {
     final watch = Stopwatch()..start();
     try {
-      final raw = utf8.decode(
-        await _run(
-          r'''
+      final raw = utf8
+          .decode(
+            await _run(
+              r'''
 if command -v amidi >/dev/null 2>&1; then
   amidi -l 2>/dev/null | awk 'NR>1 && ($1 ~ /O/ || $1 ~ /IO/) {print "amidi|" $2; exit}'
 fi
@@ -261,11 +286,12 @@ for d in /dev/snd/midiC*D*; do
   if [ -w "$d" ]; then printf 'rawmidi|%s\n' "$d"; break; fi
 done
 ''',
-          limit: 4096,
-          operationTimeout: const Duration(seconds: 4),
-        ),
-        allowMalformed: true,
-      ).trim();
+              limit: 4096,
+              operationTimeout: const Duration(seconds: 4),
+            ),
+            allowMalformed: true,
+          )
+          .trim();
       String? transport;
       String? port;
       for (final line in const LineSplitter().convert(raw)) {
@@ -293,7 +319,11 @@ done
       );
       return midiOutputLabel;
     } catch (error) {
-      StudioLog.warn('ssh', 'detectMidiOutput failed: $error', durationMs: watch.elapsedMilliseconds);
+      StudioLog.warn(
+        'ssh',
+        'detectMidiOutput failed: $error',
+        durationMs: watch.elapsedMilliseconds,
+      );
       return null;
     }
   }
@@ -336,7 +366,9 @@ done
   Future<void> remoteTap(int x, int y, {int holdMs = 30}) async {
     final bin = remoteTouchBinary ?? await detectTouchBinary();
     if (bin != '/tmp/xtouch' && bin != '/tmp/mtouch') {
-      throw const CoreError('Touch helper (/tmp/xtouch or /tmp/mtouch) is not available on the MPC.');
+      throw const CoreError(
+        'Touch helper (/tmp/xtouch or /tmp/mtouch) is not available on the MPC.',
+      );
     }
     remoteTouchBinary = bin;
     final cx = x.clamp(0, 1279);
@@ -348,7 +380,9 @@ done
   Future<void> remoteDrag(int x1, int y1, int x2, int y2, {int durationMs = 35}) async {
     final bin = remoteTouchBinary ?? await detectTouchBinary();
     if (bin != '/tmp/xtouch' && bin != '/tmp/mtouch') {
-      throw const CoreError('Touch helper (/tmp/xtouch or /tmp/mtouch) is not available on the MPC.');
+      throw const CoreError(
+        'Touch helper (/tmp/xtouch or /tmp/mtouch) is not available on the MPC.',
+      );
     }
     remoteTouchBinary = bin;
     final cx1 = x1.clamp(0, 1279);
@@ -659,7 +693,11 @@ done
       operationTimeout: const Duration(seconds: 6),
     );
     if (watch.elapsedMilliseconds >= 350) {
-      StudioLog.warn('feed', 'Slow readValues ($page, ${ids.length} ids, ${bytes.length}B)', durationMs: watch.elapsedMilliseconds);
+      StudioLog.warn(
+        'feed',
+        'Slow readValues ($page, ${ids.length} ids, ${bytes.length}B)',
+        durationMs: watch.elapsedMilliseconds,
+      );
     }
     return utf8.decode(bytes);
   }

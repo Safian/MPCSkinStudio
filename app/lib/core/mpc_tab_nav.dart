@@ -156,11 +156,7 @@ class MpcTabBarModel {
     return best ?? 0;
   }
 
-  int subTabTapsNeeded({
-    required int fnKeyIndex,
-    required int fromSub,
-    required int toSub,
-  }) {
+  int subTabTapsNeeded({required int fnKeyIndex, required int fromSub, required int toSub}) {
     final subs = subTabsFor(fnKeyIndex);
     if (subs.length <= 1) return 0;
     final fromIdx = subs.indexOf(fromSub);
@@ -241,9 +237,7 @@ class MpcTabBarModel {
         toSub: targetSub,
       );
       for (var i = 0; i < extra; i++) {
-        taps.add(
-          MpcTabTap(slotX, mpcTabBarY, 'sub-tab step ${i + 1}/$extra on tab $targetTab'),
-        );
+        taps.add(MpcTabTap(slotX, mpcTabBarY, 'sub-tab step ${i + 1}/$extra on tab $targetTab'));
       }
       return MpcTabTapPlan(
         taps: List.unmodifiable(taps),

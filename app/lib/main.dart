@@ -335,7 +335,9 @@ class _WorkspaceState extends ConsumerState<Workspace> with WidgetsBindingObserv
         _play(doc);
       } else if (MediaQuery.viewInsetsOf(context).bottom > 0) {
         FocusManager.instance.primaryFocus?.unfocus();
-      } else if (!layout.focused && !layout.problemsVisible && layout.agentDock != AgentDock.hidden) {
+      } else if (!layout.focused &&
+          !layout.problemsVisible &&
+          layout.agentDock != AgentDock.hidden) {
         _minimizeAgent();
       } else if (_mobileKey.currentState?.hasPanel == true && !layout.problemsVisible) {
         _mobileKey.currentState!.collapse();
@@ -672,13 +674,11 @@ class _WorkspaceState extends ConsumerState<Workspace> with WidgetsBindingObserv
                   ],
                 ),
                 if (tablet && layout.pane != null) ...[
-                  GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: _layout.closePane,
-                  ),
+                  GestureDetector(behavior: HitTestBehavior.opaque, onTap: _layout.closePane),
                   Align(
-                    alignment:
-                        layout.pane == 'Properties' ? Alignment.centerRight : Alignment.centerLeft,
+                    alignment: layout.pane == 'Properties'
+                        ? Alignment.centerRight
+                        : Alignment.centerLeft,
                     child: Material(
                       elevation: 8,
                       color: Theme.of(context).colorScheme.surface,

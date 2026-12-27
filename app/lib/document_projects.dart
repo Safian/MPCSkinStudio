@@ -66,10 +66,7 @@ extension DocumentProjects on StudioDocument {
     final plugin = ParameterCatalogue.parse(record['parameterCatalogue']);
     final settings = ParameterSettings.decode(record['parameterSettings']);
     final path = record['path'] as String;
-    final chatPath = p.posix.join(
-      p.posix.dirname(path.replaceAll('\\', '/')),
-      'agent-chat.json',
-    );
+    final chatPath = p.posix.join(p.posix.dirname(path.replaceAll('\\', '/')), 'agent-chat.json');
     // Call _openSource() directly (not open()) to avoid _run() toggling busy
     // and to keep busy held across the whole operation.
     busy = true;
@@ -141,10 +138,7 @@ extension DocumentProjects on StudioDocument {
       }
       final nextBinding =
           catalogue ??
-          ParameterCatalogue.fromSkin(
-            files,
-            name: (activeProject?['name'] as String?) ?? 'Skin',
-          );
+          ParameterCatalogue.fromSkin(files, name: (activeProject?['name'] as String?) ?? 'Skin');
       binding = nextBinding;
       _useSettings(const {});
       _timeline.savedSettings = const {};
@@ -200,55 +194,71 @@ extension DocumentProjects on StudioDocument {
     }
   }
 
-  Future<void> exportProjectZip(String output) => _run(() async {
-    final record = activeProject;
-    if (record == null || source == null) return;
-    await bridge.call('projectExportZip', {'skin': source, 'output': output});
-    notice = 'Skin zip written to $output';
-  }, label: 'Exporting skin ZIP…', blocking: true);
+  Future<void> exportProjectZip(String output) => _run(
+    () async {
+      final record = activeProject;
+      if (record == null || source == null) return;
+      await bridge.call('projectExportZip', {'skin': source, 'output': output});
+      notice = 'Skin zip written to $output';
+    },
+    label: 'Exporting skin ZIP…',
+    blocking: true,
+  );
 
   /// The project skin as zip bytes (no folder needed: the browser downloads them, the phone saves them).
   Future<Uint8List?> projectZipBytes() async {
     Uint8List? bytes;
-    await _run(() async {
-      if (activeProject == null || source == null) return;
-      final result = await bridge.call('projectExportZip', {'skin': source}) as Json;
-      bytes = result['bytes'] as Uint8List;
-    }, label: 'Preparing skin ZIP…', blocking: true);
+    await _run(
+      () async {
+        if (activeProject == null || source == null) return;
+        final result = await bridge.call('projectExportZip', {'skin': source}) as Json;
+        bytes = result['bytes'] as Uint8List;
+      },
+      label: 'Preparing skin ZIP…',
+      blocking: true,
+    );
     return bytes;
   }
 
   Future<Uint8List?> exportPackage({String? output}) async {
     Uint8List? bytes;
-    await _run(() async {
-      final project = activeProject;
-      if (project == null || source == null || generic || binding.reference) return;
-      final result = await bridge.call('exportPackage', {
-        'source': source,
-        'revision': inspection!['revision'],
-        'name': project['name'],
-        'id': project['id'],
-        if (output != null) 'output': output,
-      }) as Json;
-      if (output == null) bytes = result['bytes'] as Uint8List;
-      notice = output == null ? 'Studio package prepared.' : 'Studio package written to $output';
-    }, label: 'Packaging Studio project…', blocking: true);
+    await _run(
+      () async {
+        final project = activeProject;
+        if (project == null || source == null || generic || binding.reference) return;
+        final result = await bridge.call('exportPackage', {
+          'source': source,
+          'revision': inspection!['revision'],
+          'name': project['name'],
+          'id': project['id'],
+          if (output != null) 'output': output,
+        }) as Json;
+        if (output == null) bytes = result['bytes'] as Uint8List;
+        notice = output == null ? 'Studio package prepared.' : 'Studio package written to $output';
+      },
+      label: 'Packaging Studio project…',
+      blocking: true,
+    );
     return bytes;
   }
 
-  Future<void> exportProjectFolder(String output) => _run(() async {
-    final record = activeProject;
-    if (record == null || source == null) return;
-    final result = await bridge.call('projectExportFolder', {
-      'skin': source,
-      'output': output,
-      if ((record['source'] as String? ?? '').isNotEmpty) 'plugin': record['source'],
-      'skinPath': record['skinPath'] ?? '',
-    }) as Json;
-    notice = result['kind'] == 'plugin'
-        ? 'Plugin folder with the edited skin written to $output'
-        : 'Skin folder written to $output';
-  }, label: 'Exporting project folder…', blocking: true);
+  Future<void> exportProjectFolder(String output) => _run(
+    () async {
+      final record = activeProject;
+      if (record == null || source == null) return;
+      final result = await bridge.call('projectExportFolder', {
+        'skin': source,
+        'output': output,
+        if ((record['source'] as String? ?? '').isNotEmpty) 'plugin': record['source'],
+        'skinPath': record['skinPath'] ?? '',
+      }) as Json;
+      notice = result['kind'] == 'plugin'
+          ? 'Plugin folder with the edited skin written to $output'
+          : 'Skin folder written to $output';
+    },
+    label: 'Exporting project folder…',
+    blocking: true,
+  );
 
   Future<void> saveProject(String output) => _timeline.saveProject(output);
 
@@ -526,15 +536,19 @@ extension DocumentProjects on StudioDocument {
         : 'Schema and semantic check completed (not hardware approval).';
   }, label: 'Validating skin…');
 
-  Future<void> exportDocument(String output, {bool native = false}) => _run(() async {
-    if (source == null) return;
-    await bridge.call('exportDocument', {
-      'source': source,
-      'output': output,
-      'revision': inspection!['revision'],
-      'format': native ? 'native' : 'source',
-      ...adapterArgs,
-    });
-    notice = 'Skin exported to $output';
-  }, label: 'Exporting skin…', blocking: true);
+  Future<void> exportDocument(String output, {bool native = false}) => _run(
+    () async {
+      if (source == null) return;
+      await bridge.call('exportDocument', {
+        'source': source,
+        'output': output,
+        'revision': inspection!['revision'],
+        'format': native ? 'native' : 'source',
+        ...adapterArgs,
+      });
+      notice = 'Skin exported to $output';
+    },
+    label: 'Exporting skin…',
+    blocking: true,
+  );
 }
