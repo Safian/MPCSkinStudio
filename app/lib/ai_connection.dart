@@ -11,6 +11,7 @@ import 'ai_provider.dart';
 import 'ai_settings.dart';
 import 'platform/apple_agent.dart';
 import 'ai_validation_stub.dart' if (dart.library.io) 'ai_validation_io.dart';
+import 'widgets/studio_chrome.dart';
 
 /// The connected provider. Nothing in this notifier stores a credential.
 final aiConnection = ValueNotifier<CloudAi?>(null);
@@ -385,11 +386,23 @@ class _AiConnectionSettingsState extends State<_AiConnectionSettings> {
   @override
   Widget build(BuildContext context) {
     final selected = keyProvider;
-    return AlertDialog(
-      title: Text(widget.setup ? 'Connect AI Agent' : 'AI settings'),
-      scrollable: true,
-      content: SizedBox(
-        width: 440,
+    return StudioModal(
+      title: widget.setup ? 'Connect AI Agent' : 'AI settings',
+      titleIcon: Icons.auto_awesome_outlined,
+      width: 480,
+      canClose: !busy,
+      footer: Row(
+        mainAxisAlignment: MainAxisAlignment.end,
+        children: [
+          TextButton(
+            onPressed: busy ? null : () => Navigator.pop(context),
+            child: const Text('Close'),
+          ),
+          const SizedBox(width: 8),
+          FilledButton(onPressed: canEdit ? save : null, child: const Text('Save and check')),
+        ],
+      ),
+      child: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -526,17 +539,13 @@ class _AiConnectionSettingsState extends State<_AiConnectionSettings> {
                 },
                 child: const Text('Retry reading saved settings'),
               ),
-            if (busy) const LinearProgressIndicator(),
+            if (busy) ...[
+              const SizedBox(height: 8),
+              const LinearProgressIndicator(),
+            ],
           ],
         ),
       ),
-      actions: [
-        TextButton(
-          onPressed: busy ? null : () => Navigator.pop(context),
-          child: const Text('Close'),
-        ),
-        FilledButton(onPressed: canEdit ? save : null, child: const Text('Save and check')),
-      ],
     );
   }
 }

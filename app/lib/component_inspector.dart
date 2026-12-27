@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'display_names.dart';
 import 'document.dart';
+import 'studio_theme.dart';
 import 'tool_bridge.dart';
 
 /// Keep the same rhythm for secondary tools and preserve in-progress edits
@@ -41,12 +42,7 @@ class InspectorSection extends StatelessWidget {
           Flexible(
             child: Text(
               title.toUpperCase(),
-              style: TextStyle(
-                fontSize: 10.5,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 0.85,
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
+              style: context.studio.sectionHeader,
             ),
           ),
           if (detail != null) ...[

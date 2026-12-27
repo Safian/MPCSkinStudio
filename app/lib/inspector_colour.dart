@@ -3,6 +3,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'canvas.dart' show skinColor;
+import 'widgets/studio_chrome.dart';
 
 class InspectorColour extends StatefulWidget {
   const InspectorColour({super.key, required this.title, required this.initial});
@@ -45,15 +46,26 @@ class _InspectorColourState extends State<InspectorColour> {
     final valid = RegExp(r'^#?[a-fA-F0-9]{6}$').hasMatch(text);
     final colour =
         alpha.toRadixString(16).padLeft(2, '0') + text.replaceFirst('#', '').toLowerCase();
-    return AlertDialog(
-      title: Text(widget.title),
-      content: SizedBox(
-        width: 320,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
+    return StudioModal(
+      title: widget.title,
+      titleIcon: Icons.palette_outlined,
+      width: 360,
+      footer: Row(
+        mainAxisAlignment: MainAxisAlignment.end,
+        children: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+          const SizedBox(width: 8),
+          FilledButton(
+            onPressed: valid ? () => Navigator.pop(context, colour) : null,
+            child: const Text('Apply'),
+          ),
+        ],
+      ),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
               Wrap(
                 spacing: 4,
                 runSpacing: 4,
@@ -106,14 +118,6 @@ class _InspectorColourState extends State<InspectorColour> {
             ],
           ),
         ),
-      ),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-        FilledButton(
-          onPressed: valid ? () => Navigator.pop(context, colour) : null,
-          child: const Text('Apply'),
-        ),
-      ],
-    );
+      );
   }
 }

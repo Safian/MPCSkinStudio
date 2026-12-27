@@ -22,6 +22,7 @@ import 'platform/skin_store_default.dart';
 import 'state/ui_effect_cubit.dart';
 import 'widgets/connections_dialog.dart';
 import 'widgets/skin_diff_sheet.dart';
+import 'widgets/studio_chrome.dart';
 
 Future<void> showProjectExportDialog(BuildContext context, StudioDocument doc) async {
   // Pin the open snapshot before a picker or confirmation can yield control.
@@ -357,12 +358,42 @@ class _ExportDialogState extends State<_ExportDialog> {
     final pending = plan;
     return PopScope<String>(
       canPop: !working,
-      child: AlertDialog(
-        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
-        title: const Text('Export skin'),
-        scrollable: true,
-        content: SizedBox(
-          width: 440,
+      child: StudioModal(
+        title: 'Export skin',
+        titleIcon: Icons.ios_share,
+        width: 460,
+        canClose: !working,
+        footer: Row(
+          mainAxisAlignment: MainAxisAlignment.end,
+          children: [
+            TextButton(
+              onPressed: working ? null : () => Navigator.pop(context),
+              child: const Text('Cancel'),
+            ),
+            const Spacer(),
+            if (!plugin && supportsProjectSharing) ...[
+              OutlinedButton.icon(
+                onPressed: working ? null : () => _run(() => _zip(share: true)),
+                icon: const Icon(Icons.share, size: 16),
+                label: const Text('Share ZIP'),
+              ),
+              const SizedBox(width: 8),
+            ],
+            FilledButton(
+              onPressed: working || (plugin && pending == null)
+                  ? null
+                  : () => _run(plugin ? _publish : () => _zip()),
+              child: Text(
+                plugin
+                    ? 'Review changes'
+                    : kIsWeb
+                    ? 'Download ZIP'
+                    : 'Save ZIP',
+              ),
+            ),
+          ],
+        ),
+        child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -460,7 +491,9 @@ class _ExportDialogState extends State<_ExportDialog> {
               if (widget.doc != null) ...[
                 if (!lan.lanAvailable) const Divider(height: 28) else const SizedBox(height: 8),
                 OutlinedButton.icon(
-                  onPressed: working ? null : () => Navigator.pop(context, _openConnectionsSentinel),
+                  onPressed: working
+                      ? null
+                      : () => Navigator.pop(context, _openConnectionsSentinel),
                   icon: const Icon(Icons.sync_alt_outlined),
                   label: const Text('Connections & Sync…'),
                 ),
@@ -476,30 +509,6 @@ class _ExportDialogState extends State<_ExportDialog> {
             ],
           ),
         ),
-        actions: [
-          TextButton(
-            onPressed: working ? null : () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          if (!plugin && supportsProjectSharing)
-            OutlinedButton.icon(
-              onPressed: working ? null : () => _run(() => _zip(share: true)),
-              icon: const Icon(Icons.share),
-              label: const Text('Share ZIP'),
-            ),
-          FilledButton(
-            onPressed: working || (plugin && pending == null)
-                ? null
-                : () => _run(plugin ? _publish : () => _zip()),
-            child: Text(
-              plugin
-                  ? 'Review changes'
-                  : kIsWeb
-                  ? 'Download ZIP'
-                  : 'Save ZIP',
-            ),
-          ),
-        ],
       ),
     );
   }

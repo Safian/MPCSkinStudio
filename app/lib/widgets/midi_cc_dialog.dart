@@ -7,6 +7,7 @@ import '../core/bridge_types.dart';
 import '../core/midi_cc_map.dart';
 import '../document.dart';
 import '../mpc/lan_stub.dart' if (dart.library.io) '../mpc/lan_dialog.dart' as lan;
+import 'studio_chrome.dart';
 
 Future<void> showLivePlayOptionsDialog(BuildContext context, StudioDocument doc) =>
     showDialog<void>(
@@ -330,14 +331,25 @@ class _MidiCcDialogState extends State<_MidiCcDialog> {
         final theme = Theme.of(context);
         final bindings = doc.midiCcMap.values.toList()
           ..sort((a, b) => a.parameterId.compareTo(b.parameterId));
-        return AlertDialog(
-          title: const Text('MIDI CC Map'),
-          content: SizedBox(
-            width: 520,
-            height: 440,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
+        return StudioModal(
+          title: 'MIDI CC Map',
+          titleIcon: Icons.tune,
+          width: 540,
+          height: 480,
+          footer: Row(
+            children: [
+              if (bindings.isNotEmpty)
+                TextButton(
+                  onPressed: () => doc.setMidiCcMap(const MidiCcMap({})),
+                  child: const Text('Clear all'),
+                ),
+              const Spacer(),
+              TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close')),
+            ],
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
                 if (lan.lanAvailable) ...[
                   Row(
                     children: [
@@ -463,16 +475,7 @@ class _MidiCcDialogState extends State<_MidiCcDialog> {
                 ),
               ],
             ),
-          ),
-          actions: [
-            if (bindings.isNotEmpty)
-              TextButton(
-                onPressed: () => doc.setMidiCcMap(const MidiCcMap({})),
-                child: const Text('Clear all'),
-              ),
-            TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close')),
-          ],
-        );
+          );
       },
     );
   }

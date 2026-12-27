@@ -14,7 +14,9 @@ import '../core/github_exchange.dart';
 import '../core/lossless_json.dart' show CoreError;
 import '../core/plugin_export.dart';
 import '../core/plugin_export_layout.dart';
-import '../core/plugin_export_stub.dart' if (dart.library.io) '../core/plugin_export_io.dart' as disk;
+import '../core/plugin_export_stub.dart'
+    if (dart.library.io) '../core/plugin_export_io.dart'
+    as disk;
 import '../core/skin_connection.dart';
 import '../core/skin_folder_export.dart' show readLayout;
 import '../core/skin_store.dart';
@@ -26,7 +28,9 @@ import '../platform/skin_store_default.dart';
 import '../project_export_dialog.dart' show showMpcSession;
 import '../state/ui_effect_cubit.dart';
 import '../tool_bridge.dart' show BridgeException;
+import '../studio_theme.dart';
 import 'skin_diff_sheet.dart';
+import 'studio_chrome.dart';
 
 enum _ConnectionTab { local, zip, github, mpcLan }
 
@@ -101,12 +105,13 @@ class _ConnectionsDialogState extends State<_ConnectionsDialog> {
         record?['source'] is String;
   }
 
-  String _initialLayout({bool defaultToNative = false}) => switch (widget.doc.activeProject?['githubLayout']) {
-    'modular' => 'modular',
-    'native' => 'native',
-    'runtime' => 'runtime',
-    _ => defaultToNative ? 'native' : 'runtime',
-  };
+  String _initialLayout({bool defaultToNative = false}) =>
+      switch (widget.doc.activeProject?['githubLayout']) {
+        'modular' => 'modular',
+        'native' => 'native',
+        'runtime' => 'runtime',
+        _ => defaultToNative ? 'native' : 'runtime',
+      };
 
   String _initialGitHubFolder() {
     if (!_isImportedFromGitHub) return 'skin';
@@ -242,10 +247,7 @@ class _ConnectionsDialogState extends State<_ConnectionsDialog> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(message),
-              if (diff != null) ...[
-                const SizedBox(height: 12),
-                SkinDiffList(diff: diff),
-              ],
+              if (diff != null) ...[const SizedBox(height: 12), SkinDiffList(diff: diff)],
               if (destructiveWarning) ...[
                 const SizedBox(height: 12),
                 Text(
@@ -331,7 +333,8 @@ class _ConnectionsDialogState extends State<_ConnectionsDialog> {
     );
     final targets = await conn.listTargets();
     if (!mounted) return;
-    final nextTarget = targets.where((t) => t.id == _folderTarget?.id).firstOrNull ?? targets.firstOrNull;
+    final nextTarget =
+        targets.where((t) => t.id == _folderTarget?.id).firstOrNull ?? targets.firstOrNull;
     _folderConnection = conn;
     _folderTargets = targets;
     _folderTarget = nextTarget;
@@ -392,10 +395,7 @@ class _ConnectionsDialogState extends State<_ConnectionsDialog> {
     await conn.restoreBackup(target, backup.id);
     await _refreshFolderTarget(target);
     if (mounted) {
-      showStudioSnackBar(
-        context,
-        'Restored backup (${backup.fileCount} files) to ${target.name}.',
-      );
+      showStudioSnackBar(context, 'Restored backup (${backup.fileCount} files) to ${target.name}.');
     }
   }
 
@@ -615,51 +615,74 @@ class _ConnectionsDialogState extends State<_ConnectionsDialog> {
   Widget build(BuildContext context) {
     final showMpcTab = !kIsWeb && lan.lanAvailable;
     final selectedTab = !showMpcTab && _tab == _ConnectionTab.mpcLan ? _ConnectionTab.zip : _tab;
+    final tokens = context.studio;
+    final tabs = [
+      (tab: _ConnectionTab.local, label: 'Local'),
+      (tab: _ConnectionTab.zip, label: 'ZIP'),
+      (tab: _ConnectionTab.github, label: 'GitHub'),
+      if (showMpcTab) (tab: _ConnectionTab.mpcLan, label: 'MPC'),
+    ];
 
     return PopScope(
       canPop: !_busy,
-      child: AlertDialog(
-        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
-        title: const Text('Connections & Sync'),
-        scrollable: true,
-        content: SizedBox(
-          width: 520,
+      child: StudioModal(
+        title: 'Connections & Sync',
+        titleIcon: Icons.sync_alt_outlined,
+        width: 560,
+        canClose: !_busy,
+        child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              SegmentedButton<_ConnectionTab>(
-                showSelectedIcon: false,
-                selected: {selectedTab},
-                segments: [
-                  const ButtonSegment(
-                    value: _ConnectionTab.local,
-                    label: Text('Local / Sim'),
-                    icon: Icon(Icons.folder_outlined, size: 18),
-                  ),
-                  const ButtonSegment(
-                    value: _ConnectionTab.zip,
-                    label: Text('ZIP'),
-                    icon: Icon(Icons.archive_outlined, size: 18),
-                  ),
-                  const ButtonSegment(
-                    value: _ConnectionTab.github,
-                    label: Text('GitHub'),
-                    icon: Icon(Icons.cloud_outlined, size: 18),
-                  ),
-                  if (showMpcTab)
-                    const ButtonSegment(
-                      value: _ConnectionTab.mpcLan,
-                      label: Text('MPC LAN'),
-                      icon: Icon(Icons.wifi_tethering, size: 18),
-                    ),
-                ],
-                onSelectionChanged: _busy
-                    ? null
-                    : (values) => setState(() {
-                        _tab = values.single;
-                        _error = null;
-                      }),
+              Container(
+                padding: const EdgeInsets.all(3),
+                decoration: BoxDecoration(
+                  color: tokens.surface0,
+                  borderRadius: BorderRadius.circular(tokens.radiusSm + 2),
+                  border: Border.all(color: tokens.borderSubtle),
+                ),
+                child: Row(
+                  children: [
+                    for (final entry in tabs)
+                      Expanded(
+                        child: GestureDetector(
+                          onTap: _busy
+                              ? null
+                              : () => setState(() {
+                                  _tab = entry.tab;
+                                  _error = null;
+                                }),
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 140),
+                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7),
+                            decoration: BoxDecoration(
+                              color: selectedTab == entry.tab
+                                  ? tokens.surface4
+                                  : Colors.transparent,
+                              borderRadius: BorderRadius.circular(tokens.radiusSm - 1),
+                            ),
+                            child: Text(
+                              entry.label,
+                              maxLines: 1,
+                              softWrap: false,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: selectedTab == entry.tab
+                                    ? FontWeight.w600
+                                    : FontWeight.w500,
+                                color: selectedTab == entry.tab
+                                    ? tokens.textPrimary
+                                    : tokens.textSecondary,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
               ),
               const SizedBox(height: 16),
               switch (selectedTab) {
@@ -668,26 +691,17 @@ class _ConnectionsDialogState extends State<_ConnectionsDialog> {
                 _ConnectionTab.github => _buildGitHubTab(context),
                 _ConnectionTab.mpcLan => _buildMpcLanTab(context),
               },
-              if (_busy) ...[
-                const SizedBox(height: 16),
-                const LinearProgressIndicator(),
-              ],
+              if (_busy) ...[const SizedBox(height: 16), const LinearProgressIndicator()],
               if (_error != null) ...[
                 const SizedBox(height: 12),
                 SelectableText(
                   _error!,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                  style: TextStyle(color: tokens.danger),
                 ),
               ],
             ],
           ),
         ),
-        actions: [
-          TextButton(
-            onPressed: _busy ? null : () => Navigator.pop(context),
-            child: const Text('Close'),
-          ),
-        ],
       ),
     );
   }
@@ -740,9 +754,8 @@ class _ConnectionsDialogState extends State<_ConnectionsDialog> {
       padding: const EdgeInsets.only(top: 8),
       child: Text(
         'Open an editable Studio project to enable Pull into project.',
-        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-          color: Theme.of(context).colorScheme.onSurfaceVariant,
-        ),
+        style: Theme.of(context).textTheme.bodySmall
+            ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
       ),
     );
   }
@@ -828,9 +841,9 @@ class _ConnectionsDialogState extends State<_ConnectionsDialog> {
                   onPressed: _busy || !_canPullIntoProject
                       ? null
                       : () => _run(() async {
-                            await _pullIntoProject(_folderConnection!, target, currentDiff: diff);
-                            await _refreshFolderTarget(target);
-                          }),
+                          await _pullIntoProject(_folderConnection!, target, currentDiff: diff);
+                          await _refreshFolderTarget(target);
+                        }),
                   icon: const Icon(Icons.download_outlined),
                   label: const Text('Pull into project'),
                 ),
@@ -848,7 +861,8 @@ class _ConnectionsDialogState extends State<_ConnectionsDialog> {
             if (_folderBackups.isEmpty)
               Text(
                 'No backups yet. Pushing creates an automatic verified backup.',
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                style: Theme.of(context).textTheme.bodySmall
+                    ?.copyWith(color: scheme.onSurfaceVariant),
               )
             else
               ConstrainedBox(
@@ -884,16 +898,17 @@ class _ConnectionsDialogState extends State<_ConnectionsDialog> {
                                   ),
                                   Text(
                                     '$timeText · ${backup.fileCount} files',
-                                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                      color: scheme.onSurfaceVariant,
-                                    ),
+                                    style: Theme.of(context).textTheme.bodySmall
+                                        ?.copyWith(color: scheme.onSurfaceVariant),
                                   ),
                                 ],
                               ),
                             ),
                             const SizedBox(width: 8),
                             OutlinedButton(
-                              onPressed: _busy ? null : () => _run(() => _restoreFolderBackup(backup)),
+                              onPressed: _busy
+                                  ? null
+                                  : () => _run(() => _restoreFolderBackup(backup)),
                               child: const Text('Restore'),
                             ),
                           ],
@@ -964,9 +979,9 @@ class _ConnectionsDialogState extends State<_ConnectionsDialog> {
               onPressed: _busy || !_canPullIntoProject
                   ? null
                   : () => _run(() async {
-                        await _pullIntoProject(_zipConnection!, target, currentDiff: diff);
-                        await _refreshZipTarget(target);
-                      }),
+                      await _pullIntoProject(_zipConnection!, target, currentDiff: diff);
+                      await _refreshZipTarget(target);
+                    }),
               icon: const Icon(Icons.download_outlined),
               label: const Text('Pull into project'),
             ),
@@ -1028,19 +1043,15 @@ class _ConnectionsDialogState extends State<_ConnectionsDialog> {
             padding: const EdgeInsets.only(bottom: 10),
             child: Text(
               'Direct GitHub API requests are available in the installed desktop or mobile app.',
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
             ),
           ),
         TextField(
           controller: _repoController,
           enabled: !_busy,
           autocorrect: false,
-          decoration: const InputDecoration(
-            labelText: 'Repository',
-            hintText: 'owner/repository',
-          ),
+          decoration: const InputDecoration(labelText: 'Repository', hintText: 'owner/repository'),
         ),
         const SizedBox(height: 8),
         Row(
@@ -1050,10 +1061,7 @@ class _ConnectionsDialogState extends State<_ConnectionsDialog> {
                 controller: _branchController,
                 enabled: !_busy,
                 autocorrect: false,
-                decoration: const InputDecoration(
-                  labelText: 'Branch',
-                  hintText: 'Default branch',
-                ),
+                decoration: const InputDecoration(labelText: 'Branch', hintText: 'Default branch'),
               ),
             ),
             const SizedBox(width: 10),
@@ -1063,10 +1071,7 @@ class _ConnectionsDialogState extends State<_ConnectionsDialog> {
                 enabled: !_busy,
                 autocorrect: false,
                 onChanged: (_) => setState(() {}),
-                decoration: const InputDecoration(
-                  labelText: 'Skin folder',
-                  hintText: 'skin or .',
-                ),
+                decoration: const InputDecoration(labelText: 'Skin folder', hintText: 'skin or .'),
               ),
             ),
           ],
@@ -1118,9 +1123,9 @@ class _ConnectionsDialogState extends State<_ConnectionsDialog> {
                 onPressed: _busy || !_canPullIntoProject
                     ? null
                     : () => _run(() async {
-                          await _pullIntoProject(_githubConnection!, target, currentDiff: diff);
-                          await _refreshGitHubTarget(target);
-                        }),
+                        await _pullIntoProject(_githubConnection!, target, currentDiff: diff);
+                        await _refreshGitHubTarget(target);
+                      }),
                 icon: const Icon(Icons.download_outlined),
                 label: const Text('Pull into project'),
               ),
@@ -1137,9 +1142,8 @@ class _ConnectionsDialogState extends State<_ConnectionsDialog> {
             padding: const EdgeInsets.only(top: 10),
             child: Text(
               'No existing skin matched that folder on GitHub. You can still push to create it.',
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
             ),
           ),
         _buildTargetSelector(
@@ -1147,10 +1151,7 @@ class _ConnectionsDialogState extends State<_ConnectionsDialog> {
           selected: target,
           onSelected: (next) => _run(() => _refreshGitHubTarget(next)),
         ),
-        if (diff != null) ...[
-          const SizedBox(height: 12),
-          SkinDiffList(diff: diff),
-        ],
+        if (diff != null) ...[const SizedBox(height: 12), SkinDiffList(diff: diff)],
         if (_githubNothingChanged)
           const Padding(
             padding: EdgeInsets.only(top: 10),
@@ -1159,9 +1160,7 @@ class _ConnectionsDialogState extends State<_ConnectionsDialog> {
         if (result != null) ...[
           const SizedBox(height: 12),
           SelectableText(
-            result.opened
-                ? 'Pull request opened:\n${result.url}'
-                : 'Branch ready:\n${result.url}',
+            result.opened ? 'Pull request opened:\n${result.url}' : 'Branch ready:\n${result.url}',
           ),
           const SizedBox(height: 8),
           Wrap(
@@ -1171,17 +1170,18 @@ class _ConnectionsDialogState extends State<_ConnectionsDialog> {
               TextButton(
                 onPressed: _busy
                     ? null
-                    : () => _run(() => Clipboard.setData(ClipboardData(text: result.url.toString()))),
+                    : () =>
+                          _run(() => Clipboard.setData(ClipboardData(text: result.url.toString()))),
                 child: const Text('Copy link'),
               ),
               FilledButton(
                 onPressed: _busy
                     ? null
                     : () => _run(() async {
-                          if (!await launchUrl(result.url, mode: LaunchMode.externalApplication)) {
-                            throw StateError('Could not open GitHub. Copy the link to open it.');
-                          }
-                        }),
+                        if (!await launchUrl(result.url, mode: LaunchMode.externalApplication)) {
+                          throw StateError('Could not open GitHub. Copy the link to open it.');
+                        }
+                      }),
                 child: Text(result.opened ? 'Open pull request' : 'Open on GitHub'),
               ),
             ],
@@ -1191,45 +1191,46 @@ class _ConnectionsDialogState extends State<_ConnectionsDialog> {
     );
   }
 
-  Widget _buildMpcLanTab(BuildContext context) => ValueListenableBuilder<({String? model, String endpoint})?>(
-    valueListenable: lan.lanStatus,
-    builder: (context, status, _) {
-      final connected = status != null;
-      final label = connected
-          ? [if (status.model != null && status.model!.isNotEmpty) status.model!, status.endpoint].join(' · ')
-          : 'No MPC connected over the local network.';
-      return Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            connected ? 'Connected MPC' : 'MPC LAN session',
-            style: Theme.of(context).textTheme.titleSmall,
-          ),
-          const SizedBox(height: 6),
-          Text(label),
-          const SizedBox(height: 8),
-          Text(
-            connected
-                ? 'Open the MPC network session to inspect installed targets, compare changes, pull, push with backup, or restore the original skin.'
-                : 'Connect to an MPC in Developer Mode on the same local network to pull, push, or restore skins.',
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
-          ),
-          const SizedBox(height: 12),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: FilledButton.icon(
-              onPressed: _busy
-                  ? null
-                  : () => _run(() => showMpcSession(context, widget.doc)),
-              icon: const Icon(Icons.wifi_tethering),
-              label: Text(connected ? 'MPC network session…' : 'Connect to MPC…'),
-            ),
-          ),
-        ],
+  Widget _buildMpcLanTab(BuildContext context) =>
+      ValueListenableBuilder<({String? model, String endpoint})?>(
+        valueListenable: lan.lanStatus,
+        builder: (context, status, _) {
+          final connected = status != null;
+          final label = connected
+              ? [
+                  if (status.model != null && status.model!.isNotEmpty) status.model!,
+                  status.endpoint,
+                ].join(' · ')
+              : 'No MPC connected over the local network.';
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                connected ? 'Connected MPC' : 'MPC LAN session',
+                style: Theme.of(context).textTheme.titleSmall,
+              ),
+              const SizedBox(height: 6),
+              Text(label),
+              const SizedBox(height: 8),
+              Text(
+                connected
+                    ? 'Open the MPC network session to inspect installed targets, compare changes, pull, push with backup, or restore the original skin.'
+                    : 'Connect to an MPC in Developer Mode on the same local network to pull, push, or restore skins.',
+                style: Theme.of(context).textTheme.bodySmall
+                    ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+              ),
+              const SizedBox(height: 12),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: FilledButton.icon(
+                  onPressed: _busy ? null : () => _run(() => showMpcSession(context, widget.doc)),
+                  icon: const Icon(Icons.wifi_tethering),
+                  label: Text(connected ? 'MPC network session…' : 'Connect to MPC…'),
+                ),
+              ),
+            ],
+          );
+        },
       );
-    },
-  );
 }

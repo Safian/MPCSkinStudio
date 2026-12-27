@@ -25,6 +25,7 @@ import '../studio_theme.dart';
 import '../studio_vault.dart';
 import 'midi_cc_dialog.dart';
 import 'onboarding_dialog.dart';
+import 'studio_chrome.dart';
 
 enum _SettingsSection { general, ai, mpc, github }
 
@@ -590,8 +591,7 @@ class _StudioSettingsDialogState extends State<_StudioSettingsDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final colours = Theme.of(context).colorScheme;
-    final narrow = MediaQuery.sizeOf(context).width < 600;
+    final tokens = context.studio;
     final body = switch (_section) {
       _SettingsSection.general => _generalTab(),
       _SettingsSection.ai => _aiTab(),
@@ -602,9 +602,9 @@ class _StudioSettingsDialogState extends State<_StudioSettingsDialog> {
     final tabBar = Container(
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
-        color: colours.surfaceContainerLowest,
-        borderRadius: BorderRadius.circular(9),
-        border: Border.all(color: colours.outlineVariant),
+        color: tokens.surface0,
+        borderRadius: BorderRadius.circular(tokens.radiusSm + 2),
+        border: Border.all(color: tokens.borderSubtle),
       ),
       child: Row(
         children: [
@@ -616,8 +616,8 @@ class _StudioSettingsDialogState extends State<_StudioSettingsDialog> {
                   duration: const Duration(milliseconds: 140),
                   padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7),
                   decoration: BoxDecoration(
-                    color: _section == section ? colours.surfaceContainerHigh : Colors.transparent,
-                    borderRadius: BorderRadius.circular(6),
+                    color: _section == section ? tokens.surface4 : Colors.transparent,
+                    borderRadius: BorderRadius.circular(tokens.radiusSm - 1),
                   ),
                   child: Text(
                     _sectionLabel(section),
@@ -628,7 +628,7 @@ class _StudioSettingsDialogState extends State<_StudioSettingsDialog> {
                     style: TextStyle(
                       fontSize: 12.5,
                       fontWeight: _section == section ? FontWeight.w600 : FontWeight.w500,
-                      color: _section == section ? colours.onSurface : colours.onSurfaceVariant,
+                      color: _section == section ? tokens.textPrimary : tokens.textSecondary,
                     ),
                   ),
                 ),
@@ -638,59 +638,19 @@ class _StudioSettingsDialogState extends State<_StudioSettingsDialog> {
       ),
     );
 
-    final content = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 8, 10),
-          child: Row(
-            children: [
-              const Text(
-                'Settings',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-              ),
-              const Spacer(),
-              IconButton(
-                tooltip: 'Close',
-                visualDensity: VisualDensity.compact,
-                onPressed: _busy ? null : () => Navigator.pop(context),
-                icon: const Icon(Icons.close, size: 19),
-              ),
-            ],
-          ),
-        ),
-        Divider(height: 1, color: colours.outlineVariant),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-          child: tabBar,
-        ),
-        Expanded(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-            child: body,
-          ),
-        ),
-      ],
-    );
-
-    if (narrow) {
-      return Dialog.fullscreen(
-        backgroundColor: colours.surfaceContainerLow,
-        child: SafeArea(child: content),
-      );
-    }
-
-    return Dialog(
-      backgroundColor: colours.surfaceContainer,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: BorderSide(color: colours.outlineVariant),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: SizedBox(
-        width: 560,
-        height: 520,
-        child: content,
+    return StudioModal(
+      title: 'Settings',
+      titleIcon: Icons.settings_outlined,
+      width: 560,
+      height: 520,
+      canClose: !_busy,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          tabBar,
+          SizedBox(height: tokens.spaceMd),
+          Expanded(child: body),
+        ],
       ),
     );
   }

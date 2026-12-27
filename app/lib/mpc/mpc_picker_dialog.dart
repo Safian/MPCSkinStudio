@@ -5,6 +5,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/bridge_types.dart';
+import '../widgets/studio_chrome.dart';
 import 'lan_dialog.dart';
 import 'lan_sessions.dart';
 import 'saved_mpcs.dart';
@@ -259,9 +260,7 @@ class _MpcPickerDialogState extends State<_MpcPickerDialog> {
                         ),
                         title: Row(
                           children: [
-                            Expanded(
-                              child: Text(title, overflow: TextOverflow.ellipsis),
-                            ),
+                            Expanded(child: Text(title, overflow: TextOverflow.ellipsis)),
                             if (isConnected) ...[
                               const SizedBox(width: 8),
                               Container(
@@ -325,10 +324,7 @@ class _MpcPickerDialogState extends State<_MpcPickerDialog> {
                 child: const Text('+ Add new MPC'),
               ),
               if (_busy)
-                const Padding(
-                  padding: EdgeInsets.only(top: 12),
-                  child: LinearProgressIndicator(),
-                ),
+                const Padding(padding: EdgeInsets.only(top: 12), child: LinearProgressIndicator()),
             ],
           ),
         ),
@@ -412,11 +408,23 @@ class _EditMpcDialogState extends State<_EditMpcDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('Edit MPC device'),
-      scrollable: true,
-      content: SizedBox(
-        width: 400,
+    return StudioModal(
+      title: 'Edit MPC device',
+      titleIcon: Icons.router_outlined,
+      width: 420,
+      canClose: !_saving,
+      footer: Row(
+        mainAxisAlignment: MainAxisAlignment.end,
+        children: [
+          TextButton(
+            onPressed: _saving ? null : () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          const SizedBox(width: 8),
+          FilledButton(onPressed: _saving ? null : _save, child: const Text('Save')),
+        ],
+      ),
+      child: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -425,21 +433,21 @@ class _EditMpcDialogState extends State<_EditMpcDialog> {
               enabled: !_saving,
               decoration: const InputDecoration(labelText: 'Display name (optional)'),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 10),
             TextField(
               controller: _hostController,
               enabled: !_saving,
               autocorrect: false,
               decoration: const InputDecoration(labelText: 'Host / IP'),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 10),
             TextField(
               controller: _portController,
               enabled: !_saving,
               keyboardType: TextInputType.number,
               decoration: const InputDecoration(labelText: 'SSH port'),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 10),
             TextField(
               controller: _userController,
               enabled: !_saving,
@@ -449,24 +457,11 @@ class _EditMpcDialogState extends State<_EditMpcDialog> {
             if (_error != null)
               Padding(
                 padding: const EdgeInsets.only(top: 10),
-                child: Text(
-                  _error!,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
-                ),
+                child: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
               ),
           ],
         ),
       ),
-      actions: [
-        TextButton(
-          onPressed: _saving ? null : () => Navigator.pop(context, false),
-          child: const Text('Cancel'),
-        ),
-        FilledButton(
-          onPressed: _saving ? null : _save,
-          child: const Text('Save'),
-        ),
-      ],
     );
   }
 }

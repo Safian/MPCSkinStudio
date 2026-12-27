@@ -5,6 +5,8 @@ import 'dart:ui';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../studio_theme.dart';
+
 /// Subtle dot-grid backdrop for the infinite studio canvas.
 class StudioDotGrid extends StatelessWidget {
   const StudioDotGrid({
@@ -18,10 +20,13 @@ class StudioDotGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = context.studio;
     return ColoredBox(
-      color: dark ? const Color(0xff0a0c10) : const Color(0xffeceff4),
+      color: dark ? StudioTokens.darkTokens.canvasBg : tokens.canvasBg,
       child: CustomPaint(
-        painter: _DotGridPainter(dark: dark),
+        painter: _DotGridPainter(
+          dotColor: dark ? StudioTokens.darkTokens.canvasDot : tokens.canvasDot,
+        ),
         child: child,
       ),
     );
@@ -29,17 +34,15 @@ class StudioDotGrid extends StatelessWidget {
 }
 
 class _DotGridPainter extends CustomPainter {
-  const _DotGridPainter({required this.dark});
+  const _DotGridPainter({required this.dotColor});
 
-  final bool dark;
+  final Color dotColor;
 
   @override
   void paint(Canvas canvas, Size size) {
     const step = 18.0;
     final paint = Paint()
-      ..color = dark
-          ? Colors.white.withValues(alpha: 0.065)
-          : Colors.black.withValues(alpha: 0.08)
+      ..color = dotColor
       ..style = PaintingStyle.fill;
 
     for (double y = step / 2; y < size.height; y += step) {
@@ -50,7 +53,7 @@ class _DotGridPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_DotGridPainter oldDelegate) => oldDelegate.dark != dark;
+  bool shouldRepaint(_DotGridPainter oldDelegate) => oldDelegate.dotColor != dotColor;
 }
 
 /// Procreate / Figma-inspired frosted dark-glass floating HUD capsule.
@@ -70,7 +73,10 @@ class StudioGlassCapsule extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = context.studio;
     final radius = BorderRadius.circular(borderRadius);
+    final bg = dark ? StudioTokens.darkTokens.glassSurface : tokens.glassSurface;
+    final border = dark ? StudioTokens.darkTokens.glassBorder : tokens.glassBorder;
     return DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: radius,
@@ -89,15 +95,9 @@ class StudioGlassCapsule extends StatelessWidget {
           child: Container(
             padding: padding,
             decoration: BoxDecoration(
-              color: dark
-                  ? const Color(0xff161a22).withValues(alpha: 0.86)
-                  : Colors.white.withValues(alpha: 0.90),
+              color: bg,
               borderRadius: radius,
-              border: Border.all(
-                color: dark
-                    ? Colors.white.withValues(alpha: 0.10)
-                    : Colors.black.withValues(alpha: 0.08),
-              ),
+              border: Border.all(color: border),
             ),
             child: child,
           ),
@@ -202,7 +202,7 @@ class StudioModal extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colours = Theme.of(context).colorScheme;
+    final tokens = context.studio;
     final narrow = MediaQuery.sizeOf(context).width < 600;
 
     final body = Column(
@@ -210,57 +210,53 @@ class StudioModal extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 8, 10),
+          padding: EdgeInsets.fromLTRB(tokens.spaceLg, tokens.spaceMd, tokens.spaceSm, 10),
           child: Row(
             children: [
               if (titleIcon != null) ...[
-                Icon(titleIcon, size: 18, color: colours.primary),
-                const SizedBox(width: 8),
+                Icon(titleIcon, size: 18, color: tokens.accent),
+                SizedBox(width: tokens.spaceSm),
               ],
               Expanded(
                 child: Text(
                   title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 15.5,
-                    fontWeight: FontWeight.w700,
-                    color: colours.onSurface,
-                  ),
+                  style: tokens.heading,
                 ),
               ),
               if (headerTrailing != null) ...[
-                const SizedBox(width: 8),
+                SizedBox(width: tokens.spaceSm),
                 headerTrailing!,
               ],
               IconButton(
                 tooltip: 'Close',
                 visualDensity: VisualDensity.compact,
                 onPressed: canClose ? (onClose ?? () => Navigator.of(context).pop()) : null,
-                icon: const Icon(Icons.close, size: 19),
+                icon: Icon(Icons.close, size: tokens.iconMd),
               ),
             ],
           ),
         ),
-        Divider(height: 1, color: colours.outlineVariant),
+        Divider(height: 1, color: tokens.borderSubtle),
         if (narrow || height != null)
           Expanded(
             child: Padding(
-              padding: const EdgeInsets.all(16),
+              padding: EdgeInsets.all(tokens.spaceLg),
               child: child,
             ),
           )
         else
           Flexible(
             child: Padding(
-              padding: const EdgeInsets.all(16),
+              padding: EdgeInsets.all(tokens.spaceLg),
               child: child,
             ),
           ),
         if (footer != null) ...[
-          Divider(height: 1, color: colours.outlineVariant),
+          Divider(height: 1, color: tokens.borderSubtle),
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+            padding: EdgeInsets.fromLTRB(tokens.spaceLg, 10, tokens.spaceLg, tokens.spaceMd),
             child: footer!,
           ),
         ],
@@ -269,16 +265,16 @@ class StudioModal extends StatelessWidget {
 
     if (narrow) {
       return Dialog.fullscreen(
-        backgroundColor: colours.surfaceContainerLow,
+        backgroundColor: tokens.surface1,
         child: SafeArea(child: body),
       );
     }
 
     return Dialog(
-      backgroundColor: colours.surfaceContainer,
+      backgroundColor: tokens.surface3,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: BorderSide(color: colours.outlineVariant),
+        borderRadius: BorderRadius.circular(tokens.radiusLg),
+        side: BorderSide(color: tokens.borderSubtle),
       ),
       clipBehavior: Clip.antiAlias,
       child: SizedBox(

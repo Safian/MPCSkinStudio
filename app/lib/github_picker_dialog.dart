@@ -12,6 +12,7 @@ import 'core/github_exchange.dart';
 import 'github_accounts.dart';
 import 'github_dialog.dart';
 import 'tool_bridge.dart';
+import 'widgets/studio_chrome.dart';
 
 Future<Json?> showGitHubImportPicker(BuildContext context, String projects) => showDialog<Json>(
   context: context,
@@ -133,77 +134,79 @@ class _GitHubPickerDialogState extends State<_GitHubPickerDialog> {
   @override
   Widget build(BuildContext context) {
     final colours = Theme.of(context).colorScheme;
-    return AlertDialog(
-      title: const Text('GitHub repositories'),
-      content: SizedBox(
-        width: 440,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (_loading)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 24),
-                child: Center(child: CircularProgressIndicator()),
-              )
-            else if (_repos.isEmpty)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                child: Text(
-                  'No saved GitHub repositories yet. Add one below using a public URL, PAT, or Web sign-in.',
-                  style: TextStyle(color: colours.onSurfaceVariant),
-                ),
-              )
-            else
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxHeight: 280),
-                child: ListView.separated(
-                  shrinkWrap: true,
-                  itemCount: _repos.length,
-                  separatorBuilder: (_, _) => const Divider(height: 1),
-                  itemBuilder: (_, i) {
-                    final repo = _repos[i];
-                    final branchText = repo.branch.isEmpty ? 'default branch' : repo.branch;
-                    return ListTile(
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-                      leading: const Icon(Icons.cloud_outlined),
-                      title: Text(repo.fullName, maxLines: 1, overflow: TextOverflow.ellipsis),
-                      subtitle: Text('$branchText · ${_authLabel(repo.authMode)}'),
-                      trailing: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          IconButton(
-                            tooltip: 'Edit saved repository',
-                            onPressed: _busy ? null : () => _editRepo(repo),
-                            icon: const Icon(Icons.edit_outlined, size: 19),
-                          ),
-                          IconButton(
-                            tooltip: 'Remove saved repository',
-                            onPressed: _busy ? null : () => _deleteRepo(repo),
-                            icon: const Icon(Icons.delete_outline, size: 19),
-                          ),
-                        ],
-                      ),
-                      onTap: _busy ? null : () => _selectRepo(repo),
-                    );
-                  },
-                ),
-              ),
-            const SizedBox(height: 12),
-            FilledButton.icon(
-              onPressed: _busy ? null : _addNew,
-              icon: const Icon(Icons.add),
-              label: const Text('Add GitHub repository'),
-            ),
-          ],
-        ),
+    return StudioModal(
+      title: 'GitHub repositories',
+      titleIcon: Icons.hub_outlined,
+      width: 480,
+      canClose: !_busy,
+      footer: Row(
+        children: [
+          FilledButton.icon(
+            onPressed: _busy ? null : _addNew,
+            icon: const Icon(Icons.add, size: 17),
+            label: const Text('Add GitHub repository'),
+          ),
+          const Spacer(),
+          TextButton(
+            onPressed: _busy ? null : () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+        ],
       ),
-      actions: [
-        TextButton(
-          onPressed: _busy ? null : () => Navigator.pop(context),
-          child: const Text('Cancel'),
-        ),
-      ],
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (_loading)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 24),
+              child: Center(child: CircularProgressIndicator()),
+            )
+          else if (_repos.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Text(
+                'No saved GitHub repositories yet. Add one below using a public URL, PAT, or Web sign-in.',
+                style: TextStyle(color: colours.onSurfaceVariant),
+              ),
+            )
+          else
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 320),
+              child: ListView.separated(
+                shrinkWrap: true,
+                itemCount: _repos.length,
+                separatorBuilder: (_, _) => const Divider(height: 1),
+                itemBuilder: (_, i) {
+                  final repo = _repos[i];
+                  final branchText = repo.branch.isEmpty ? 'default branch' : repo.branch;
+                  return ListTile(
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+                    leading: const Icon(Icons.cloud_outlined),
+                    title: Text(repo.fullName, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    subtitle: Text('$branchText · ${_authLabel(repo.authMode)}'),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          tooltip: 'Edit saved repository',
+                          onPressed: _busy ? null : () => _editRepo(repo),
+                          icon: const Icon(Icons.edit_outlined, size: 19),
+                        ),
+                        IconButton(
+                          tooltip: 'Remove saved repository',
+                          onPressed: _busy ? null : () => _deleteRepo(repo),
+                          icon: const Icon(Icons.delete_outline, size: 19),
+                        ),
+                      ],
+                    ),
+                    onTap: _busy ? null : () => _selectRepo(repo),
+                  );
+                },
+              ),
+            ),
+        ],
+      ),
     );
   }
 }
@@ -335,7 +338,10 @@ class _AddGitHubRepoDialogState extends State<_AddGitHubRepoDialog> {
       final branch = _branchController.text.trim();
       var token = _tokenController.text.trim();
       final existing = widget.existing;
-      if (_authMode != 'public' && token.isEmpty && existing != null && existing.authMode != 'public') {
+      if (_authMode != 'public' &&
+          token.isEmpty &&
+          existing != null &&
+          existing.authMode != 'public') {
         token = (await readGitHubToken(repoId: existing.id)) ?? '';
       }
       if (_authMode != 'public' && token.isEmpty) {
@@ -384,11 +390,26 @@ class _AddGitHubRepoDialogState extends State<_AddGitHubRepoDialog> {
   @override
   Widget build(BuildContext context) {
     final editing = widget.existing != null;
-    return AlertDialog(
-      title: Text(editing ? 'Edit GitHub repository' : 'Add GitHub repository'),
-      scrollable: true,
-      content: SizedBox(
-        width: 440,
+    return StudioModal(
+      title: editing ? 'Edit GitHub repository' : 'Add GitHub repository',
+      titleIcon: Icons.hub_outlined,
+      width: 480,
+      canClose: !_busy,
+      footer: Row(
+        mainAxisAlignment: MainAxisAlignment.end,
+        children: [
+          TextButton(
+            onPressed: _busy ? null : () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          const SizedBox(width: 8),
+          FilledButton(
+            onPressed: _busy ? null : _saveAndContinue,
+            child: Text(widget.projects == null ? 'Save' : 'Save & import'),
+          ),
+        ],
+      ),
+      child: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -524,24 +545,11 @@ class _AddGitHubRepoDialogState extends State<_AddGitHubRepoDialog> {
             if (_error != null)
               Padding(
                 padding: const EdgeInsets.only(top: 10),
-                child: Text(
-                  _error!,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
-                ),
+                child: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
               ),
           ],
         ),
       ),
-      actions: [
-        TextButton(
-          onPressed: _busy ? null : () => Navigator.pop(context),
-          child: const Text('Cancel'),
-        ),
-        FilledButton(
-          onPressed: _busy ? null : _saveAndContinue,
-          child: Text(widget.projects == null ? 'Save' : 'Save & import'),
-        ),
-      ],
     );
   }
 }
