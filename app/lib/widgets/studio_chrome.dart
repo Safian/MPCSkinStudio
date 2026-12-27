@@ -173,3 +173,119 @@ class StudioSheetChrome extends StatelessWidget {
     );
   }
 }
+
+/// Unified studio modal frame: full-screen sheet on phones (<600px) and
+/// hairline-bordered dark/light studio dialog on tablets/desktops.
+class StudioModal extends StatelessWidget {
+  const StudioModal({
+    super.key,
+    required this.title,
+    required this.child,
+    this.titleIcon,
+    this.headerTrailing,
+    this.footer,
+    this.width = 540,
+    this.height,
+    this.onClose,
+    this.canClose = true,
+  });
+
+  final String title;
+  final IconData? titleIcon;
+  final Widget? headerTrailing;
+  final Widget child;
+  final Widget? footer;
+  final double width;
+  final double? height;
+  final VoidCallback? onClose;
+  final bool canClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final colours = Theme.of(context).colorScheme;
+    final narrow = MediaQuery.sizeOf(context).width < 600;
+
+    final body = Column(
+      mainAxisSize: narrow || height != null ? MainAxisSize.max : MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 8, 10),
+          child: Row(
+            children: [
+              if (titleIcon != null) ...[
+                Icon(titleIcon, size: 18, color: colours.primary),
+                const SizedBox(width: 8),
+              ],
+              Expanded(
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w700,
+                    color: colours.onSurface,
+                  ),
+                ),
+              ),
+              if (headerTrailing != null) ...[
+                const SizedBox(width: 8),
+                headerTrailing!,
+              ],
+              IconButton(
+                tooltip: 'Close',
+                visualDensity: VisualDensity.compact,
+                onPressed: canClose ? (onClose ?? () => Navigator.of(context).pop()) : null,
+                icon: const Icon(Icons.close, size: 19),
+              ),
+            ],
+          ),
+        ),
+        Divider(height: 1, color: colours.outlineVariant),
+        if (narrow || height != null)
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: child,
+            ),
+          )
+        else
+          Flexible(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: child,
+            ),
+          ),
+        if (footer != null) ...[
+          Divider(height: 1, color: colours.outlineVariant),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+            child: footer!,
+          ),
+        ],
+      ],
+    );
+
+    if (narrow) {
+      return Dialog.fullscreen(
+        backgroundColor: colours.surfaceContainerLow,
+        child: SafeArea(child: body),
+      );
+    }
+
+    return Dialog(
+      backgroundColor: colours.surfaceContainer,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(color: colours.outlineVariant),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: SizedBox(
+        width: width,
+        height: height,
+        child: body,
+      ),
+    );
+  }
+}

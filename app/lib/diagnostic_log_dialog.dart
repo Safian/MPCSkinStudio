@@ -5,11 +5,10 @@ import 'package:material_ui/material_ui.dart';
 
 import 'core/studio_log.dart';
 import 'state/ui_effect_cubit.dart';
+import 'widgets/studio_chrome.dart';
 
-Future<void> showDiagnosticLog(BuildContext context) => showDialog<void>(
-  context: context,
-  builder: (_) => const _DiagnosticLogDialog(),
-);
+Future<void> showDiagnosticLog(BuildContext context) =>
+    showDialog<void>(context: context, builder: (_) => const _DiagnosticLogDialog());
 
 enum _LogFilter {
   all('All'),
@@ -75,100 +74,92 @@ class _DiagnosticLogDialogState extends State<_DiagnosticLogDialog> {
     final entries = StudioLog.filtered(errorsOnly: _filter.errorsOnly, tags: _filter.tags);
     final colors = Theme.of(context).colorScheme;
     final dark = Theme.of(context).brightness == Brightness.dark;
-    return AlertDialog(
-      title: Row(
+    return StudioModal(
+      title: 'Diagnostic log',
+      titleIcon: Icons.receipt_long_outlined,
+      width: 580,
+      height: 460,
+      headerTrailing: Text(
+        '${StudioLog.length}/${StudioLog.maxEntries}',
+        style: Theme.of(context).textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),
+      ),
+      footer: Row(
         children: [
-          const Icon(Icons.receipt_long_outlined, size: 20),
-          const SizedBox(width: 8),
-          const Expanded(child: Text('Diagnostic log')),
-          Text(
-            '${StudioLog.length}/${StudioLog.maxEntries}',
-            style: Theme.of(context).textTheme.bodySmall,
+          TextButton(
+            onPressed: StudioLog.length == 0 ? null : StudioLog.clear,
+            child: const Text('Clear'),
+          ),
+          const Spacer(),
+          FilledButton.icon(
+            onPressed: () => _copy(entries),
+            icon: Icon(_copied ? Icons.check : Icons.copy, size: 16),
+            label: Text(_copied ? 'Copied' : 'Copy'),
           ),
         ],
       ),
-      content: SizedBox(
-        width: 560,
-        height: 400,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  for (final filter in _LogFilter.values)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 6),
-                      child: ChoiceChip(
-                        label: Text(filter.label),
-                        selected: _filter == filter,
-                        visualDensity: VisualDensity.compact,
-                        onSelected: (_) => setState(() {
-                          _filter = filter;
-                          _copied = false;
-                        }),
-                      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (final filter in _LogFilter.values)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: ChoiceChip(
+                      label: Text(filter.label),
+                      selected: _filter == filter,
+                      visualDensity: VisualDensity.compact,
+                      onSelected: (_) => setState(() {
+                        _filter = filter;
+                        _copied = false;
+                      }),
                     ),
-                ],
-              ),
+                  ),
+              ],
             ),
-            const SizedBox(height: 8),
-            Expanded(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: dark ? const Color(0xff111317) : colors.surfaceContainerHighest,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: colors.outlineVariant),
-                ),
-                child: entries.isEmpty
-                    ? const Center(child: Text('No log entries yet.'))
-                    : ListView.builder(
-                        reverse: true,
-                        padding: const EdgeInsets.all(8),
-                        itemCount: entries.length,
-                        itemBuilder: (_, index) {
-                          final entry = entries[entries.length - 1 - index];
-                          final color = switch (entry.level) {
-                            StudioLogLevel.error => colors.error,
-                            StudioLogLevel.warn =>
-                              dark ? const Color(0xffffcf83) : const Color(0xff8a4b00),
-                            StudioLogLevel.info => colors.onSurface,
-                          };
-                          return Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 2),
-                            child: SelectableText(
-                              entry.format(),
-                              style: TextStyle(
-                                fontFamily: 'monospace',
-                                fontSize: 11,
-                                height: 1.3,
-                                color: color,
-                              ),
+          ),
+          const SizedBox(height: 10),
+          Expanded(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: dark ? const Color(0xff0b0d11) : colors.surfaceContainerHighest,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: colors.outlineVariant),
+              ),
+              child: entries.isEmpty
+                  ? const Center(child: Text('No log entries yet.'))
+                  : ListView.builder(
+                      reverse: true,
+                      padding: const EdgeInsets.all(10),
+                      itemCount: entries.length,
+                      itemBuilder: (_, index) {
+                        final entry = entries[entries.length - 1 - index];
+                        final color = switch (entry.level) {
+                          StudioLogLevel.error => colors.error,
+                          StudioLogLevel.warn =>
+                            dark ? const Color(0xffffcf83) : const Color(0xff8a4b00),
+                          StudioLogLevel.info => colors.onSurface,
+                        };
+                        return Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 2),
+                          child: SelectableText(
+                            entry.format(),
+                            style: TextStyle(
+                              fontFamily: 'monospace',
+                              fontSize: 11,
+                              height: 1.35,
+                              color: color,
                             ),
-                          );
-                        },
-                      ),
-              ),
+                          ),
+                        );
+                      },
+                    ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
-      actions: [
-        TextButton(
-          onPressed: StudioLog.length == 0 ? null : StudioLog.clear,
-          child: const Text('Clear'),
-        ),
-        FilledButton.tonalIcon(
-          onPressed: () => _copy(entries),
-          icon: Icon(_copied ? Icons.check : Icons.copy, size: 16),
-          label: Text(_copied ? 'Copied' : 'Copy'),
-        ),
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Close'),
-        ),
-      ],
     );
   }
 }

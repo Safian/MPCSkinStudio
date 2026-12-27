@@ -19,6 +19,7 @@ import 'diagnostic_log_dialog.dart';
 import 'image_candidate.dart';
 import 'platform/platform_info.dart';
 import 'platform/skin_store_default.dart';
+import 'widgets/studio_chrome.dart';
 
 final issueScreenshotKey = GlobalKey();
 const _defaultTitle = 'Issue';
@@ -295,119 +296,174 @@ class _IssueReporterState extends State<_IssueReporter> {
   @override
   Widget build(BuildContext context) => PopScope(
     canPop: !busy,
-    child: AlertDialog(
-      title: const Text('Report a Studio issue'),
-      content: SizedBox(
-        width: 520,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (drafts.isNotEmpty) ...[
-                DropdownButton<String>(
-                  isExpanded: true,
-                  value: drafts.containsKey(selected) ? selected : null,
-                  hint: const Text('Open a local draft'),
-                  items: [
-                    for (final item in drafts.entries)
-                      DropdownMenuItem(
-                        value: item.key,
-                        child: Text(item.value, overflow: TextOverflow.ellipsis),
-                      ),
+    child: StudioModal(
+      title: 'Report a Studio issue',
+      titleIcon: Icons.bug_report_outlined,
+      width: 540,
+      canClose: !busy,
+      footer: Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        alignment: WrapAlignment.end,
+        children: [
+          TextButton(
+            onPressed: busy ? null : () => run(exportReport),
+            child: const Text('Export file'),
+          ),
+          OutlinedButton(
+            onPressed: busy ? null : () => run(openGitHub),
+            child: const Text('Open GitHub'),
+          ),
+          FilledButton(
+            onPressed: busy ? null : () => run(save),
+            child: const Text('Save locally'),
+          ),
+        ],
+      ),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (drafts.isNotEmpty) ...[
+              Row(
+                children: [
+                  Expanded(
+                    child: DropdownButtonFormField<String>(
+                      isExpanded: true,
+                      initialValue: drafts.containsKey(selected) ? selected : null,
+                      decoration: const InputDecoration(hintText: 'Open a local draft'),
+                      items: [
+                        for (final item in drafts.entries)
+                          DropdownMenuItem(
+                            value: item.key,
+                            child: Text(item.value, overflow: TextOverflow.ellipsis),
+                          ),
+                      ],
+                      onChanged: busy
+                          ? null
+                          : (path) {
+                              if (path != null) run(() => openDraft(path));
+                            },
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  TextButton(
+                    onPressed: busy
+                        ? null
+                        : () => setState(() {
+                            selected = null;
+                            title.text = _defaultTitle;
+                            details.clear();
+                            screenshot = widget.screenshot;
+                            status = null;
+                          }),
+                    child: const Text('New'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+            ],
+            TextField(
+              controller: title,
+              enabled: !busy,
+              maxLength: 160,
+              decoration: const InputDecoration(labelText: 'Title'),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: details,
+              enabled: !busy,
+              minLines: 3,
+              maxLines: 7,
+              maxLength: 6000,
+              decoration: const InputDecoration(
+                labelText: 'Description',
+                hintText: 'Steps to reproduce, what happened, and what you expected',
+              ),
+            ),
+            const SizedBox(height: 8),
+            if (screenshot != null)
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: Theme.of(context).colorScheme.surfaceContainerLowest,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
+                ),
+                child: Column(
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(6),
+                      child: Image.memory(screenshot!, height: 110, fit: BoxFit.contain),
+                    ),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 6,
+                      children: [
+                        TextButton(
+                          onPressed: busy ? null : () => run(attachScreenshot),
+                          child: const Text('Replace'),
+                        ),
+                        TextButton(
+                          onPressed: busy ? null : () => run(exportScreenshot),
+                          child: const Text('Save PNG'),
+                        ),
+                        TextButton(
+                          onPressed: busy ? null : () => setState(() => screenshot = null),
+                          child: const Text('Remove'),
+                        ),
+                      ],
+                    ),
                   ],
-                  onChanged: busy
-                      ? null
-                      : (path) {
-                          if (path != null) run(() => openDraft(path));
-                        },
                 ),
-                TextButton(
-                  onPressed: busy
-                      ? null
-                      : () => setState(() {
-                          selected = null;
-                          title.text = _defaultTitle;
-                          details.clear();
-                          screenshot = widget.screenshot;
-                          status = null;
-                        }),
-                  child: const Text('New report'),
-                ),
-              ],
-              TextField(
-                controller: title,
-                enabled: !busy,
-                maxLength: 160,
-                decoration: const InputDecoration(labelText: 'Title'),
-              ),
-              TextField(
-                controller: details,
-                enabled: !busy,
-                minLines: 3,
-                maxLines: 7,
-                maxLength: 6000,
-                decoration: const InputDecoration(
-                  labelText: 'Description',
-                  hintText: 'Steps to reproduce, what happened, and what you expected',
-                ),
-              ),
-              if (screenshot != null)
-                Image.memory(screenshot!, height: 110, fit: BoxFit.contain)
-              else if (widget.screenshot == null)
-                const Text('A screen capture is unavailable. You can choose an image.'),
-
+              )
+            else
               Wrap(
                 spacing: 8,
                 children: [
-                  TextButton(
+                  OutlinedButton.icon(
                     onPressed: busy ? null : () => run(attachScreenshot),
-                    child: const Text('Choose screenshot'),
+                    icon: const Icon(Icons.image_outlined, size: 16),
+                    label: const Text('Choose screenshot'),
                   ),
-                  TextButton.icon(
+                  OutlinedButton.icon(
                     onPressed: busy ? null : () => showDiagnosticLog(context),
                     icon: const Icon(Icons.receipt_long_outlined, size: 16),
                     label: const Text('Diagnostic log'),
                   ),
-                  if (screenshot != null) ...[
-                    TextButton(
-                      onPressed: busy ? null : () => run(exportScreenshot),
-                      child: const Text('Save PNG'),
-                    ),
-                    TextButton(
-                      onPressed: busy ? null : () => setState(() => screenshot = null),
-                      child: const Text('Remove'),
-                    ),
-                  ],
                 ],
               ),
-              if (screenshot != null)
-                Text(
-                  _clipboardSupported
-                      ? 'Open GitHub form copies the screenshot. Paste it into the description before submitting.'
-                      : 'Use Save PNG, then attach it in the GitHub form.',
+            if (screenshot != null) ...[
+              const SizedBox(height: 6),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: busy ? null : () => showDiagnosticLog(context),
+                  icon: const Icon(Icons.receipt_long_outlined, size: 16),
+                  label: const Text('Diagnostic log'),
                 ),
-              if (status != null) Text(status!),
-              if (busy) const LinearProgressIndicator(),
+              ),
+              Text(
+                _clipboardSupported
+                    ? 'Open GitHub copies the screenshot. Paste it into the description before submitting.'
+                    : 'Use Save PNG, then attach it in the GitHub form.',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
             ],
-          ),
+            if (status != null) ...[
+              const SizedBox(height: 8),
+              Text(status!, style: Theme.of(context).textTheme.bodySmall),
+            ],
+            if (busy) ...[
+              const SizedBox(height: 8),
+              const LinearProgressIndicator(),
+            ],
+          ],
         ),
       ),
-      actions: [
-        TextButton(
-          onPressed: busy ? null : () => Navigator.pop(context),
-          child: const Text('Close'),
-        ),
-        TextButton(
-          onPressed: busy ? null : () => run(exportReport),
-          child: const Text('Export report file'),
-        ),
-        OutlinedButton(
-          onPressed: busy ? null : () => run(openGitHub),
-          child: const Text('Open GitHub form'),
-        ),
-        FilledButton(onPressed: busy ? null : () => run(save), child: const Text('Save locally')),
-      ],
     ),
   );
 }

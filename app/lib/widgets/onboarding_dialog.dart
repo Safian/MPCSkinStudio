@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../ai_connection.dart';
 import '../studio_vault.dart';
 import 'add_project_dialog.dart';
+import 'studio_chrome.dart';
 
 /// Persists whether the user has completed or dismissed first-open onboarding.
 class OnboardingPrefs {
@@ -176,94 +177,87 @@ class _OnboardingDialogState extends State<_OnboardingDialog> {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
 
-    return AlertDialog(
-      title: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+    return StudioModal(
+      title: _stepTitle,
+      width: 540,
+      canClose: !_busyAction,
+      headerTrailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(
-                  color: colors.primaryContainer,
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
-                  'Step ${_step + 1} of $_totalSteps',
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    color: colors.onPrimaryContainer,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+            decoration: BoxDecoration(
+              color: colors.primaryContainer,
+              borderRadius: BorderRadius.circular(999),
+            ),
+            child: Text(
+              '${_step + 1}/$_totalSteps',
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: colors.onPrimaryContainer,
+                fontWeight: FontWeight.w700,
               ),
-              const Spacer(),
-              for (var i = 0; i < _totalSteps; i++) ...[
-                if (i > 0) const SizedBox(width: 6),
-                Container(
-                  width: i == _step ? 18 : 8,
-                  height: 8,
-                  decoration: BoxDecoration(
-                    color: i <= _step ? colors.primary : colors.outlineVariant,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                ),
-              ],
-            ],
+            ),
           ),
-          const SizedBox(height: 12),
-          Text(_stepTitle),
         ],
       ),
-      content: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 520),
-        child: SingleChildScrollView(
-          child: switch (_step) {
-            0 => _ConnectionsStep(
-              showMpc: widget.showMpc && widget.onAddMpc != null,
-              showGitHub: widget.showGitHub && widget.onAddGitHub != null,
-              mpcCount: _mpcCount,
-              gitHubCount: _gitHubCount,
-              busy: _busyAction,
-              onAddMpc: widget.onAddMpc == null ? null : () => _runAction(widget.onAddMpc!),
-              onAddGitHub: widget.onAddGitHub == null
-                  ? null
-                  : () => _runAction(widget.onAddGitHub!),
+      footer: Row(
+        children: [
+          for (var i = 0; i < _totalSteps; i++) ...[
+            if (i > 0) const SizedBox(width: 5),
+            Container(
+              width: i == _step ? 18 : 7,
+              height: 7,
+              decoration: BoxDecoration(
+                color: i <= _step ? colors.primary : colors.outlineVariant,
+                borderRadius: BorderRadius.circular(999),
+              ),
             ),
-            1 => _AiAgentStep(
-              onConfigure: () => _runAction(() => showAiSettings(context)),
-              busy: _busyAction,
+          ],
+          const Spacer(),
+          if (_step > 0) ...[
+            OutlinedButton(
+              onPressed: _busyAction ? null : () => setState(() => _step--),
+              child: const Text('Back'),
             ),
-            _ => _WelcomeStep(
-              showFolder: widget.showFolder,
-              showGitHub: widget.showGitHub && widget.onAddGitHub != null,
-              showMpc: widget.showMpc && widget.onAddMpc != null,
-              onPick: widget.canImport ? (c) => Navigator.of(context).pop(c) : null,
+            const SizedBox(width: 8),
+          ],
+          if (_step < _totalSteps - 1)
+            FilledButton(
+              onPressed: _busyAction ? null : () => setState(() => _step++),
+              child: const Text('Next'),
+            )
+          else
+            FilledButton(
+              onPressed: _busyAction ? null : () => Navigator.of(context).pop(),
+              child: const Text('Get started'),
             ),
-          },
-        ),
+        ],
       ),
-      actions: [
-        TextButton(
-          onPressed: _busyAction ? null : () => Navigator.of(context).pop(),
-          child: const Text('Close'),
-        ),
-        if (_step > 0)
-          OutlinedButton(
-            onPressed: _busyAction ? null : () => setState(() => _step--),
-            child: const Text('Back'),
+      child: SingleChildScrollView(
+        child: switch (_step) {
+          0 => _ConnectionsStep(
+            showMpc: widget.showMpc && widget.onAddMpc != null,
+            showGitHub: widget.showGitHub && widget.onAddGitHub != null,
+            mpcCount: _mpcCount,
+            gitHubCount: _gitHubCount,
+            busy: _busyAction,
+            onAddMpc: widget.onAddMpc == null ? null : () => _runAction(widget.onAddMpc!),
+            onAddGitHub: widget.onAddGitHub == null
+                ? null
+                : () => _runAction(widget.onAddGitHub!),
           ),
-        if (_step < _totalSteps - 1)
-          FilledButton(
-            onPressed: _busyAction ? null : () => setState(() => _step++),
-            child: const Text('Next'),
-          )
-        else
-          FilledButton(
-            onPressed: _busyAction ? null : () => Navigator.of(context).pop(),
-            child: const Text('Get started'),
+          1 => _AiAgentStep(
+            onConfigure: () => _runAction(() => showAiSettings(context)),
+            busy: _busyAction,
           ),
-      ],
+          _ => _WelcomeStep(
+            showFolder: widget.showFolder,
+            showGitHub: widget.showGitHub && widget.onAddGitHub != null,
+            showMpc: widget.showMpc && widget.onAddMpc != null,
+            onPick: widget.canImport ? (c) => Navigator.of(context).pop(c) : null,
+          ),
+        },
+      ),
     );
   }
 }
