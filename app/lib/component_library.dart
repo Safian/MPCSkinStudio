@@ -4,7 +4,9 @@ import 'package:material_ui/material_ui.dart';
 
 import 'display_names.dart';
 import 'document.dart';
+import 'studio_theme.dart';
 import 'tool_bridge.dart';
+import 'widgets/studio_chrome.dart';
 
 Future<void> showComponentLibrary(
   BuildContext context,
@@ -181,64 +183,70 @@ class _SharedComponentsState extends State<_SharedComponents> {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = context.studio;
     final terms = query.split(RegExp(r'\s+'));
     final rows = query.isEmpty
         ? widget.rows
         : widget.rows.where((row) => terms.every(searchIndex[row['name']]!.contains)).toList();
-    return AlertDialog(
-      title: const Text('Shared components'),
-      content: SizedBox(
-        width: 520,
-        height: 480,
-        child: Column(
-          children: [
-            TextField(
-              controller: search,
-              autofocus: true,
-              decoration: InputDecoration(
-                isDense: true,
-                prefixIcon: const Icon(Icons.search, size: 18),
-                hintText: 'Search components and parts',
-                suffixIcon: search.text.isEmpty
-                    ? null
-                    : IconButton(
-                        tooltip: 'Clear search',
-                        icon: const Icon(Icons.clear, size: 16),
-                        onPressed: () => setState(() {
-                          search.clear();
-                          query = '';
-                        }),
-                      ),
-              ),
-              onSubmitted: (value) {
-                if (query.isEmpty || value.trim().toLowerCase() != query) return;
-                final exact = rows.where((row) => labels[row['name']]!.toLowerCase() == query);
-                final row = rows.length == 1 ? rows.single : exact.singleOrNull;
-                final variant = row == null ? null : widget.variants[row['name']];
-                if (variant != null) Navigator.pop(context, variant);
-              },
-              onChanged: (value) => setState(() => query = value.trim().toLowerCase()),
-            ),
-            const SizedBox(height: 8),
-            Expanded(
-              child: rows.isEmpty
-                  ? Center(
-                      child: Text(
-                        widget.rows.isEmpty
-                            ? 'Select layers and choose Create component in Properties.'
-                            : 'No matching components.',
-                      ),
-                    )
-                  : ListView.builder(
-                      key: ValueKey(query),
-                      itemCount: rows.length,
-                      itemBuilder: (_, i) => _component(rows[i]),
+    return StudioModal(
+      title: 'Shared components',
+      titleIcon: Icons.widgets_outlined,
+      width: 520,
+      height: 560,
+      footer: Row(
+        mainAxisAlignment: MainAxisAlignment.end,
+        children: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close')),
+        ],
+      ),
+      child: Column(
+        children: [
+          TextField(
+            controller: search,
+            autofocus: true,
+            decoration: InputDecoration(
+              isDense: true,
+              prefixIcon: const Icon(Icons.search, size: 18),
+              hintText: 'Search components and parts',
+              suffixIcon: search.text.isEmpty
+                  ? null
+                  : IconButton(
+                      tooltip: 'Clear search',
+                      icon: const Icon(Icons.clear, size: 16),
+                      onPressed: () => setState(() {
+                        search.clear();
+                        query = '';
+                      }),
                     ),
             ),
-          ],
-        ),
+            onSubmitted: (value) {
+              if (query.isEmpty || value.trim().toLowerCase() != query) return;
+              final exact = rows.where((row) => labels[row['name']]!.toLowerCase() == query);
+              final row = rows.length == 1 ? rows.single : exact.singleOrNull;
+              final variant = row == null ? null : widget.variants[row['name']];
+              if (variant != null) Navigator.pop(context, variant);
+            },
+            onChanged: (value) => setState(() => query = value.trim().toLowerCase()),
+          ),
+          SizedBox(height: tokens.spaceSm),
+          Expanded(
+            child: rows.isEmpty
+                ? Center(
+                    child: Text(
+                      widget.rows.isEmpty
+                          ? 'Select layers and choose Create component in Properties.'
+                          : 'No matching components.',
+                      style: tokens.caption,
+                    ),
+                  )
+                : ListView.builder(
+                    key: ValueKey(query),
+                    itemCount: rows.length,
+                    itemBuilder: (_, i) => _component(rows[i]),
+                  ),
+          ),
+        ],
       ),
-      actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close'))],
     );
   }
 }

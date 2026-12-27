@@ -2,9 +2,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'package:material_ui/material_ui.dart';
 
-import 'document.dart';
 import 'canvas.dart';
+import 'document.dart';
+import 'studio_theme.dart';
 import 'tool_bridge.dart';
+import 'widgets/studio_chrome.dart';
 
 class PaletteEditor extends StatefulWidget {
   const PaletteEditor({super.key, required this.palette});
@@ -28,6 +30,7 @@ class _PaletteEditorState extends State<PaletteEditor> {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = context.studio;
     final reference = widget.palette['reference'] as Json? ?? {};
     final roles = draft.keys.where((k) => k.toLowerCase().contains(query.toLowerCase())).toList()
       ..sort();
@@ -36,80 +39,89 @@ class _PaletteEditorState extends State<PaletteEditor> {
         if (entry.value != original[entry.key])
           {'op': 'setPaletteRole', 'role': entry.key, 'value': entry.value},
     ];
-    return AlertDialog(
-      title: const Text('Theme palette'),
-      content: SizedBox(
-        width: 650,
-        height: 480,
-        child: Column(
-          children: [
-            const Text(
-              'Edit shared colour roles. Use Build generated artwork for a separate native export.',
+    return StudioModal(
+      title: 'Theme palette',
+      titleIcon: Icons.palette_outlined,
+      width: 650,
+      height: 560,
+      footer: Row(
+        mainAxisAlignment: MainAxisAlignment.end,
+        children: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+          SizedBox(width: tokens.spaceSm),
+          FilledButton(
+            onPressed: edits.isEmpty ? null : () => Navigator.pop(context, edits),
+            child: Text('Apply (${edits.length})'),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'Edit shared colour roles. Use Build generated artwork for a separate native export.',
+            style: tokens.caption,
+          ),
+          SizedBox(height: tokens.spaceSm),
+          TextField(
+            decoration: const InputDecoration(
+              prefixIcon: Icon(Icons.search),
+              hintText: 'Search colours',
             ),
-            TextField(
-              decoration: const InputDecoration(
-                prefixIcon: Icon(Icons.search),
-                hintText: 'Search colours',
-              ),
-              onChanged: (v) => setState(() => query = v.trim()),
-              onSubmitted: (_) {
-                if (roles.length == 1) editRole(roles.single);
-              },
-            ),
-            if ((widget.palette['presets'] as List? ?? []).isNotEmpty)
-              Wrap(
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  const Text('Replace with preset:'),
-                  for (final name in (widget.palette['presets'] as List? ?? []).cast<String>())
-                    TextButton(
-                      onPressed: () => Navigator.pop(context, <Json>[
-                        {'op': 'setPalettePreset', 'preset': name},
-                      ]),
-                      child: Text(name),
-                    ),
-                ],
-              ),
-            Expanded(
-              child: ListView.builder(
-                itemCount: roles.length,
-                itemBuilder: (_, i) {
-                  final role = roles[i];
-                  final before = original[role].toString(), after = draft[role].toString();
-                  return ListTile(
-                    dense: true,
-                    leading: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        _swatch(before),
-                        const Icon(Icons.arrow_right, size: 14),
-                        _swatch(after),
-                      ],
-                    ),
-                    title: Text(role),
-                    subtitle: Text(before == after ? after : '$before → $after'),
-                    trailing: IconButton(
-                      tooltip: 'Reset role to reference',
-                      onPressed: reference.containsKey(role) && reference[role] != draft[role]
-                          ? () => setState(() => draft[role] = reference[role])
-                          : null,
-                      icon: const Icon(Icons.restart_alt),
-                    ),
-                    onTap: () => editRole(role),
-                  );
-                },
-              ),
+            onChanged: (v) => setState(() => query = v.trim()),
+            onSubmitted: (_) {
+              if (roles.length == 1) editRole(roles.single);
+            },
+          ),
+          if ((widget.palette['presets'] as List? ?? []).isNotEmpty) ...[
+            SizedBox(height: tokens.spaceSm),
+            Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text('Replace with preset:', style: tokens.caption),
+                for (final name in (widget.palette['presets'] as List? ?? []).cast<String>())
+                  TextButton(
+                    onPressed: () => Navigator.pop(context, <Json>[
+                      {'op': 'setPalettePreset', 'preset': name},
+                    ]),
+                    child: Text(name),
+                  ),
+              ],
             ),
           ],
-        ),
+          SizedBox(height: tokens.spaceSm),
+          Expanded(
+            child: ListView.builder(
+              itemCount: roles.length,
+              itemBuilder: (_, i) {
+                final role = roles[i];
+                final before = original[role].toString(), after = draft[role].toString();
+                return ListTile(
+                  dense: true,
+                  leading: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _swatch(before),
+                      const Icon(Icons.arrow_right, size: 14),
+                      _swatch(after),
+                    ],
+                  ),
+                  title: Text(role),
+                  subtitle: Text(before == after ? after : '$before → $after'),
+                  trailing: IconButton(
+                    tooltip: 'Reset role to reference',
+                    onPressed: reference.containsKey(role) && reference[role] != draft[role]
+                        ? () => setState(() => draft[role] = reference[role])
+                        : null,
+                    icon: const Icon(Icons.restart_alt),
+                  ),
+                  onTap: () => editRole(role),
+                );
+              },
+            ),
+          ),
+        ],
       ),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-        FilledButton(
-          onPressed: edits.isEmpty ? null : () => Navigator.pop(context, edits),
-          child: Text('Apply (${edits.length})'),
-        ),
-      ],
     );
   }
 
@@ -142,40 +154,53 @@ class _PaletteHexDialogState extends State<PaletteHexDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = context.studio;
     final hex = controller.text.trim().replaceFirst(RegExp(r'^#'), '').toLowerCase();
     final valid = RegExp(r'^[0-9a-f]{6}$').hasMatch(hex);
     void submit() {
       if (valid) Navigator.pop(context, '#$hex');
     }
 
-    return AlertDialog(
-      scrollable: true,
-      title: Text(widget.role),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
+    return StudioModal(
+      title: widget.role,
+      titleIcon: Icons.colorize_outlined,
+      width: 420,
+      footer: Row(
+        mainAxisAlignment: MainAxisAlignment.end,
         children: [
-          Container(
-            width: 100,
-            height: 65,
-            color: valid ? skinColor('ff$hex') : Colors.transparent,
-          ),
-          TextField(
-            controller: controller,
-            autofocus: true,
-            onChanged: (_) => setState(() {}),
-            onSubmitted: (_) => submit(),
-            decoration: InputDecoration(
-              labelText: 'Hex colour',
-              hintText: '#8090ff',
-              errorText: valid ? null : 'Enter six hex digits, e.g. #8090ff.',
-            ),
-          ),
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+          SizedBox(width: tokens.spaceSm),
+          FilledButton(onPressed: valid ? submit : null, child: const Text('Apply')),
         ],
       ),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-        FilledButton(onPressed: valid ? submit : null, child: const Text('Apply')),
-      ],
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 100,
+              height: 65,
+              decoration: BoxDecoration(
+                color: valid ? skinColor('ff$hex') : Colors.transparent,
+                borderRadius: BorderRadius.circular(tokens.radiusSm),
+                border: Border.all(color: tokens.borderSubtle),
+              ),
+            ),
+            SizedBox(height: tokens.spaceMd),
+            TextField(
+              controller: controller,
+              autofocus: true,
+              onChanged: (_) => setState(() {}),
+              onSubmitted: (_) => submit(),
+              decoration: InputDecoration(
+                labelText: 'Hex colour',
+                hintText: '#8090ff',
+                errorText: valid ? null : 'Enter six hex digits, e.g. #8090ff.',
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -425,21 +450,31 @@ class _TextDialogState extends State<_TextDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    scrollable: true,
-    title: Text(widget.title),
-    content: TextField(
-      controller: controller,
-      autofocus: true,
-      onChanged: (_) {
-        if (error != null) setState(() => error = null);
-      },
-      onSubmitted: (_) => submit(),
-      decoration: InputDecoration(hintText: widget.hint, errorText: error, errorMaxLines: 3),
-    ),
-    actions: [
-      TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-      FilledButton(onPressed: submit, child: const Text('OK')),
-    ],
-  );
+  Widget build(BuildContext context) {
+    final tokens = context.studio;
+    return StudioModal(
+      title: widget.title,
+      titleIcon: Icons.edit_outlined,
+      width: 420,
+      footer: Row(
+        mainAxisAlignment: MainAxisAlignment.end,
+        children: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+          SizedBox(width: tokens.spaceSm),
+          FilledButton(onPressed: submit, child: const Text('OK')),
+        ],
+      ),
+      child: SingleChildScrollView(
+        child: TextField(
+          controller: controller,
+          autofocus: true,
+          onChanged: (_) {
+            if (error != null) setState(() => error = null);
+          },
+          onSubmitted: (_) => submit(),
+          decoration: InputDecoration(hintText: widget.hint, errorText: error, errorMaxLines: 3),
+        ),
+      ),
+    );
+  }
 }

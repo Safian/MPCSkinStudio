@@ -14,7 +14,9 @@ import 'package:path/path.dart' as p;
 import 'ai_provider.dart';
 import 'ai_settings.dart';
 import 'image_candidate.dart';
+import 'studio_theme.dart';
 import 'tool_bridge.dart';
+import 'widgets/studio_chrome.dart';
 
 class ArtworkRepair extends StatefulWidget {
   const ArtworkRepair({
@@ -194,10 +196,16 @@ class _ArtworkRepairState extends State<ArtworkRepair> {
         : Image.memory(previews[path]!, fit: BoxFit.contain);
     showDialog<void>(
       context: context,
-      builder: (c) => AlertDialog(
-        title: Text(path),
-        content: SizedBox(width: 700, height: 460, child: InteractiveViewer(child: image)),
-        actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('Close'))],
+      builder: (c) => StudioModal(
+        title: path,
+        titleIcon: Icons.image_outlined,
+        width: 700,
+        height: 520,
+        footer: Row(
+          mainAxisAlignment: MainAxisAlignment.end,
+          children: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('Close'))],
+        ),
+        child: InteractiveViewer(child: image),
       ),
     );
   }
@@ -260,71 +268,105 @@ class _ArtworkRepairState extends State<ArtworkRepair> {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = context.studio;
     final auto = slots
         .where((s) => s['automatic'] == true && !replacements.containsKey(s['path']))
         .length;
-    return AlertDialog(
-      title: const Text('Repair missing artwork'),
-      content: SizedBox(
-        width: 760,
-        height: 590,
-        child: Column(
-          children: [
-            const Text(
-              'Generate missing static assets from the layout, or supply the original state-dependent bitmap. Review each candidate. Source files remain unchanged.',
-            ),
-            Row(
-              children: [
-                DropdownButton<String>(
-                  value: cloud?.name ?? 'local',
-                  onChanged: busy ? null : (v) => setState(() => cloud = CloudAi.fromName(v)),
-                  items: [
-                    for (final service in cloudKeys.keys)
-                      DropdownMenuItem(value: service.name, child: Text(service.label)),
-                    const DropdownMenuItem(value: 'local', child: Text('Local / advanced')),
-                  ],
-                ),
-                if (cloud != null) ...[
-                  Expanded(
-                    child: TextField(
-                      controller: cloudKeys[cloud],
-                      enabled: !busy,
-                      obscureText: true,
-                      decoration: InputDecoration(labelText: '${cloud!.label} API key'),
-                    ),
-                  ),
-                  TextButton(onPressed: busy ? null : saveKey, child: const Text('Save key')),
-                ],
-              ],
-            ),
-            if (cloud == null) ...[
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: url,
-                      enabled: !busy,
-                      decoration: const InputDecoration(labelText: 'Image endpoint'),
-                    ),
-                  ),
-                  Expanded(
-                    child: TextField(
-                      controller: model,
-                      enabled: !busy,
-                      decoration: const InputDecoration(labelText: 'Model ID'),
-                    ),
-                  ),
-                  Expanded(
-                    child: TextField(
-                      controller: key,
-                      enabled: !busy,
-                      obscureText: true,
-                      decoration: const InputDecoration(labelText: 'API key (optional)'),
-                    ),
-                  ),
+    return StudioModal(
+      title: 'Repair missing artwork',
+      titleIcon: Icons.auto_fix_high_outlined,
+      width: 760,
+      height: 640,
+      canClose: !busy,
+      footer: Row(
+        mainAxisAlignment: MainAxisAlignment.end,
+        children: [
+          if (active != null) ...[
+            TextButton(onPressed: cancelGeneration, child: const Text('Cancel generation')),
+            SizedBox(width: tokens.spaceSm),
+          ],
+          TextButton(
+            onPressed: busy ? null : () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          SizedBox(width: tokens.spaceSm),
+          FilledButton(
+            onPressed: busy || replacements.length != slots.length
+                ? null
+                : staged == null
+                ? apply
+                : () => Navigator.pop(context, staged),
+            child: Text(staged == null ? 'Stage repair and preview' : 'Approve repair and open'),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'Generate missing static assets from the layout, or supply the original state-dependent bitmap. Review each candidate. Source files remain unchanged.',
+            style: tokens.caption,
+          ),
+          SizedBox(height: tokens.spaceSm),
+          Row(
+            children: [
+              DropdownButton<String>(
+                value: cloud?.name ?? 'local',
+                onChanged: busy ? null : (v) => setState(() => cloud = CloudAi.fromName(v)),
+                items: [
+                  for (final service in cloudKeys.keys)
+                    DropdownMenuItem(value: service.name, child: Text(service.label)),
+                  const DropdownMenuItem(value: 'local', child: Text('Local / advanced')),
                 ],
               ),
-              DropdownButton<bool>(
+              if (cloud != null) ...[
+                SizedBox(width: tokens.spaceSm),
+                Expanded(
+                  child: TextField(
+                    controller: cloudKeys[cloud],
+                    enabled: !busy,
+                    obscureText: true,
+                    decoration: InputDecoration(labelText: '${cloud!.label} API key'),
+                  ),
+                ),
+                SizedBox(width: tokens.spaceSm),
+                TextButton(onPressed: busy ? null : saveKey, child: const Text('Save key')),
+              ],
+            ],
+          ),
+          if (cloud == null) ...[
+            SizedBox(height: tokens.spaceSm),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: url,
+                    enabled: !busy,
+                    decoration: const InputDecoration(labelText: 'Image endpoint'),
+                  ),
+                ),
+                SizedBox(width: tokens.spaceSm),
+                Expanded(
+                  child: TextField(
+                    controller: model,
+                    enabled: !busy,
+                    decoration: const InputDecoration(labelText: 'Model ID'),
+                  ),
+                ),
+                SizedBox(width: tokens.spaceSm),
+                Expanded(
+                  child: TextField(
+                    controller: key,
+                    enabled: !busy,
+                    obscureText: true,
+                    decoration: const InputDecoration(labelText: 'API key (optional)'),
+                  ),
+                ),
+              ],
+            ),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: DropdownButton<bool>(
                 value: webUi,
                 items: const [
                   DropdownMenuItem(value: true, child: Text('WebUI')),
@@ -337,77 +379,72 @@ class _ArtworkRepairState extends State<ArtworkRepair> {
                         url.text = webUi ? 'http://127.0.0.1:7860' : 'http://127.0.0.1:7860/v1';
                       }),
               ),
-            ],
-            TextField(
-              controller: style,
-              enabled: !busy,
-              decoration: const InputDecoration(labelText: 'Design style'),
             ),
-            FilledButton(
+          ],
+          SizedBox(height: tokens.spaceSm),
+          TextField(
+            controller: style,
+            enabled: !busy,
+            decoration: const InputDecoration(labelText: 'Design style'),
+          ),
+          SizedBox(height: tokens.spaceSm),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: FilledButton(
               onPressed: busy || auto == 0 ? null : generate,
               child: Text('Generate $auto missing static images'),
             ),
-            Expanded(
-              child: ListView(
-                children: [
-                  for (final slot in slots)
-                    ListTile(
-                      leading: assetRoot != null
-                          ? SizedBox(
-                              width: 96,
-                              height: 70,
-                              child: StoreImage(
-                                p.posix.join(assetRoot!, slot['path'] as String),
-                                fit: BoxFit.contain,
-                              ),
-                            )
-                          : previews.containsKey(slot['path'])
-                          ? SizedBox(
-                              width: 64,
-                              height: 48,
-                              child: Image.memory(previews[slot['path']]!, fit: BoxFit.contain),
-                            )
-                          : const Icon(Icons.image_not_supported),
-                      onTap: previews.containsKey(slot['path']) ? () => previewImage(slot) : null,
-                      title: Text(slot['path'].toString()),
-                      subtitle: Text(
-                        slot['automatic'] == true
-                            ? 'Proposed ${slot['width']} × ${slot['height']}'
-                            : 'Original artwork required: state-dependent or ambiguous slot',
-                      ),
-                      trailing: TextButton(
-                        onPressed: busy || slot['raster'] != true ? null : () => pick(slot),
-                        child: const Text('Import image'),
-                      ),
+          ),
+          SizedBox(height: tokens.spaceSm),
+          Expanded(
+            child: ListView(
+              children: [
+                for (final slot in slots)
+                  ListTile(
+                    leading: assetRoot != null
+                        ? SizedBox(
+                            width: 96,
+                            height: 70,
+                            child: StoreImage(
+                              p.posix.join(assetRoot!, slot['path'] as String),
+                              fit: BoxFit.contain,
+                            ),
+                          )
+                        : previews.containsKey(slot['path'])
+                        ? SizedBox(
+                            width: 64,
+                            height: 48,
+                            child: Image.memory(previews[slot['path']]!, fit: BoxFit.contain),
+                          )
+                        : const Icon(Icons.image_not_supported),
+                    onTap: previews.containsKey(slot['path']) ? () => previewImage(slot) : null,
+                    title: Text(slot['path'].toString()),
+                    subtitle: Text(
+                      slot['automatic'] == true
+                          ? 'Proposed ${slot['width']} × ${slot['height']}'
+                          : 'Original artwork required: state-dependent or ambiguous slot',
                     ),
-                ],
-              ),
+                    trailing: TextButton(
+                      onPressed: busy || slot['raster'] != true ? null : () => pick(slot),
+                      child: const Text('Import image'),
+                    ),
+                  ),
+              ],
             ),
-            Text(
-              staged == null
-                  ? '${replacements.length}/${slots.length} ready'
-                  : 'Validated staged repair. Review the final normalized images before opening.',
-            ),
-            if (error != null) Text(error!),
+          ),
+          SizedBox(height: tokens.spaceXs),
+          Text(
+            staged == null
+                ? '${replacements.length}/${slots.length} ready'
+                : 'Validated staged repair. Review the final normalized images before opening.',
+            style: tokens.caption,
+          ),
+          if (error != null) ...[
+            SizedBox(height: tokens.spaceXs),
+            Text(error!, style: tokens.caption.copyWith(color: tokens.danger)),
           ],
-        ),
+        ],
       ),
-      actions: [
-        if (active != null)
-          TextButton(onPressed: cancelGeneration, child: const Text('Cancel generation')),
-        TextButton(
-          onPressed: busy ? null : () => Navigator.pop(context),
-          child: const Text('Cancel'),
-        ),
-        FilledButton(
-          onPressed: busy || replacements.length != slots.length
-              ? null
-              : staged == null
-              ? apply
-              : () => Navigator.pop(context, staged),
-          child: Text(staged == null ? 'Stage repair and preview' : 'Approve repair and open'),
-        ),
-      ],
     );
   }
 }

@@ -13,7 +13,9 @@ import 'package:path/path.dart' as p;
 
 import 'document.dart';
 import 'image_candidate.dart';
+import 'studio_theme.dart';
 import 'tool_bridge.dart';
+import 'widgets/studio_chrome.dart';
 
 class AssetManager extends StatefulWidget {
   const AssetManager({super.key, required this.doc});
@@ -77,18 +79,36 @@ class _AssetManagerState extends State<AssetManager> {
       if (strip) {
         final yes = await showDialog<bool>(
           context: context,
-          builder: (c) => AlertDialog(
-            title: const Text('Confirm frame order'),
-            content: SizedBox(
-              width: 400,
-              height: 300,
-              child: ListView(children: [for (final f in paths) Text(p.basename(f))]),
-            ),
-            actions: [
-              TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
-              FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Assemble')),
-            ],
-          ),
+          builder: (c) {
+            final tokens = c.studio;
+            return StudioModal(
+              title: 'Confirm frame order',
+              titleIcon: Icons.burst_mode_outlined,
+              width: 420,
+              height: 380,
+              onClose: () => Navigator.pop(c, false),
+              footer: Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
+                  SizedBox(width: tokens.spaceSm),
+                  FilledButton(
+                    onPressed: () => Navigator.pop(c, true),
+                    child: const Text('Assemble'),
+                  ),
+                ],
+              ),
+              child: ListView(
+                children: [
+                  for (final f in paths)
+                    Padding(
+                      padding: EdgeInsets.symmetric(vertical: tokens.spaceXs / 2),
+                      child: Text(p.basename(f), style: tokens.mono),
+                    ),
+                ],
+              ),
+            );
+          },
         );
         if (yes != true || !mounted) return;
       }
@@ -149,20 +169,41 @@ class _AssetManagerState extends State<AssetManager> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Asset manager'),
-    content: SizedBox(
+  Widget build(BuildContext context) {
+    final tokens = context.studio;
+    return StudioModal(
+      title: 'Asset manager',
+      titleIcon: Icons.perm_media_outlined,
       width: 820,
-      height: 500,
-      child: Column(
+      height: 580,
+      canClose: !busy,
+      footer: Row(
+        mainAxisAlignment: MainAxisAlignment.end,
         children: [
-          const Text(
-            'Replacements keep the original dimensions and transparency mask. Filmstrip frames are sorted by filename.',
+          TextButton(
+            onPressed: busy ? null : () => Navigator.pop(context),
+            child: const Text('Close'),
           ),
+          SizedBox(width: tokens.spaceSm),
+          FilledButton(
+            onPressed: busy || candidate == null ? null : apply,
+            child: const Text('Approve replacement'),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'Replacements keep the original dimensions and transparency mask. Filmstrip frames are sorted by filename.',
+            style: tokens.caption,
+          ),
+          SizedBox(height: tokens.spaceSm),
           TextField(
             onChanged: (v) => setState(() => query = v.toLowerCase()),
             decoration: const InputDecoration(labelText: 'Filter asset or usage'),
           ),
+          SizedBox(height: tokens.spaceSm),
           Expanded(
             child: Row(
               children: [
@@ -211,6 +252,7 @@ class _AssetManagerState extends State<AssetManager> {
                             ),
                           ),
                         Wrap(
+                          spacing: tokens.spaceSm,
                           children: [
                             TextButton(
                               onPressed: busy ? null : () => choose(),
@@ -230,16 +272,12 @@ class _AssetManagerState extends State<AssetManager> {
             ),
           ),
           if (busy) const LinearProgressIndicator(),
-          if (error != null) Text(error!),
+          if (error != null) ...[
+            SizedBox(height: tokens.spaceXs),
+            Text(error!, style: tokens.caption.copyWith(color: tokens.danger)),
+          ],
         ],
       ),
-    ),
-    actions: [
-      TextButton(onPressed: busy ? null : () => Navigator.pop(context), child: const Text('Close')),
-      FilledButton(
-        onPressed: busy || candidate == null ? null : apply,
-        child: const Text('Approve replacement'),
-      ),
-    ],
-  );
+    );
+  }
 }
