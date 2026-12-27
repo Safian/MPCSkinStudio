@@ -67,7 +67,8 @@ extension DocumentPreview on StudioDocument {
         _timeline.recordEdit(source!, inspection!['revision'] as String);
       }
       _timeline.settingsByIndex[_timeline.cursor] = preview.settings;
-    } catch (_) {
+    } catch (error) {
+      StudioLog.warn('preview', 'Mock parameter update failed: $error');
       _useSettings(before);
       preview.values.addAll(oldValues);
       preview.mockMode = previousMode;

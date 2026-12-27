@@ -5,7 +5,9 @@ import 'package:material_ui/material_ui.dart';
 import '../choice_lists.dart';
 import '../display_names.dart';
 import '../document.dart';
+import '../studio_theme.dart';
 import '../tool_bridge.dart';
+import 'studio_chrome.dart';
 
 /// Interactive panel for viewing and editing a dropdown (`ComboBox`) item list,
 /// picking from existing shared lists, creating a new list with a suggested name,
@@ -82,14 +84,14 @@ class _DropdownListPanelState extends State<DropdownListPanel> {
                         ),
                         if (usages.length > 1)
                           Text(
-                            'Megosztva: ${usages.length} UI elem használja',
+                            'Shared: used by ${usages.length} UI elements',
                             style: TextStyle(fontSize: 11, color: colours.primary),
                           ),
                       ],
                     ),
                   ),
                   IconButton(
-                    tooltip: 'Bezárás',
+                    tooltip: 'Close',
                     visualDensity: VisualDensity.compact,
                     onPressed: widget.onClose ?? () => doc.setShowListPanel(false),
                     icon: const Icon(Icons.close, size: 18),
@@ -102,7 +104,7 @@ class _DropdownListPanelState extends State<DropdownListPanel> {
               const Padding(
                 padding: EdgeInsets.all(14),
                 child: Text(
-                  'Ehhez a dropdown elemhez még nincs paraméter rendelve.',
+                  'No parameter is assigned to this dropdown yet.',
                   style: TextStyle(fontSize: 12),
                 ),
               )
@@ -119,7 +121,7 @@ class _DropdownListPanelState extends State<DropdownListPanel> {
                             : null,
                         isExpanded: true,
                         decoration: const InputDecoration(
-                          labelText: 'Lista',
+                          labelText: 'List',
                           isDense: true,
                           border: OutlineInputBorder(),
                           contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 8),
@@ -152,7 +154,7 @@ class _DropdownListPanelState extends State<DropdownListPanel> {
                     ),
                     const SizedBox(width: 6),
                     IconButton.filledTonal(
-                      tooltip: 'Új lista létrehozása',
+                      tooltip: 'Create new list',
                       onPressed: _busy ? null : () => _createNewListFlow(paramId, items),
                       icon: const Icon(Icons.playlist_add, size: 20),
                     ),
@@ -168,7 +170,7 @@ class _DropdownListPanelState extends State<DropdownListPanel> {
                     ? const Padding(
                         padding: EdgeInsets.all(14),
                         child: Text(
-                          'Nincs még listaelem. Adj hozzá lent!',
+                          'No list items yet. Add one below.',
                           style: TextStyle(fontSize: 12),
                         ),
                       )
@@ -186,7 +188,7 @@ class _DropdownListPanelState extends State<DropdownListPanel> {
                           ),
                           trailing: items.length > 2
                               ? IconButton(
-                                  tooltip: 'Elem törlése',
+                                  tooltip: 'Remove item',
                                   icon: const Icon(Icons.delete_outline, size: 16),
                                   onPressed: _busy
                                       ? null
@@ -212,7 +214,7 @@ class _DropdownListPanelState extends State<DropdownListPanel> {
                         controller: _newItemController,
                         enabled: !_busy,
                         decoration: const InputDecoration(
-                          hintText: 'Új listaelem...',
+                          hintText: 'New list item...',
                           isDense: true,
                           border: OutlineInputBorder(),
                           contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 8),
@@ -225,7 +227,7 @@ class _DropdownListPanelState extends State<DropdownListPanel> {
                     FilledButton.icon(
                       onPressed: _busy ? null : () => _addItem(paramId, activeList, items),
                       icon: const Icon(Icons.add, size: 16),
-                      label: const Text('Hozzáad'),
+                      label: const Text('Add'),
                     ),
                   ],
                 ),
@@ -285,48 +287,58 @@ class _DropdownListPanelState extends State<DropdownListPanel> {
     );
     final nameController = TextEditingController(text: suggestedNewName);
     final usageNames = usages.map((u) => '• ${u.label}').take(5).join('\n');
-    final more = usages.length > 5 ? '\n… és még ${usages.length - 5} elem' : '';
+    final more = usages.length > 5 ? '\n… and ${usages.length - 5} more' : '';
 
     final choice = await showDialog<({bool fork, String newName})?>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Ez a lista több UI elemet is érint'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
+      builder: (ctx) {
+        final tokens = ctx.studio;
+        return StudioModal(
+          title: 'This list affects multiple UI elements',
+          titleIcon: Icons.warning_amber_rounded,
+          width: 440,
+          footer: Wrap(
+            alignment: WrapAlignment.end,
+            spacing: tokens.spaceSm,
+            runSpacing: tokens.spaceSm,
             children: [
-              Text(
-                'A(z) "${activeList.name}" listát ${usages.length} elem használja:\n$usageNames$more\n\nHa OK-zod, mindegyiknél módosul a lista. Létrehozhatsz új listát is csak ehhez az elemhez:',
-                style: const TextStyle(fontSize: 13),
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, null),
+                child: const Text('Cancel'),
               ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: nameController,
-                decoration: const InputDecoration(
-                  labelText: 'Új lista neve (ha újat kérsz)',
-                  border: OutlineInputBorder(),
-                  isDense: true,
-                ),
+              OutlinedButton(
+                onPressed: () => Navigator.pop(ctx, (fork: true, newName: nameController.text)),
+                child: const Text('Create new list'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(ctx, (fork: false, newName: '')),
+                child: const Text('Apply to all'),
               ),
             ],
           ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, null),
-            child: const Text('Mégse'),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'The "${activeList.name}" list is used by ${usages.length} elements:\n$usageNames$more\n\nApplying updates all of them. You can also create a separate list for this element only:',
+                  style: tokens.body,
+                ),
+                SizedBox(height: tokens.spaceMd),
+                TextField(
+                  controller: nameController,
+                  decoration: const InputDecoration(
+                    labelText: 'New list name (if creating a copy)',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
+              ],
+            ),
           ),
-          OutlinedButton(
-            onPressed: () => Navigator.pop(ctx, (fork: true, newName: nameController.text)),
-            child: const Text('Új lista létrehozása'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, (fork: false, newName: '')),
-            child: const Text('OK (mindenhol)'),
-          ),
-        ],
-      ),
+        );
+      },
     );
     nameController.dispose();
 
@@ -351,33 +363,42 @@ class _DropdownListPanelState extends State<DropdownListPanel> {
     final nameController = TextEditingController(text: suggested);
     final createdName = await showDialog<String?>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Új lista létrehozása'),
-        content: TextField(
-          controller: nameController,
-          autofocus: true,
-          decoration: const InputDecoration(
-            labelText: 'Lista neve',
-            border: OutlineInputBorder(),
-            isDense: true,
+      builder: (ctx) {
+        final tokens = ctx.studio;
+        return StudioModal(
+          title: 'Create new list',
+          titleIcon: Icons.playlist_add,
+          width: 400,
+          footer: Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, null),
+                child: const Text('Cancel'),
+              ),
+              SizedBox(width: tokens.spaceSm),
+              FilledButton(
+                onPressed: () => Navigator.pop(ctx, nameController.text),
+                child: const Text('Create'),
+              ),
+            ],
           ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, null),
-            child: const Text('Mégse'),
+          child: TextField(
+            controller: nameController,
+            autofocus: true,
+            decoration: const InputDecoration(
+              labelText: 'List name',
+              border: OutlineInputBorder(),
+              isDense: true,
+            ),
           ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, nameController.text),
-            child: const Text('Létrehozás'),
-          ),
-        ],
-      ),
+        );
+      },
     );
     nameController.dispose();
 
     if (createdName == null || !mounted) return;
-    final initialItems = seedItems.length >= 2 ? seedItems : const ['Opció 1', 'Opció 2'];
+    final initialItems = seedItems.length >= 2 ? seedItems : const ['Option 1', 'Option 2'];
     setState(() => _busy = true);
     try {
       await doc.choiceLists.createAndAssignList(

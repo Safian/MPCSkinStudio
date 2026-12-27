@@ -17,6 +17,7 @@ import 'github_picker_dialog.dart' show showAddGitHubRepoFlow, showGitHubImportP
 import 'project_export_dialog.dart';
 import 'widgets/add_project_dialog.dart';
 import 'widgets/onboarding_dialog.dart';
+import 'widgets/studio_chrome.dart';
 import 'widgets/studio_settings_dialog.dart';
 
 import 'package:file_picker/file_picker.dart';
@@ -222,17 +223,31 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
       await _guard('open this MPC backup', () async {
         final backup = await showDialog<LanBackup>(
           context: context,
-          builder: (c) => SimpleDialog(
-            title: const Text('MPC backups'),
-            children: [
-              for (final item in backups)
-                ListTile(
-                  onTap: () => Navigator.pop(c, item),
-                  title: Text(item.label),
-                  subtitle: Text(item.timestamp),
+          builder: (c) {
+            final tokens = c.studio;
+            return StudioModal(
+              title: 'MPC backups',
+              titleIcon: Icons.backup_outlined,
+              width: 420,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (final item in backups)
+                      ListTile(
+                        dense: true,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(tokens.radiusSm),
+                        ),
+                        onTap: () => Navigator.pop(c, item),
+                        title: Text(item.label, style: tokens.bodyStrong),
+                        subtitle: Text(item.timestamp, style: tokens.caption),
+                      ),
+                  ],
                 ),
-            ],
-          ),
+              ),
+            );
+          },
         );
         if (backup == null || !mounted) return null;
         return backup.open(projectStore());
@@ -266,18 +281,35 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
         if (!mounted) return null;
         final position = await showDialog<int>(
           context: context,
-          builder: (c) => SimpleDialog(
-            title: const Text('Source screen'),
-            children: [
-              for (var i = 0; i < screens.length; i++)
-                ListTile(
-                  autofocus: i == 0,
-                  title: Text("${get(screens[i].$3, 'tabName')}"),
-                  trailing: Text('${screens[i].$1 + 1} · ${screens[i].$2 + 1}'),
-                  onTap: () => Navigator.pop(c, i),
+          builder: (c) {
+            final tokens = c.studio;
+            return StudioModal(
+              title: 'Source screen',
+              titleIcon: Icons.layers_outlined,
+              width: 420,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (var i = 0; i < screens.length; i++)
+                      ListTile(
+                        dense: true,
+                        autofocus: i == 0,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(tokens.radiusSm),
+                        ),
+                        title: Text("${get(screens[i].$3, 'tabName')}", style: tokens.bodyStrong),
+                        trailing: Text(
+                          '${screens[i].$1 + 1} · ${screens[i].$2 + 1}',
+                          style: tokens.caption,
+                        ),
+                        onTap: () => Navigator.pop(c, i),
+                      ),
+                  ],
                 ),
-            ],
-          ),
+              ),
+            );
+          },
         );
         if (position == null || !mounted) return null;
         final (tab, screen, data) = screens[position];
@@ -389,25 +421,35 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
   Future<void> _chooseCatalogue(Json record, String title) async {
     final choice = await showDialog<String>(
       context: context,
-      builder: (c) => SimpleDialog(
-        title: Text('Plugin for $title'),
-        children: [
-          SimpleDialogOption(
-            onPressed: () => Navigator.pop(c, 'plain'),
-            child: const ListTile(
-              title: Text('No plugin'),
-              subtitle: Text('Use numbered parameters'),
-            ),
+      builder: (c) {
+        final tokens = c.studio;
+        return StudioModal(
+          title: 'Plugin for $title',
+          titleIcon: Icons.extension_outlined,
+          width: 420,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(tokens.radiusSm),
+                ),
+                onTap: () => Navigator.pop(c, 'plain'),
+                title: Text('No plugin', style: tokens.bodyStrong),
+                subtitle: Text('Use numbered parameters', style: tokens.caption),
+              ),
+              ListTile(
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(tokens.radiusSm),
+                ),
+                onTap: () => Navigator.pop(c, 'import'),
+                title: Text('Import plugin catalogue', style: tokens.bodyStrong),
+                subtitle: Text('Choose the plugin’s JSON parameter list', style: tokens.caption),
+              ),
+            ],
           ),
-          SimpleDialogOption(
-            onPressed: () => Navigator.pop(c, 'import'),
-            child: const ListTile(
-              title: Text('Import plugin catalogue'),
-              subtitle: Text('Choose the plugin’s JSON parameter list'),
-            ),
-          ),
-        ],
-      ),
+        );
+      },
     );
     if (choice == null || !mounted) return;
     await _guard('update the plugin settings', () async {
@@ -439,20 +481,33 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
   Future<void> _delete(Json record, String title) async {
     final ok = await showDialog<bool>(
       context: context,
-      builder: (c) => AlertDialog(
-        title: Text('Delete “$title”?'),
-        content: const Text(
-          'This removes the project and its edits. Any original files stay where they are.',
-        ),
-        actions: [
-          TextButton(
-            autofocus: true,
-            onPressed: () => Navigator.pop(c, false),
-            child: const Text('Cancel'),
+      builder: (c) {
+        final tokens = c.studio;
+        return StudioModal(
+          title: 'Delete “$title”?',
+          titleIcon: Icons.delete_outline,
+          width: 420,
+          footer: Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              TextButton(
+                autofocus: true,
+                onPressed: () => Navigator.pop(c, false),
+                child: const Text('Cancel'),
+              ),
+              SizedBox(width: tokens.spaceSm),
+              FilledButton(
+                onPressed: () => Navigator.pop(c, true),
+                child: const Text('Delete'),
+              ),
+            ],
           ),
-          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Delete')),
-        ],
-      ),
+          child: Text(
+            'This removes the project and its edits. Any original files stay where they are.',
+            style: tokens.body,
+          ),
+        );
+      },
     );
     if (ok != true || !mounted) return;
     await _guard('delete this project', () async {
@@ -823,7 +878,7 @@ class _ProjectCardState extends State<_ProjectCard> {
               children: [
                 Expanded(
                   child: ColoredBox(
-                    color: const Color(0xff0b0d11),
+                    color: context.studio.canvasBg,
                     child: SizedBox.expand(child: widget.preview),
                   ),
                 ),
@@ -908,26 +963,36 @@ class _NameDialogState extends State<_NameDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: Text(widget.initial == null ? 'New skin' : 'Rename project'),
-    scrollable: true,
-    content: TextField(
-      controller: controller,
-      autofocus: true,
-      onSubmitted: (_) => _create(),
-      decoration: const InputDecoration(labelText: 'Project name', hintText: 'New skin'),
-    ),
-    actions: [
-      TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-      ValueListenableBuilder<TextEditingValue>(
-        valueListenable: controller,
-        builder: (_, value, _) => FilledButton(
-          onPressed: widget.initial != null && value.text.trim().isEmpty ? null : _create,
-          child: Text(widget.initial == null ? 'Create' : 'Rename'),
+  Widget build(BuildContext context) {
+    final tokens = context.studio;
+    return StudioModal(
+      title: widget.initial == null ? 'New skin' : 'Rename project',
+      titleIcon: widget.initial == null ? Icons.add_box_outlined : Icons.edit_outlined,
+      width: 420,
+      footer: Row(
+        mainAxisAlignment: MainAxisAlignment.end,
+        children: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+          SizedBox(width: tokens.spaceSm),
+          ValueListenableBuilder<TextEditingValue>(
+            valueListenable: controller,
+            builder: (_, value, _) => FilledButton(
+              onPressed: widget.initial != null && value.text.trim().isEmpty ? null : _create,
+              child: Text(widget.initial == null ? 'Create' : 'Rename'),
+            ),
+          ),
+        ],
+      ),
+      child: SingleChildScrollView(
+        child: TextField(
+          controller: controller,
+          autofocus: true,
+          onSubmitted: (_) => _create(),
+          decoration: const InputDecoration(labelText: 'Project name', hintText: 'New skin'),
         ),
       ),
-    ],
-  );
+    );
+  }
 }
 
 class _Composer extends ConsumerStatefulWidget {

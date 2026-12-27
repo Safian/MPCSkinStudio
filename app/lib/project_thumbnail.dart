@@ -11,6 +11,7 @@ import 'catalogue_preview.dart';
 import 'core/parameter_catalogue.dart';
 import 'core/skin_document.dart' as native;
 import 'core/skin_store.dart';
+import 'core/studio_log.dart';
 import 'document.dart';
 import 'parameter_settings.dart';
 import 'platform/skin_store_default.dart';
@@ -65,8 +66,9 @@ Future<Json?> _firstScreen((String, Map<String, Uint8List>) input) async {
       if (rect.length == 4 && rect.every((v) => v.isFinite) && rect[2] > 0 && rect[3] > 0) {
         return result;
       }
-    } catch (_) {
+    } catch (error) {
       // An incomplete screen need not hide a different, usable one.
+      StudioLog.warn('thumbnail', 'Skipping screen ($tab, $screen) in $root: $error');
     }
   }
   return null;
@@ -162,8 +164,9 @@ class _ProjectThumbnailState extends State<ProjectThumbnail> {
       }
     } on TaskCancelledException {
       return;
-    } catch (_) {
+    } catch (error) {
       // A missing file, deleted project or unsupported layout only affects this tile.
+      StudioLog.warn('thumbnail', 'Failed to load thumbnail for ${record['path']}: $error');
     } finally {
       if (current()) {
         setState(() {

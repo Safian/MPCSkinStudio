@@ -10,28 +10,30 @@ import '../document.dart';
 import '../mpc/lan_stub.dart' if (dart.library.io) '../mpc/lan_dialog.dart' show lanAvailable;
 import '../platform/platform_info.dart';
 import '../project_export_dialog.dart' show showMpcSession;
+import '../studio_theme.dart';
 import '../studio_vault.dart';
 import 'connections_dialog.dart';
+import 'studio_chrome.dart';
 
 enum SyncTargetKind {
   mpc(
     label: 'MPC (LAN)',
-    subtitle: 'Csatlakoztatott Akai MPC hardver',
+    subtitle: 'Connected Akai MPC hardware',
     icon: Icons.router_outlined,
   ),
   github(
     label: 'GitHub',
-    subtitle: 'Távoli GitHub repó / PR',
+    subtitle: 'Remote GitHub repo / PR',
     icon: Icons.hub_outlined,
   ),
   folder(
-    label: 'Helyi mappa',
-    subtitle: 'Mappa a számítógépen',
+    label: 'Local folder',
+    subtitle: 'Folder on this computer',
     icon: Icons.folder_outlined,
   ),
   zip(
     label: 'Skin ZIP',
-    subtitle: 'Hordozható .zip csomag',
+    subtitle: 'Portable .zip archive',
     icon: Icons.archive_outlined,
   );
 
@@ -161,72 +163,83 @@ class _WorkspaceSyncControlsState extends State<WorkspaceSyncControls> {
     final picked = await showDialog<SyncTargetKind>(
       context: context,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          title: Text(isPull ? 'Pull — Honnan húzzuk le?' : 'Push — Hová toljuk fel?'),
-          content: SizedBox(
-            width: 340,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+        builder: (ctx, setDialogState) {
+          final tokens = ctx.studio;
+          return StudioModal(
+            title: isPull ? 'Pull — Choose source' : 'Push — Choose target',
+            titleIcon: isPull ? Icons.arrow_downward : Icons.arrow_upward,
+            width: 400,
+            footer: Row(
+              mainAxisAlignment: MainAxisAlignment.end,
               children: [
-                for (final target in available)
-                  ListTile(
-                    dense: true,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                    selected: target == currentDefault,
-                    leading: Icon(target.icon, size: 20),
-                    title: Text(target.label, style: const TextStyle(fontWeight: FontWeight.w600)),
-                    subtitle: Text(target.subtitle, style: const TextStyle(fontSize: 11.5)),
-                    trailing: target == currentDefault
-                        ? Icon(
-                            Icons.check_circle,
-                            size: 18,
-                            color: Theme.of(ctx).colorScheme.primary,
-                          )
-                        : null,
-                    onTap: () => Navigator.pop(ctx, target),
+                if (currentDefault != null) ...[
+                  TextButton(
+                    onPressed: () async {
+                      if (isPull) {
+                        await SyncDefaultsStore.savePull(_projectId, null);
+                        if (mounted) setState(() => _defaultPull = null);
+                      } else {
+                        await SyncDefaultsStore.savePush(_projectId, null);
+                        if (mounted) setState(() => _defaultPush = null);
+                      }
+                      if (ctx.mounted) Navigator.pop(ctx);
+                    },
+                    child: const Text('Clear default'),
                   ),
-                const Divider(height: 16),
-                CheckboxListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  value: saveAsDefault,
-                  onChanged: (v) => setDialogState(() => saveAsDefault = v ?? false),
-                  title: Text(
-                    isPull
-                        ? 'Legyen alapértelmezett Pull forrás'
-                        : 'Legyen alapértelmezett Push cél',
-                    style: const TextStyle(fontSize: 12.5),
-                  ),
-                  subtitle: const Text(
-                    'Hosszan nyomva bármikor módosítható.',
-                    style: TextStyle(fontSize: 11),
-                  ),
+                  SizedBox(width: tokens.spaceSm),
+                ],
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: const Text('Cancel'),
                 ),
               ],
             ),
-          ),
-          actions: [
-            if (currentDefault != null)
-              TextButton(
-                onPressed: () async {
-                  if (isPull) {
-                    await SyncDefaultsStore.savePull(_projectId, null);
-                    if (mounted) setState(() => _defaultPull = null);
-                  } else {
-                    await SyncDefaultsStore.savePush(_projectId, null);
-                    if (mounted) setState(() => _defaultPush = null);
-                  }
-                  if (ctx.mounted) Navigator.pop(ctx);
-                },
-                child: const Text('Alapértelmezett törlése'),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final target in available)
+                    ListTile(
+                      dense: true,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(tokens.radiusSm),
+                      ),
+                      selected: target == currentDefault,
+                      leading: Icon(target.icon, size: 20),
+                      title: Text(target.label, style: tokens.bodyStrong),
+                      subtitle: Text(target.subtitle, style: tokens.caption),
+                      trailing: target == currentDefault
+                          ? Icon(
+                              Icons.check_circle,
+                              size: 18,
+                              color: tokens.accent,
+                            )
+                          : null,
+                      onTap: () => Navigator.pop(ctx, target),
+                    ),
+                  Divider(height: 16, color: tokens.borderSubtle),
+                  CheckboxListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    value: saveAsDefault,
+                    onChanged: (v) => setDialogState(() => saveAsDefault = v ?? false),
+                    title: Text(
+                      isPull
+                          ? 'Set as default Pull source'
+                          : 'Set as default Push target',
+                      style: tokens.body,
+                    ),
+                    subtitle: Text(
+                      'Long-press anytime to change.',
+                      style: tokens.caption,
+                    ),
+                  ),
+                ],
               ),
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Mégse'),
             ),
-          ],
-        ),
+          );
+        },
       ),
     );
 
@@ -277,8 +290,8 @@ class _WorkspaceSyncControlsState extends State<WorkspaceSyncControls> {
     }) {
       final dir = isPull ? 'Pull' : 'Push';
       final tip = currentDefault == null
-          ? '$dir… (hosszan nyomva: alapértelmezett)'
-          : '$dir: ${currentDefault.label} (hosszan nyomva: módosítás)';
+          ? '$dir… (long-press to set default)'
+          : '$dir: ${currentDefault.label} (long-press to change)';
       final showLabel = !widget.compact && currentDefault != null;
 
       return Tooltip(
