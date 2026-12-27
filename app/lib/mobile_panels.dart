@@ -157,21 +157,23 @@ class MobilePanelsState extends State<MobilePanels> {
               builder: (_, scrollController) => Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Padding(
-                    padding: EdgeInsets.fromLTRB(tokens.spaceLg, 0, tokens.spaceSm, tokens.spaceSm),
-                    child: Row(
-                      children: [
-                        Expanded(child: Text(title, style: tokens.title)),
-                        IconButton(
-                          tooltip: 'Close',
-                          visualDensity: VisualDensity.compact,
-                          onPressed: () => Navigator.of(sheetCtx).pop(),
-                          icon: Icon(Icons.close, size: tokens.iconMd),
-                        ),
-                      ],
+                  if (isNav) ...[
+                    Padding(
+                      padding: EdgeInsets.fromLTRB(tokens.spaceLg, 0, tokens.spaceSm, tokens.spaceSm),
+                      child: Row(
+                        children: [
+                          Expanded(child: Text(title, style: tokens.title)),
+                          IconButton(
+                            tooltip: 'Close',
+                            visualDensity: VisualDensity.compact,
+                            onPressed: () => Navigator.of(sheetCtx).pop(),
+                            icon: Icon(Icons.close, size: tokens.iconMd),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                  Divider(height: 1, color: tokens.borderSubtle),
+                    Divider(height: 1, color: tokens.borderSubtle),
+                  ],
                   Expanded(
                     child: isNav
                         ? NavigatorPanel(

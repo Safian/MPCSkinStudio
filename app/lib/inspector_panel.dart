@@ -21,8 +21,10 @@ import 'parameter_editor.dart';
 import 'platform/platform_info.dart';
 import 'qlink_panel.dart';
 import 'qlink_selection.dart';
+import 'studio_theme.dart';
 import 'tool_bridge.dart';
 import 'wave_strip.dart';
+import 'widgets/studio_chrome.dart';
 
 export 'inspector/inspector_dialogs.dart'
     show
@@ -404,10 +406,11 @@ class Inspector extends StatelessWidget {
             controlTitle(node),
             choices.isEmpty ? null : () => _pickType(context, node, choices),
           );
+    final screenTitle = (doc.screen?['name'] ?? projection?['name'] ?? 'Screen').toString();
     final name = doc.selectedIds.length > 1
         ? '${doc.selectedIds.length} selected'
         : node == null
-        ? (doc.screen?['name'] ?? projection?['name'] ?? 'Screen').toString()
+        ? (screenTitle.toLowerCase().endsWith('screen') ? screenTitle : '$screenTitle Screen')
         : displayName(node['name']);
     final tab = doc.screen?['tab'] ?? projection?['tab'];
     final page = doc.screen?['screen'] ?? projection?['screen'];
@@ -453,6 +456,7 @@ class Inspector extends StatelessWidget {
           if (node != null && !doc.generic && node['definitionOwner'] != null)
             ComponentParts(doc: doc, node: node, parentOnly: true),
           if (doc.selectedIds.length > 1) BatchInspector(doc: doc) else header,
+          if (node == null && doc.selectedIds.length <= 1) const Divider(height: 16),
           if (node != null && node['type'] == 'ComboBox') ...[
             const SizedBox(height: 8),
             FilledButton.tonalIcon(
@@ -582,7 +586,7 @@ class Inspector extends StatelessWidget {
               ),
             ComponentBackground(doc: doc, node: node),
           ],
-          if (assignments.isNotEmpty || qLink != null || type != null) ...[
+          if (node != null && (assignments.isNotEmpty || qLink != null || type != null)) ...[
             const Divider(height: 12),
             if (type != null) type,
             ...assignments,
@@ -663,9 +667,18 @@ class Inspector extends StatelessWidget {
               ],
             ),
           ],
-          if (doc.selectedIds.length <= 1 && node == null && projection != null && !doc.generic)
-            _artwork(context, null, background ?? {})
-          else if (node != null) ...[
+          if (doc.selectedIds.length <= 1 && node == null && projection != null && !doc.generic) ...[
+            _artwork(context, null, background ?? {}),
+            if (links != null) ...[
+              const SizedBox(height: 12),
+              _InlineScreenQLinks(doc: doc, projection: projection, links: links),
+            ],
+          ] else if (doc.selectedIds.length <= 1 && node == null && projection != null && doc.generic) ...[
+            if (links != null) ...[
+              const SizedBox(height: 12),
+              _InlineScreenQLinks(doc: doc, projection: projection, links: links),
+            ],
+          ] else if (node != null) ...[
             if (node['editable'] == true && !doc.generic)
               InspectorSection(
                 'Component tools',
@@ -720,6 +733,134 @@ class Inspector extends StatelessWidget {
                 value: doc.preview.value(item.value as int),
                 onChanged: (v) => doc.setPreviewValue(item.value as int, v),
               ),
+            ],
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _InlineScreenQLinks extends StatefulWidget {
+  const _InlineScreenQLinks({
+    required this.doc,
+    required this.projection,
+    required this.links,
+  });
+
+  final StudioDocument doc;
+  final Json projection;
+  final Json links;
+
+  @override
+  State<_InlineScreenQLinks> createState() => _InlineScreenQLinksState();
+}
+
+class _InlineScreenQLinksState extends State<_InlineScreenQLinks> {
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.studio;
+    final doc = widget.doc;
+    final links = widget.links;
+    final assignedCount = [
+      for (var i = 1; i <= 16; i++)
+        if (links['Q-Link $i'] is int && (links['Q-Link $i'] as int) >= 0) i,
+    ].length;
+
+    return Container(
+      decoration: BoxDecoration(
+        color: tokens.surface2,
+        borderRadius: BorderRadius.circular(tokens.radiusMd),
+        border: Border.all(color: tokens.borderSubtle),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          InkWell(
+            onTap: () => setState(() => _expanded = !_expanded),
+            child: Padding(
+              padding: EdgeInsets.symmetric(horizontal: tokens.spaceMd, vertical: 11),
+              child: Row(
+                children: [
+                  Icon(Icons.link, size: 18, color: tokens.accent),
+                  SizedBox(width: tokens.spaceSm),
+                  Expanded(child: Text('Q-Link', style: tokens.bodyStrong)),
+                  Text(
+                    '$assignedCount/16',
+                    style: tokens.caption.copyWith(color: tokens.textSecondary),
+                  ),
+                  const SizedBox(width: 6),
+                  Icon(
+                    _expanded ? Icons.expand_less : Icons.expand_more,
+                    size: 19,
+                    color: tokens.textSecondary,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (_expanded) ...[
+            Divider(height: 1, color: tokens.borderSubtle),
+            for (var i = 1; i <= 16; i++) ...[
+              if (i > 1) Divider(height: 1, color: tokens.borderSubtle),
+              () {
+                final raw = links['Q-Link $i'];
+                final paramId = raw is int && raw >= 0 ? raw : null;
+                final label = paramId == null ? 'Unassigned' : parameterName(doc, paramId);
+                return InkWell(
+                  onTap: doc.busy
+                      ? null
+                      : () async {
+                          final chosen = await showDialog<int>(
+                            context: context,
+                            builder: (_) => ParameterPicker(items: doc.parameters),
+                          );
+                          if (chosen != null && identical(widget.projection, doc.projection)) {
+                            await doc.setQLink(i, chosen, widget.projection);
+                          }
+                        },
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(horizontal: tokens.spaceMd, vertical: 8),
+                    child: Row(
+                      children: [
+                        SizedBox(
+                          width: 68,
+                          child: Text(
+                            'Q-Link $i',
+                            style: tokens.caption.copyWith(
+                              color: tokens.textSecondary,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        Expanded(
+                          child: Text(
+                            label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: paramId == null
+                                ? tokens.caption.copyWith(color: tokens.textMuted)
+                                : tokens.body,
+                          ),
+                        ),
+                        if (paramId != null)
+                          IconButton(
+                            tooltip: 'Clear Q-Link $i',
+                            visualDensity: VisualDensity.compact,
+                            constraints: const BoxConstraints.tightFor(width: 28, height: 28),
+                            icon: Icon(Icons.close, size: 15, color: tokens.textSecondary),
+                            onPressed: doc.busy
+                                ? null
+                                : () => doc.setQLink(i, -1, widget.projection),
+                          ),
+                      ],
+                    ),
+                  ),
+                );
+              }(),
             ],
           ],
         ],

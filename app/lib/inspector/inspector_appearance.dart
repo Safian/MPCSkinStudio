@@ -113,25 +113,84 @@ extension _InspectorAppearance on Inspector {
     final projection = doc.projection;
     final enabled =
         !doc.busy && !doc.livePreview && (node != null || projection?['editablePage'] == true);
+
+    Future<void> pickImage() async {
+      try {
+        final picked = await FilePicker.platform.pickFiles(
+          type: FileType.custom,
+          allowedExtensions: ['png'],
+          withData: true,
+        );
+        final file = picked?.files.single;
+        if (file == null || !context.mounted || doc.projection != projection) {
+          return;
+        }
+        final path = isDesktop ? file.path : null;
+        if (path == null && file.bytes == null) {
+          throw const BridgeException('Unable to read this PNG.');
+        }
+        if (node == null) {
+          await doc.setScreenBackground(
+            imagePath: path,
+            imageBytes: path == null ? file.bytes : null,
+          );
+        } else {
+          await doc.editProperty(node, {
+            'op': 'setElementImage',
+            if (property != null) 'property': property,
+            if (path != null) 'path': path else 'bytes': file.bytes,
+          });
+        }
+      } catch (error) {
+        if (context.mounted) doc.reportError(error);
+      }
+    }
+
+    Future<void> clearImage() async {
+      if (node == null) {
+        await doc.setScreenBackground(clearImage: true);
+      } else {
+        await doc.editProperty(node, {
+          'op': 'setElementImage',
+          if (property != null) 'property': property,
+          'clear': true,
+        });
+      }
+    }
+
+    if (node == null && property == null) {
+      return _ScreenBackgroundSection(
+        key: ValueKey((doc.screen?['tab'], doc.screen?['screen'], image.isNotEmpty)),
+        assetRoot: projection?['assetRoot'] as String?,
+        image: image,
+        enabled: enabled,
+        canRemove: image.isNotEmpty && !doc.binding.reference && !doc.generic,
+        colourEditor: projection?['editablePage'] == true
+            ? _colour(
+                context,
+                'Colour',
+                data['colour'],
+                (colour) => doc.setScreenBackground(colour: colour),
+              )
+            : null,
+        onPickImage: pickImage,
+        onClearImage: clearImage,
+      );
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _section(
           context,
-          property != null
-              ? displayName(property)
-              : node == null
-              ? 'Screen background'
-              : 'Picture and background',
+          property != null ? displayName(property) : 'Picture and background',
         ),
-        if (property == null && (node != null || projection?['editablePage'] == true))
+        if (property == null)
           _colour(
             context,
             'Colour',
             data['colour'],
-            (colour) => node == null
-                ? doc.setScreenBackground(colour: colour)
-                : doc.editProperty(node, {'op': 'setElementColour', 'colour': colour}),
+            (colour) => doc.editProperty(node!, {'op': 'setElementColour', 'colour': colour}),
           ),
         if (image.isNotEmpty) ...[
           SizedBox(height: 80, child: assetImage(projection!['assetRoot'] as String, image)),
@@ -142,55 +201,15 @@ extension _InspectorAppearance on Inspector {
             Expanded(
               child: OutlinedButton.icon(
                 icon: const Icon(Icons.image_outlined, size: 18),
-                label: Text(image.isEmpty ? 'Add PNG' : 'Replace PNG'),
-                onPressed: !enabled
-                    ? null
-                    : () async {
-                        try {
-                          final picked = await FilePicker.platform.pickFiles(
-                            type: FileType.custom,
-                            allowedExtensions: ['png'],
-                            withData: true,
-                          );
-                          final file = picked?.files.single;
-                          if (file == null || !context.mounted || doc.projection != projection) {
-                            return;
-                          }
-                          final path = isDesktop ? file.path : null;
-                          if (path == null && file.bytes == null) {
-                            throw const BridgeException('Unable to read this PNG.');
-                          }
-                          if (node == null) {
-                            await doc.setScreenBackground(
-                              imagePath: path,
-                              imageBytes: path == null ? file.bytes : null,
-                            );
-                          } else {
-                            await doc.editProperty(node, {
-                              'op': 'setElementImage',
-                              if (property != null) 'property': property,
-                              if (path != null) 'path': path else 'bytes': file.bytes,
-                            });
-                          }
-                        } catch (error) {
-                          if (context.mounted) doc.reportError(error);
-                        }
-                      },
+                label: Text(image.isEmpty ? 'Add image' : 'Replace image'),
+                onPressed: !enabled ? null : pickImage,
               ),
             ),
             if (image.isNotEmpty && !doc.binding.reference && !doc.generic)
               IconButton(
                 tooltip: 'Remove picture',
                 icon: const Icon(Icons.close),
-                onPressed: !enabled
-                    ? null
-                    : () => node == null
-                          ? doc.setScreenBackground(clearImage: true)
-                          : doc.editProperty(node, {
-                              'op': 'setElementImage',
-                              if (property != null) 'property': property,
-                              'clear': true,
-                            }),
+                onPressed: !enabled ? null : clearImage,
               ),
           ],
         ),
@@ -411,6 +430,160 @@ extension _InspectorAppearance on Inspector {
                   },
             child: Text(doc.binding.reference ? 'Set colour role' : 'Apply theme colour'),
           ),
+      ],
+    );
+  }
+}
+
+class _ScreenBackgroundSection extends StatefulWidget {
+  const _ScreenBackgroundSection({
+    super.key,
+    required this.assetRoot,
+    required this.image,
+    required this.enabled,
+    required this.canRemove,
+    required this.colourEditor,
+    required this.onPickImage,
+    required this.onClearImage,
+  });
+
+  final String? assetRoot;
+  final String image;
+  final bool enabled;
+  final bool canRemove;
+  final Widget? colourEditor;
+  final Future<void> Function() onPickImage;
+  final Future<void> Function() onClearImage;
+
+  @override
+  State<_ScreenBackgroundSection> createState() => _ScreenBackgroundSectionState();
+}
+
+class _ScreenBackgroundSectionState extends State<_ScreenBackgroundSection> {
+  late bool _useImage = widget.image.isNotEmpty;
+
+  @override
+  void didUpdateWidget(_ScreenBackgroundSection oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.image.isEmpty && widget.image.isNotEmpty) {
+      _useImage = true;
+    }
+  }
+
+  void _openFullImage(BuildContext context) {
+    final root = widget.assetRoot;
+    if (root == null || widget.image.isEmpty) return;
+    final tokens = context.studio;
+    showDialog<void>(
+      context: context,
+      builder: (_) => StudioModal(
+        title: p.basename(widget.image),
+        titleIcon: Icons.image_outlined,
+        width: 720,
+        height: 520,
+        child: Container(
+          decoration: BoxDecoration(
+            color: tokens.canvasBg,
+            borderRadius: BorderRadius.circular(tokens.radiusMd),
+            border: Border.all(color: tokens.borderSubtle),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InteractiveViewer(
+            minScale: 0.5,
+            maxScale: 5.0,
+            child: Center(child: assetImage(root, widget.image)),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.studio;
+    final hasImage = widget.image.isNotEmpty && widget.assetRoot != null;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(child: Text('Background', style: tokens.bodyStrong)),
+            Text(
+              'Image',
+              style: tokens.caption.copyWith(color: tokens.textSecondary),
+            ),
+            const SizedBox(width: 6),
+            Switch.adaptive(
+              value: _useImage,
+              onChanged: (value) => setState(() => _useImage = value),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        if (!_useImage) ...[
+          if (widget.colourEditor != null)
+            widget.colourEditor!
+          else
+            Text(
+              'Background colour is fixed on this screen.',
+              style: tokens.caption.copyWith(color: tokens.textMuted),
+            ),
+        ] else ...[
+          if (hasImage) ...[
+            Container(
+              padding: EdgeInsets.all(tokens.spaceSm),
+              decoration: BoxDecoration(
+                color: tokens.surface2,
+                borderRadius: BorderRadius.circular(tokens.radiusMd),
+                border: Border.all(color: tokens.borderSubtle),
+              ),
+              child: Row(
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(tokens.radiusSm),
+                    child: SizedBox(
+                      width: 44,
+                      height: 44,
+                      child: ColoredBox(
+                        color: tokens.canvasBg,
+                        child: assetImage(widget.assetRoot!, widget.image),
+                      ),
+                    ),
+                  ),
+                  SizedBox(width: tokens.spaceSm),
+                  Expanded(
+                    child: Text(
+                      p.basename(widget.image),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: tokens.bodyStrong,
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'View full size',
+                    visualDensity: VisualDensity.compact,
+                    icon: Icon(Icons.open_in_full_rounded, size: 18, color: tokens.accent),
+                    onPressed: () => _openFullImage(context),
+                  ),
+                  if (widget.canRemove)
+                    IconButton(
+                      tooltip: 'Remove background image',
+                      visualDensity: VisualDensity.compact,
+                      icon: Icon(Icons.close, size: 18, color: tokens.textSecondary),
+                      onPressed: widget.enabled ? widget.onClearImage : null,
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 8),
+          ],
+          OutlinedButton.icon(
+            icon: const Icon(Icons.image_outlined, size: 18),
+            label: Text(widget.image.isEmpty ? 'Add background image' : 'Replace background image'),
+            onPressed: widget.enabled ? widget.onPickImage : null,
+          ),
+        ],
       ],
     );
   }
