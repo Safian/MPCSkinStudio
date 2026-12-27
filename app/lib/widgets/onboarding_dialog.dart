@@ -155,9 +155,9 @@ class _OnboardingDialogState extends State<_OnboardingDialog> {
   }
 
   String get _stepTitle => switch (_step) {
-    0 => 'Welcome to MPC Skin Studio',
+    0 => 'Connect MPC & GitHub (Optional)',
     1 => 'Connect an AI Agent (Optional)',
-    _ => 'Connect MPC & GitHub (Optional)',
+    _ => 'Welcome to MPC Skin Studio',
   };
 
   @override
@@ -208,20 +208,22 @@ class _OnboardingDialogState extends State<_OnboardingDialog> {
         constraints: const BoxConstraints(maxWidth: 520),
         child: SingleChildScrollView(
           child: switch (_step) {
-            0 => const _WelcomeStep(),
-            1 => _AiAgentStep(
-              onConfigure: () => _runAction(() => showAiSettings(context)),
-              busy: _busyAction,
-            ),
-            _ => _ConnectionsStep(
+            0 => _ConnectionsStep(
               showMpc: widget.showMpc && widget.onAddMpc != null,
               showGitHub: widget.showGitHub && widget.onAddGitHub != null,
               mpcCount: _mpcCount,
               gitHubCount: _gitHubCount,
               busy: _busyAction,
               onAddMpc: widget.onAddMpc == null ? null : () => _runAction(widget.onAddMpc!),
-              onAddGitHub: widget.onAddGitHub == null ? null : () => _runAction(widget.onAddGitHub!),
+              onAddGitHub: widget.onAddGitHub == null
+                  ? null
+                  : () => _runAction(widget.onAddGitHub!),
             ),
+            1 => _AiAgentStep(
+              onConfigure: () => _runAction(() => showAiSettings(context)),
+              busy: _busyAction,
+            ),
+            _ => const _WelcomeStep(),
           },
         ),
       ),
@@ -292,41 +294,6 @@ class _WelcomeStep extends StatelessWidget {
             ),
           ],
         ),
-        const SizedBox(height: 16),
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: colors.surfaceContainerHigh,
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: colors.outlineVariant),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Workflow',
-                style: theme.textTheme.labelMedium?.copyWith(
-                  color: colors.onSurfaceVariant,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  const _WorkflowPill(icon: Icons.edit_outlined, label: 'Edit'),
-                  Icon(Icons.arrow_forward, size: 16, color: colors.onSurfaceVariant),
-                  const _WorkflowPill(icon: Icons.play_arrow_outlined, label: 'Live Play'),
-                  Icon(Icons.arrow_forward, size: 16, color: colors.onSurfaceVariant),
-                  const _WorkflowPill(icon: Icons.sync_outlined, label: 'Export/Sync'),
-                ],
-              ),
-            ],
-          ),
-        ),
       ],
     );
   }
@@ -378,35 +345,6 @@ class _SourceTile extends StatelessWidget {
   }
 }
 
-class _WorkflowPill extends StatelessWidget {
-  const _WorkflowPill({required this.icon, required this.label});
-
-  final IconData icon;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: colors.surface,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: colors.outlineVariant),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 16, color: colors.primary),
-          const SizedBox(width: 6),
-          Text(label, style: theme.textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w600)),
-        ],
-      ),
-    );
-  }
-}
-
 class _AiAgentStep extends StatelessWidget {
   const _AiAgentStep({required this.onConfigure, required this.busy});
 
@@ -442,9 +380,7 @@ class _AiAgentStep extends StatelessWidget {
               decoration: BoxDecoration(
                 color: isConnected ? colors.primaryContainer : colors.surfaceContainer,
                 borderRadius: BorderRadius.circular(10),
-                border: Border.all(
-                  color: isConnected ? colors.primary : colors.outlineVariant,
-                ),
+                border: Border.all(color: isConnected ? colors.primary : colors.outlineVariant),
               ),
               child: Row(
                 children: [
@@ -523,8 +459,7 @@ class _ConnectionsStep extends StatelessWidget {
         _ConnectionGuideCard(
           icon: Icons.dns_outlined,
           title: 'MPC over SSH',
-          description:
-              'Turn on Developer Mode on your MPC, save it once, and enjoy 1-click reconnect later.',
+          description: 'Turn on Developer Mode on your MPC, save it once, and enjoy 1-click reconnect later.',
           actionLabel: '+ Add MPC device',
           savedCount: mpcCount,
           showAction: showMpc,
@@ -623,10 +558,7 @@ class _ConnectionGuideCard extends StatelessWidget {
           ),
           if (showAction) ...[
             const SizedBox(height: 10),
-            OutlinedButton(
-              onPressed: busy ? null : onAction,
-              child: Text(actionLabel),
-            ),
+            OutlinedButton(onPressed: busy ? null : onAction, child: Text(actionLabel)),
           ],
         ],
       ),
