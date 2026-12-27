@@ -6,6 +6,7 @@ import 'dart:convert';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:path/path.dart' as p;
 
 import '../core/bridge_types.dart';
 import '../state/lan_session_cubit.dart';
@@ -274,11 +275,20 @@ class _LanDialogState extends State<_LanDialog> {
         : const <MpcProjectLink>[];
     if (!mounted || !identical(connection, activeSession)) return;
     final associated = links.where((link) => link.device == connection.projectIdentity).firstOrNull;
-    final match = targets.where((entry) => entry.path == associated?.path).firstOrNull;
-    _target =
-        match ??
-        targets.where((entry) => entry.path == _target?.path).firstOrNull ??
-        (targets.length == 1 ? targets.first : null);
+    final doc = widget.document;
+    final matched = _matchMpcTarget(
+      targets: targets,
+      links: links,
+      deviceIdentity: connection.projectIdentity,
+      isSynthyBoy: doc != null && !doc.generic,
+      nameHints: [
+        if (doc?.activeProject?['name'] case final String n when n.trim().isNotEmpty) n,
+        if (doc != null && doc.binding.name.trim().isNotEmpty) doc.binding.name,
+        if (doc?.source case final String src when src.trim().isNotEmpty) p.basename(src),
+      ],
+      currentTargetPath: _target?.path,
+    );
+    _target = matched;
     _cubit.setTargetsResult(
       targets,
       connection,
@@ -286,7 +296,84 @@ class _LanDialogState extends State<_LanDialog> {
           ? 'No installed native plugin skins were found on the MPC storage.'
           : 'Connected to ${session.peer}.',
     );
-    if (match != null) await _compareProject(connection, match);
+    if (matched != null && associated?.path == matched.path) {
+      await _compareProject(connection, matched);
+    }
+  }
+
+  Future<void> _rememberSelectedTarget(MpcLanTarget target) async {
+    final projectPath = widget.document?.activeProject?['path'];
+    final connection = activeSession;
+    if (projectPath is! String || connection == null) return;
+    final links = await readMpcLinks(projectPath);
+    final existing = links.where((l) => l.device == connection.projectIdentity).firstOrNull;
+    final revision = existing?.path == target.path ? existing!.revision : '';
+    await saveMpcLink(projectPath, MpcProjectLink(connection.projectIdentity, target.path, revision));
+  }
+
+  MpcLanTarget? _matchMpcTarget({
+    required List<MpcLanTarget> targets,
+    required List<MpcProjectLink> links,
+    required String deviceIdentity,
+    required bool isSynthyBoy,
+    required List<String> nameHints,
+    String? currentTargetPath,
+  }) {
+    if (targets.isEmpty) return null;
+
+    // 1. Saved link for this exact MPC device.
+    final deviceLink = links.where((l) => l.device == deviceIdentity).firstOrNull;
+    if (deviceLink != null) {
+      final exact = targets.where((t) => t.path == deviceLink.path).firstOrNull;
+      if (exact != null) return exact;
+    }
+
+    // 2. Saved link from another MPC with the same plugin folder label.
+    for (final link in links) {
+      final linkLabel = p.posix.basename(p.posix.dirname(link.path)).toLowerCase();
+      if (linkLabel.isEmpty) continue;
+      final byLabel = targets.where((t) => t.label.toLowerCase() == linkLabel).firstOrNull;
+      if (byLabel != null) return byLabel;
+    }
+
+    String pluginSegment(MpcLanTarget t) {
+      final parts = t.label.split(' - ');
+      return parts.last.trim();
+    }
+
+    // 3. Built-in SynthyBoy catalogue project.
+    if (isSynthyBoy) {
+      final exact = targets
+          .where((t) => pluginSegment(t).toLowerCase() == 'synthyboy')
+          .firstOrNull;
+      if (exact != null) return exact;
+    }
+
+    // 4. Match project / binding / source name hints against plugin label.
+    String norm(String s) => s.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
+    for (final hint in nameHints) {
+      final h = norm(hint);
+      if (h.isEmpty) continue;
+      final segExact = targets.where((t) => norm(pluginSegment(t)) == h).firstOrNull;
+      if (segExact != null) return segExact;
+
+      final uniqueContains = targets.where((t) {
+        final seg = norm(pluginSegment(t));
+        final full = norm(t.label);
+        return (seg.length >= 4 && h.contains(seg)) ||
+            (h.length >= 4 && full.contains(h));
+      }).toList();
+      if (uniqueContains.length == 1) return uniqueContains.single;
+    }
+
+    // 5. Keep current selection if still valid.
+    if (currentTargetPath != null) {
+      final current = targets.where((t) => t.path == currentTargetPath).firstOrNull;
+      if (current != null) return current;
+    }
+
+    // 6. Single-target fallback.
+    return targets.length == 1 ? targets.first : null;
   }
 
   Future<void> _connect() async {
@@ -956,7 +1043,14 @@ class _LanDialogState extends State<_LanDialog> {
                     isExpanded: true,
                     value: _target,
                     hint: const Text('Choose installed plugin'),
-                    onChanged: _busy ? null : (target) => setState(() => _target = target),
+                    onChanged: _busy
+                        ? null
+                        : (target) {
+                            setState(() => _target = target);
+                            if (target != null) {
+                              unawaited(_rememberSelectedTarget(target));
+                            }
+                          },
                     items: [
                       for (final target in _targets)
                         DropdownMenuItem(
