@@ -47,6 +47,7 @@ class _AddProjectDialog extends StatelessWidget {
     final scheme = theme.colorScheme;
     final sources = <({String label, IconData icon, AddProjectChoice choice})>[
       (label: 'ZIP', icon: Icons.folder_zip_outlined, choice: AddProjectChoice.zip),
+      (label: 'TUI.json', icon: Icons.data_object_outlined, choice: AddProjectChoice.tui),
       if (showFolder)
         (label: 'Folder', icon: Icons.folder_open_outlined, choice: AddProjectChoice.folder),
       if (showGitHub)
@@ -61,37 +62,39 @@ class _AddProjectDialog extends StatelessWidget {
       footer: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          PopupMenuButton<AddProjectChoice>(
-            tooltip: 'More options',
-            onSelected: (choice) => Navigator.pop(context, choice),
-            itemBuilder: (_) => [
-              const PopupMenuItem(value: AddProjectChoice.tui, child: Text('Import TUI.json')),
-              if (showCompose)
-                const PopupMenuItem(
-                  value: AddProjectChoice.compose,
-                  child: Text('Build from screen'),
-                ),
-              if (hasBackups)
-                const PopupMenuItem(
-                  value: AddProjectChoice.backups,
-                  child: Text('MPC local backups'),
-                ),
-            ],
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    'More options',
-                    style: theme.textTheme.labelLarge?.copyWith(color: scheme.onSurfaceVariant),
+          if (showCompose || hasBackups)
+            PopupMenuButton<AddProjectChoice>(
+              tooltip: 'More options',
+              onSelected: (choice) => Navigator.pop(context, choice),
+              itemBuilder: (_) => [
+                if (showCompose)
+                  const PopupMenuItem(
+                    value: AddProjectChoice.compose,
+                    child: Text('Build from screen'),
                   ),
-                  const SizedBox(width: 2),
-                  Icon(Icons.arrow_drop_down, size: 18, color: scheme.onSurfaceVariant),
-                ],
+                if (hasBackups)
+                  const PopupMenuItem(
+                    value: AddProjectChoice.backups,
+                    child: Text('MPC local backups'),
+                  ),
+              ],
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      'More options',
+                      style: theme.textTheme.labelLarge?.copyWith(color: scheme.onSurfaceVariant),
+                    ),
+                    const SizedBox(width: 2),
+                    Icon(Icons.arrow_drop_down, size: 18, color: scheme.onSurfaceVariant),
+                  ],
+                ),
               ),
-            ),
-          ),
+            )
+          else
+            const SizedBox.shrink(),
           TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
         ],
       ),
