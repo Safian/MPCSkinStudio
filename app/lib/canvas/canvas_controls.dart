@@ -20,8 +20,8 @@ extension _SkinCanvasChrome on _SkinCanvasState {
               editMode = edit;
             }),
             child: Container(
-              height: iconOnly ? 44 : 36,
-              padding: EdgeInsets.symmetric(horizontal: iconOnly ? 11 : 9),
+              height: inRail ? 32 : (floating ? 36 : 34),
+              padding: EdgeInsets.symmetric(horizontal: iconOnly ? 9 : 9),
               decoration: BoxDecoration(
                 color: active ? colours.primary : Colors.transparent,
                 borderRadius: BorderRadius.circular(7),
@@ -31,11 +31,11 @@ extension _SkinCanvasChrome on _SkinCanvasState {
                 children: [
                   Icon(
                     icon,
-                    size: 18,
+                    size: inRail ? 16 : 18,
                     color: active
                         ? colours.onPrimary
-                        : floating
-                        ? Colors.white
+                        : (floating || inRail)
+                        ? Colors.white70
                         : colours.onSurface,
                   ),
                   if (!iconOnly) ...[
@@ -58,7 +58,7 @@ extension _SkinCanvasChrome on _SkinCanvasState {
     }
 
     return Material(
-      color: floating ? Colors.transparent : colours.surface,
+      color: (floating || inRail) ? Colors.transparent : colours.surface,
       borderRadius: BorderRadius.circular(8),
       child: Row(
         mainAxisSize: MainAxisSize.min,

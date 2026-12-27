@@ -439,8 +439,9 @@ class _WorkspaceState extends ConsumerState<Workspace> with WidgetsBindingObserv
                 final isLandscape = MediaQuery.orientationOf(context) == Orientation.landscape;
                 final landscapePlay = doc.livePreview && isLandscape;
                 final fullDark = layout.focused || doc.livePreview;
+                final phoneDark = fullDark || MediaQuery.sizeOf(context).width < 670;
                 return Scaffold(
-                  backgroundColor: fullDark ? SkinCanvas.compactBackground : null,
+                  backgroundColor: phoneDark ? SkinCanvas.compactBackground : null,
                   body: Stack(
                     fit: StackFit.expand,
                     children: [
@@ -601,11 +602,14 @@ class _WorkspaceState extends ConsumerState<Workspace> with WidgetsBindingObserv
               toolbar: IconButtonTheme(
                 data: IconButtonThemeData(
                   style: IconButton.styleFrom(
-                    minimumSize: const Size.square(44),
-                    padding: const EdgeInsets.all(8),
+                    foregroundColor: Colors.white,
+                    disabledForegroundColor: Colors.white30,
+                    minimumSize: const Size.square(38),
+                    padding: const EdgeInsets.all(6),
                   ),
                 ),
-                child: Wrap(
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
                     if (keyboard > 0)
                       icon(

@@ -120,6 +120,7 @@ class _SkinCanvasState extends State<SkinCanvas> {
   void initState() {
     super.initState();
     wasPlaying = widget.document.livePreview;
+    editMode = !widget.compact;
   }
 
   void _update(VoidCallback fn) {
@@ -158,7 +159,7 @@ class _SkinCanvasState extends State<SkinCanvas> {
       _spacePanning = false;
       clearGesture();
       previewControls = false;
-      editMode = true;
+      editMode = !widget.compact;
       transform.value = Matrix4.identity();
     } else if (pointer != null && !identical(gestureProjection, widget.document.projection)) {
       clearGesture();

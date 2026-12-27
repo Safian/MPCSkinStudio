@@ -377,7 +377,7 @@ class MobilePanelsState extends State<MobilePanels> {
             ),
     );
 
-    final edge = height - full;
+    final edge = showSheetChrome ? height - full : 0.0;
     return AnimatedPositioned(
       key: ValueKey(top),
       duration: draggingTop != null ? Duration.zero : const Duration(milliseconds: 185),
