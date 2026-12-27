@@ -147,50 +147,54 @@ class MobilePanelsState extends State<MobilePanels> {
         ),
         builder: (sheetCtx) {
           _sheetContext = sheetCtx;
-          return DraggableScrollableSheet(
-            initialChildSize: 0.62,
-            minChildSize: 0.32,
-            maxChildSize: 0.92,
-            expand: false,
-            builder: (_, _) => Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Padding(
-                  padding: EdgeInsets.fromLTRB(tokens.spaceLg, 0, tokens.spaceSm, tokens.spaceSm),
-                  child: Row(
-                    children: [
-                      Expanded(child: Text(title, style: tokens.title)),
-                      IconButton(
-                        tooltip: 'Close',
-                        visualDensity: VisualDensity.compact,
-                        onPressed: () => Navigator.of(sheetCtx).pop(),
-                        icon: Icon(Icons.close, size: tokens.iconMd),
-                      ),
-                    ],
-                  ),
-                ),
-                Divider(height: 1, color: tokens.borderSubtle),
-                Expanded(
-                  child: isNav
-                      ? NavigatorPanel(
-                          doc: widget.doc,
-                          compact: true,
-                          onPicked: () => Navigator.of(sheetCtx).pop(),
-                          onInspect: () {
-                            Navigator.of(sheetCtx).pop();
-                            WidgetsBinding.instance.addPostFrameCallback((_) {
-                              if (mounted) snap(SheetStop.inspector);
-                            });
-                          },
-                          onLayerSelected: () => Navigator.of(sheetCtx).pop(),
-                        )
-                      : Inspector(
-                          doc: widget.doc,
-                          compact: true,
-                          quick: false,
+          return Padding(
+            padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(sheetCtx).bottom),
+            child: DraggableScrollableSheet(
+              initialChildSize: 0.62,
+              minChildSize: 0.32,
+              maxChildSize: 0.92,
+              expand: false,
+              builder: (_, scrollController) => Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(tokens.spaceLg, 0, tokens.spaceSm, tokens.spaceSm),
+                    child: Row(
+                      children: [
+                        Expanded(child: Text(title, style: tokens.title)),
+                        IconButton(
+                          tooltip: 'Close',
+                          visualDensity: VisualDensity.compact,
+                          onPressed: () => Navigator.of(sheetCtx).pop(),
+                          icon: Icon(Icons.close, size: tokens.iconMd),
                         ),
-                ),
-              ],
+                      ],
+                    ),
+                  ),
+                  Divider(height: 1, color: tokens.borderSubtle),
+                  Expanded(
+                    child: isNav
+                        ? NavigatorPanel(
+                            doc: widget.doc,
+                            compact: true,
+                            onPicked: () => Navigator.of(sheetCtx).pop(),
+                            onInspect: () {
+                              Navigator.of(sheetCtx).pop();
+                              WidgetsBinding.instance.addPostFrameCallback((_) {
+                                if (mounted) snap(SheetStop.inspector);
+                              });
+                            },
+                            onLayerSelected: () => Navigator.of(sheetCtx).pop(),
+                          )
+                        : Inspector(
+                            doc: widget.doc,
+                            compact: true,
+                            quick: false,
+                            scrollController: scrollController,
+                          ),
+                  ),
+                ],
+              ),
             ),
           );
         },

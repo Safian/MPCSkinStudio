@@ -44,10 +44,12 @@ class Inspector extends StatelessWidget {
     this.compact = false,
     this.quick = false,
     this.onExpand,
+    this.scrollController,
   });
   final StudioDocument doc;
   final bool compact, quick;
   final VoidCallback? onExpand;
+  final ScrollController? scrollController;
 
   @override
   Widget build(BuildContext context) {
@@ -443,6 +445,7 @@ class Inspector extends StatelessWidget {
     final position = peers.indexWhere((peer) => peer['id'] == node?['id']);
     return SingleChildScrollView(
       key: ValueKey((tab, page, node?['id'])),
+      controller: scrollController,
       padding: EdgeInsets.fromLTRB(16, compact ? 4 : 10, 16, 20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -456,7 +459,7 @@ class Inspector extends StatelessWidget {
               onPressed: doc.toggleShowListPanel,
               icon: Icon(doc.showListPanel ? Icons.visibility_off : Icons.list_alt, size: 18),
               label: Text(
-                doc.showListPanel ? 'Lista elrejtése' : 'Lista elemek megjelenítése',
+                doc.showListPanel ? 'Hide list' : 'Show list items',
               ),
             ),
           ],

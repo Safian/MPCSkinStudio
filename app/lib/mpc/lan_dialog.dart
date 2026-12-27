@@ -1187,7 +1187,7 @@ class _PluginPickerModalState extends State<_PluginPickerModal> {
         children: [
           TextField(
             controller: _search,
-            autofocus: widget.targets.length > 8,
+            autofocus: MediaQuery.sizeOf(context).width >= 600 && widget.targets.length > 8,
             onChanged: (v) => setState(() => _query = v),
             decoration: InputDecoration(
               hintText: 'Search ${widget.targets.length} plugins…',

@@ -544,16 +544,28 @@ class _WorkspaceState extends ConsumerState<Workspace> with WidgetsBindingObserv
         context: context,
         isScrollControlled: true,
         useSafeArea: true,
+        showDragHandle: true,
+        backgroundColor: context.studio.surface1,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+        ),
         builder: (sheet) => Padding(
           padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(sheet).bottom),
-          child: PlacePanel(
-            doc: doc,
-            origin: origin,
-            onInserted: origin == null ? null : () => Navigator.pop(sheet),
-            done: () {
-              Navigator.pop(sheet);
-              inspect();
-            },
+          child: DraggableScrollableSheet(
+            initialChildSize: 0.72,
+            minChildSize: 0.35,
+            maxChildSize: 0.92,
+            expand: false,
+            builder: (ctx, sc) => PlacePanel(
+              doc: doc,
+              origin: origin,
+              scrollController: sc,
+              onInserted: origin == null ? null : () => Navigator.pop(sheet),
+              done: () {
+                Navigator.pop(sheet);
+                inspect();
+              },
+            ),
           ),
         ),
       );
@@ -738,7 +750,7 @@ class _WorkspaceState extends ConsumerState<Workspace> with WidgetsBindingObserv
           Positioned(
             left: 0,
             right: 0,
-            bottom: 0,
+            bottom: phone ? 68 : 0,
             height: math.min(200, size.maxHeight * .65),
             child: Material(
               elevation: 8,
