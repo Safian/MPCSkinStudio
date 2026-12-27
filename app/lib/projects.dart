@@ -561,6 +561,34 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
         final previewHeight = tileWidth / previewAspect;
         final corners = BorderRadius.circular(narrow ? 8 : 10);
         final caption = narrow ? 54.0 : 58.0;
+        if (projects.isEmpty) {
+          final colours = Theme.of(context).colorScheme;
+          return Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.layers_outlined, size: 40, color: colours.onSurfaceVariant),
+                  const SizedBox(height: 12),
+                  Text(
+                    'No projects yet',
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      color: colours.onSurface,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Use + Add above to create or import a skin.',
+                    style: TextStyle(fontSize: 12.5, color: colours.onSurfaceVariant),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }
         return GridView.builder(
           padding: EdgeInsets.fromLTRB(hPad, 4, hPad, 28),
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
@@ -569,33 +597,22 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
             mainAxisSpacing: gap,
             mainAxisExtent: previewHeight + caption,
           ),
-          itemCount: projects.length + 1,
+          itemCount: projects.length,
           itemBuilder: (context, index) {
-            final adding = index == projects.length;
-            final record = adding ? null : projects[index];
-            final title = adding ? 'New or import skin' : titles[index];
-            final details = record == null ? '' : _details(record, title != _title(record));
-            void activate() {
-              if (record == null) {
-                _add();
-              } else {
-                _guard('open this project', () async => record);
-              }
-            }
+            final record = projects[index];
+            final title = titles[index];
+            final details = _details(record, title != _title(record));
 
             return _ProjectCard(
-              key: ValueKey(record == null ? 'add' : "project-${record['id']}"),
-              adding: adding,
+              key: ValueKey("project-${record['id']}"),
               title: title,
               details: details,
               corners: corners,
               captionHeight: caption,
               enabled: !working,
-              onTap: activate,
-              preview: record == null
-                  ? null
-                  : ProjectThumbnail(record: record),
-              trailing: record == null ? null : _options(record, title),
+              onTap: () => _guard('open this project', () async => record),
+              preview: ProjectThumbnail(record: record),
+              trailing: _options(record, title),
             );
           },
         );
@@ -753,26 +770,24 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
 class _ProjectCard extends StatefulWidget {
   const _ProjectCard({
     super.key,
-    required this.adding,
     required this.title,
     required this.details,
     required this.corners,
     required this.captionHeight,
     required this.enabled,
     required this.onTap,
-    this.preview,
-    this.trailing,
+    required this.preview,
+    required this.trailing,
   });
 
-  final bool adding;
   final String title;
   final String details;
   final BorderRadius corners;
   final double captionHeight;
   final bool enabled;
   final VoidCallback onTap;
-  final Widget? preview;
-  final Widget? trailing;
+  final Widget preview;
+  final Widget trailing;
 
   @override
   State<_ProjectCard> createState() => _ProjectCardState();
@@ -787,50 +802,6 @@ class _ProjectCardState extends State<_ProjectCard> {
     final borderColor = _hovered
         ? colours.primary.withValues(alpha: 0.65)
         : colours.outlineVariant;
-
-    if (widget.adding) {
-      return MouseRegion(
-        onEnter: (_) => setState(() => _hovered = true),
-        onExit: (_) => setState(() => _hovered = false),
-        child: Material(
-          color: _hovered ? colours.surfaceContainer : colours.surfaceContainerLow,
-          shape: RoundedRectangleBorder(borderRadius: widget.corners, side: BorderSide(color: borderColor)),
-          clipBehavior: Clip.antiAlias,
-          child: Semantics(
-            label: 'Add project',
-            button: true,
-            child: InkWell(
-              onTap: widget.enabled ? widget.onTap : null,
-              child: Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: 38,
-                      height: 38,
-                      decoration: BoxDecoration(
-                        color: colours.primaryContainer,
-                        borderRadius: BorderRadius.circular(9),
-                      ),
-                      child: Icon(Icons.add, size: 22, color: colours.primary),
-                    ),
-                    const SizedBox(height: 10),
-                    Text(
-                      widget.title,
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w500,
-                        color: colours.onSurface,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      );
-    }
 
     return MouseRegion(
       onEnter: (_) => setState(() => _hovered = true),
@@ -853,9 +824,7 @@ class _ProjectCardState extends State<_ProjectCard> {
                 Expanded(
                   child: ColoredBox(
                     color: const Color(0xff0b0d11),
-                    child: SizedBox.expand(
-                      child: widget.preview ?? const SizedBox.shrink(),
-                    ),
+                    child: SizedBox.expand(child: widget.preview),
                   ),
                 ),
                 Divider(height: 1, thickness: 1, color: colours.outlineVariant),
@@ -901,11 +870,10 @@ class _ProjectCardState extends State<_ProjectCard> {
                           ),
                         ),
                       ),
-                      if (widget.trailing != null)
-                        Padding(
-                          padding: const EdgeInsets.only(right: 4),
-                          child: widget.trailing!,
-                        ),
+                      Padding(
+                        padding: const EdgeInsets.only(right: 4),
+                        child: widget.trailing,
+                      ),
                     ],
                   ),
                 ),
