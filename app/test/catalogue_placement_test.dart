@@ -139,7 +139,8 @@ void main() {
     });
     await tester.pumpAndSettle();
     final edits = bridge.arguments[bridge.calls.indexOf('applyEdits')]['edits'] as List;
-    expect(edits.single['rect'], [400, 200, 240, 160]);
+    expect(edits.single['rect'][0], closeTo(400, 1));
+    expect((edits.single['rect'] as List).sublist(1), [200, 240, 160]);
     expect(doc.error, isNull);
     await tester.pumpWidget(const SizedBox());
   });

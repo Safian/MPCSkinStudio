@@ -45,13 +45,13 @@ void main() {
     );
   });
 
-  test('auto-migrates legacy Keychain entries into desktop vault on first read', () async {
+  test('desktop vault does not touch legacy Keychain entries', () async {
     FlutterSecureStorage.setMockInitialValues({
       'studio.onboarding.v1': 'true',
     });
 
-    expect(await StudioVault.read('studio.onboarding.v1'), 'true');
-    // Now wipe Keychain — migrated value must still be in vault file.
+    expect(await StudioVault.read('studio.onboarding.v1'), isNull);
+    await StudioVault.write('studio.onboarding.v1', 'true');
     FlutterSecureStorage.setMockInitialValues({});
     expect(await StudioVault.read('studio.onboarding.v1'), 'true');
   });

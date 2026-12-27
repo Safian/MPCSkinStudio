@@ -11,6 +11,7 @@ import 'core/skin_store_io.dart' show desktopRoot;
 
 bool get _isDesktopOs => Platform.isMacOS || Platform.isLinux || Platform.isWindows;
 bool get _inFlutterTest => Platform.environment.containsKey('FLUTTER_TEST');
+bool get inFlutterTest => _inFlutterTest;
 
 bool desktopFileVaultEnabled({String? pathOverride}) =>
     (pathOverride != null && pathOverride.trim().isNotEmpty) || (_isDesktopOs && !_inFlutterTest);

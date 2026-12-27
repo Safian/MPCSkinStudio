@@ -42,16 +42,17 @@ void main() {
   testWidgets('source tiles and New skin return expected choices', (tester) async {
     final cases = <(String, AddProjectChoice)>[
       ('ZIP', AddProjectChoice.zip),
+      ('TUI.json', AddProjectChoice.tui),
       ('Folder', AddProjectChoice.folder),
       ('GitHub', AddProjectChoice.github),
       ('MPC', AddProjectChoice.mpc),
-      ('New skin', AddProjectChoice.newSkin),
+      ('New empty skin', AddProjectChoice.newSkin),
     ];
 
     for (final (label, expected) in cases) {
       final resultFuture = await openDialog(tester);
       expect(find.text('Add project'), findsOneWidget);
-      expect(find.text('Import from'), findsOneWidget);
+      expect(find.text('IMPORT FROM'), findsOneWidget);
       await tester.tap(find.text(label));
       await tester.pumpAndSettle();
       expect(await resultFuture, expected);
@@ -62,7 +63,6 @@ void main() {
     tester,
   ) async {
     final menuCases = <(String, AddProjectChoice)>[
-      ('Import TUI.json', AddProjectChoice.tui),
       ('Build from screen', AddProjectChoice.compose),
       ('MPC local backups', AddProjectChoice.backups),
     ];
@@ -85,18 +85,12 @@ void main() {
       hasBackups: false,
     );
     expect(find.text('ZIP'), findsOneWidget);
+    expect(find.text('TUI.json'), findsOneWidget);
     expect(find.text('Folder'), findsNothing);
     expect(find.text('GitHub'), findsNothing);
     expect(find.text('MPC'), findsNothing);
+    expect(find.text('More options'), findsNothing);
 
-    await tester.tap(find.text('More options'));
-    await tester.pumpAndSettle();
-    expect(find.text('Import TUI.json'), findsOneWidget);
-    expect(find.text('Build from screen'), findsNothing);
-    expect(find.text('MPC local backups'), findsNothing);
-
-    await tester.tapAt(const Offset(10, 10));
-    await tester.pumpAndSettle();
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(await filteredFuture, isNull);

@@ -1,6 +1,8 @@
 // Copyright (C) 2026 Safian Szabolcs
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+bool get inFlutterTest => false;
+
 bool desktopFileVaultEnabled({String? pathOverride}) => false;
 
 String? desktopVaultPath({String? pathOverride}) => null;

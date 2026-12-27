@@ -28,14 +28,14 @@ void main() {
     expect(find.text('MPC Skin Studio'), findsOneWidget);
     expect(find.text('Projects'), findsOneWidget);
     expect(find.byTooltip('Dismiss'), findsNothing);
-    await tester.tap(find.text('Close'));
+    await tester.tap(find.byTooltip('Close'));
     await tester.pumpAndSettle();
     await tester.runAsync(() async {
-      await tester.tap(find.text('Add'));
+      await tester.tap(find.text('New / Import'));
       await Future<void>.delayed(const Duration(milliseconds: 50));
     });
     await tester.pumpAndSettle();
-    expect(find.text('New skin'), findsOneWidget);
+    expect(find.text('New empty skin'), findsOneWidget);
     expect(find.text('ZIP'), findsOneWidget);
   });
   testWidgets('cloud assistant requires only a provider key and restores it securely', (
@@ -75,7 +75,8 @@ void main() {
     await tap('Save and check');
     expect((await AiSettings.load())?['cloudKeys']['claude'], 'test-claude-key');
     expect(tester.widget<TextField>(field).controller?.text, isEmpty);
-    await tap('Close');
+    await tester.tap(find.byTooltip('Close'));
+    await tester.pumpAndSettle();
     await tap('Settings');
     await tap('Choose a provider');
     expect(find.text('Claude · key saved'), findsWidgets);

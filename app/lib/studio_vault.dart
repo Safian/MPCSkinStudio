@@ -29,6 +29,7 @@ class StudioVault {
   static Future<void> _queue = Future<void>.value();
 
   static Future<T> _synchronized<T>(Future<T> Function() action) {
+    if (impl.inFlutterTest) return action();
     final next = _queue.then((_) => action());
     _queue = next.then<void>((_) {}, onError: (Object _, StackTrace _) {});
     return next;

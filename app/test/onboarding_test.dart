@@ -88,10 +88,10 @@ void main() {
       await tapText(tester, 'Open Onboarding');
 
       // Step 1: MPC & GitHub
-      expect(find.text('Step 1 of 3'), findsOneWidget);
+      expect(find.text('1/3'), findsOneWidget);
       expect(find.text('Connect MPC & GitHub (Optional)'), findsOneWidget);
       expect(find.text('Back'), findsNothing);
-      expect(find.text('Close'), findsOneWidget);
+      expect(find.byTooltip('Close'), findsOneWidget);
       await tapText(tester, '+ Add MPC device');
       expect(mpcCalls, 1);
       expect(find.text('1 saved'), findsOneWidget);
@@ -101,12 +101,12 @@ void main() {
 
       // Step 2: AI Agent (live status observation)
       await tapText(tester, 'Next');
-      expect(find.text('Step 2 of 3'), findsOneWidget);
+      expect(find.text('2/3'), findsOneWidget);
       expect(find.text('Connect an AI Agent (Optional)'), findsOneWidget);
       expect(find.text('Not connected yet'), findsOneWidget);
       expect(find.text('Configure AI Agent…'), findsOneWidget);
       expect(find.text('Back'), findsOneWidget);
-      expect(find.text('Close'), findsOneWidget);
+      expect(find.byTooltip('Close'), findsOneWidget);
 
       aiConnection.value = CloudAi.gemini;
       await tester.pump();
@@ -118,18 +118,18 @@ void main() {
 
       // Forward to Step 3: Welcome / sources
       await tapText(tester, 'Next');
-      expect(find.text('Step 3 of 3'), findsOneWidget);
+      expect(find.text('3/3'), findsOneWidget);
       expect(find.text('Welcome to MPC Skin Studio'), findsOneWidget);
       expect(find.text('Open ZIP'), findsOneWidget);
       expect(find.text('Open folder'), findsOneWidget);
       expect(find.text('From GitHub'), findsOneWidget);
       expect(find.text('From MPC'), findsOneWidget);
       expect(find.text('Workflow'), findsNothing);
-      expect(find.text('Close'), findsOneWidget);
+      expect(find.byTooltip('Close'), findsOneWidget);
       expect(find.text('Get started'), findsOneWidget);
 
       await tapText(tester, 'Get started');
-      expect(find.text('Step 3 of 3'), findsNothing);
+      expect(find.text('3/3'), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );
@@ -151,26 +151,28 @@ void main() {
 
     await tapText(tester, 'Open Onboarding');
 
-    expect(find.text('Step 1 of 3'), findsOneWidget);
+    expect(find.text('1/3'), findsOneWidget);
     expect(find.text('+ Add MPC device'), findsNothing);
     expect(find.text('+ Add GitHub repository'), findsNothing);
 
-    await tapText(tester, 'Close');
-    expect(find.text('Step 1 of 3'), findsNothing);
+    await tester.tap(find.byTooltip('Close'));
+    await tester.pumpAndSettle();
+    expect(find.text('1/3'), findsNothing);
   });
 
   testWidgets('maybeShowOnboarding marks completed on Close and does not re-open', (tester) async {
     await tester.pumpWidget(buildHost(onLaunch: maybeShowOnboarding));
 
     await tapText(tester, 'Open Onboarding');
-    expect(find.text('Step 1 of 3'), findsOneWidget);
+    expect(find.text('1/3'), findsOneWidget);
 
-    await tapText(tester, 'Close');
-    expect(find.text('Step 1 of 3'), findsNothing);
+    await tester.tap(find.byTooltip('Close'));
+    await tester.pumpAndSettle();
+    expect(find.text('1/3'), findsNothing);
     expect(await OnboardingPrefs.isCompleted(), isTrue);
 
     await tapText(tester, 'Open Onboarding');
-    expect(find.text('Step 1 of 3'), findsNothing);
+    expect(find.text('1/3'), findsNothing);
   });
 
   testWidgets('maybeShowOnboarding marks completed on Get started and does not re-open', (
@@ -183,10 +185,10 @@ void main() {
     await tapText(tester, 'Next');
     await tapText(tester, 'Get started');
 
-    expect(find.text('Step 3 of 3'), findsNothing);
+    expect(find.text('3/3'), findsNothing);
     expect(await OnboardingPrefs.isCompleted(), isTrue);
 
     await tapText(tester, 'Open Onboarding');
-    expect(find.text('Step 1 of 3'), findsNothing);
+    expect(find.text('1/3'), findsNothing);
   });
 }
