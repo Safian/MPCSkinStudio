@@ -278,33 +278,31 @@ class MobilePanelsState extends State<MobilePanels> {
 
     // Bottom closed Tool Island
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+      padding: const EdgeInsets.fromLTRB(8, 0, 8, 10),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           StudioGlassCapsule(
             borderRadius: 16,
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Flexible(
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: IconTheme(
-                      data: const IconThemeData(color: Colors.white, size: 20),
-                      child: widget.toolbar,
-                    ),
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconTheme(
+                    data: const IconThemeData(color: Colors.white, size: 18),
+                    child: widget.toolbar,
                   ),
-                ),
-                Container(
-                  width: 1,
-                  height: 20,
-                  margin: const EdgeInsets.symmetric(horizontal: 8),
-                  color: Colors.white.withValues(alpha: 0.14),
-                ),
-                draggablePill,
-              ],
+                  Container(
+                    width: 1,
+                    height: 20,
+                    margin: const EdgeInsets.symmetric(horizontal: 6),
+                    color: Colors.white.withValues(alpha: 0.14),
+                  ),
+                  draggablePill,
+                ],
+              ),
             ),
           ),
         ],

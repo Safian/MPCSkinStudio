@@ -43,7 +43,6 @@ import 'widgets/workspace_desktop_bar.dart';
 import 'widgets/workspace_dialogs.dart';
 import 'widgets/workspace_file_actions.dart';
 import 'widgets/workspace_menu.dart';
-import 'widgets/workspace_mpc_badge.dart';
 import 'widgets/workspace_play_hud.dart';
 import 'widgets/workspace_status_banner.dart';
 import 'widgets/workspace_sync_controls.dart';
@@ -509,8 +508,6 @@ class _WorkspaceState extends ConsumerState<Workspace> with WidgetsBindingObserv
     final keyboard = MediaQuery.viewInsetsOf(context).bottom;
     final phone = viewport.maxHeight + keyboard < 530 || viewport.maxWidth < 670;
     final tablet = !phone && size.maxWidth < 1160;
-    final compactBadge =
-        tablet || (phone && MediaQuery.orientationOf(context) == Orientation.landscape);
     final full = layout.focused || previewMode.live;
     final links = projection?['qlinks']?['Q-Links'] != null;
     Widget icon(String text, IconData shape, VoidCallback? action) =>
@@ -604,8 +601,8 @@ class _WorkspaceState extends ConsumerState<Workspace> with WidgetsBindingObserv
                   style: IconButton.styleFrom(
                     foregroundColor: Colors.white,
                     disabledForegroundColor: Colors.white30,
-                    minimumSize: const Size.square(38),
-                    padding: const EdgeInsets.all(6),
+                    minimumSize: const Size.square(32),
+                    padding: const EdgeInsets.all(5),
                   ),
                 ),
                 child: Row(
@@ -618,7 +615,6 @@ class _WorkspaceState extends ConsumerState<Workspace> with WidgetsBindingObserv
                         () => FocusManager.instance.primaryFocus?.unfocus(),
                       ),
                     icon('Projects', Icons.arrow_back, busy ? null : closeEditor),
-                    WorkspaceMpcStatusBadge(compact: compactBadge, phone: phone),
                     icon('Undo', Icons.undo, busy || !status.canUndo ? null : doc.undo),
                     icon('Redo', Icons.redo, busy || !status.canRedo ? null : doc.redo),
                     if (!doc.generic && projection != null)
