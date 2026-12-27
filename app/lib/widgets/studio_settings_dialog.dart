@@ -220,76 +220,93 @@ class _StudioSettingsDialogState extends State<_StudioSettingsDialog> {
         ? 'Saved in ~/.synthyboy-skin-studio (survives app reinstalls)'
         : 'Stored in device Keychain (survives reinstalls on iOS)';
     return ListView(
+      padding: EdgeInsets.zero,
       children: [
-        if (appearance != null)
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            secondary: Icon(appearance.dark ? Icons.dark_mode_outlined : Icons.light_mode_outlined),
-            title: const Text('Dark appearance'),
-            subtitle: const Text('Switch between light and dark editor themes'),
-            value: appearance.dark,
-            onChanged: (_) => appearance.onToggle(),
+        if (appearance != null) ...[
+          _SettingsGroup(
+            title: 'APPEARANCE',
+            children: [
+              _SettingsRow(
+                icon: appearance.dark ? Icons.dark_mode_outlined : Icons.light_mode_outlined,
+                title: 'Dark appearance',
+                subtitle: 'Switch between light and dark studio themes',
+                trailing: Switch.adaptive(
+                  value: appearance.dark,
+                  onChanged: (_) => appearance.onToggle(),
+                ),
+                onTap: appearance.onToggle,
+              ),
+            ],
           ),
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          leading: const Icon(Icons.explore_outlined),
-          title: const Text('Setup guide'),
-          subtitle: const Text('Reopen the welcome & connection tutorial'),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () {
-            Navigator.pop(context);
-            if (widget.onOpenOnboarding != null) {
-              widget.onOpenOnboarding!();
-            } else {
-              unawaited(showOnboarding(context));
-            }
-          },
-        ),
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          leading: const Icon(Icons.receipt_long_outlined),
-          title: const Text('Diagnostic log'),
-          subtitle: const Text('Inspect recent import, projection, and LAN timings'),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => showDiagnosticLog(context),
-        ),
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          leading: const Icon(Icons.bug_report_outlined),
-          title: const Text('Report a problem'),
-          subtitle: const Text('Prepare a bug report or GitHub issue'),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => showIssueReporter(context),
-        ),
-        const Divider(height: 20),
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          leading: const Icon(Icons.verified_user_outlined),
-          title: const Text('Settings & keys backup'),
-          subtitle: Text(vaultNote),
-        ),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
+          const SizedBox(height: 14),
+        ],
+        _SettingsGroup(
+          title: 'SUPPORT & DIAGNOSTICS',
           children: [
-            OutlinedButton.icon(
-              onPressed: _busy ? null : _exportBackup,
-              icon: const Icon(Icons.upload_file_outlined, size: 18),
-              label: const Text('Export backup…'),
+            _SettingsRow(
+              icon: Icons.explore_outlined,
+              title: 'Setup guide',
+              subtitle: 'Reopen the welcome & connection tutorial',
+              trailing: const Icon(Icons.chevron_right, size: 18),
+              onTap: () {
+                Navigator.pop(context);
+                if (widget.onOpenOnboarding != null) {
+                  widget.onOpenOnboarding!();
+                } else {
+                  unawaited(showOnboarding(context));
+                }
+              },
             ),
-            OutlinedButton.icon(
-              onPressed: _busy ? null : _importBackup,
-              icon: const Icon(Icons.download_outlined, size: 18),
-              label: const Text('Restore backup…'),
+            _SettingsRow(
+              icon: Icons.receipt_long_outlined,
+              title: 'Diagnostic log',
+              subtitle: 'Inspect recent import, projection, and LAN timings',
+              trailing: const Icon(Icons.chevron_right, size: 18),
+              onTap: () => showDiagnosticLog(context),
+            ),
+            _SettingsRow(
+              icon: Icons.bug_report_outlined,
+              title: 'Report a problem',
+              subtitle: 'Prepare a bug report or GitHub issue',
+              trailing: const Icon(Icons.chevron_right, size: 18),
+              onTap: () => showIssueReporter(context),
             ),
           ],
         ),
-        const SizedBox(height: 6),
-        Text(
-          'Backup files contain your API keys, GitHub tokens, and MPC credentials. Keep them private.',
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
-          ),
+        const SizedBox(height: 14),
+        _SettingsGroup(
+          title: 'SETTINGS & KEYS BACKUP',
+          footer:
+              'Backup files contain your API keys, GitHub tokens, and MPC credentials. Keep them private.',
+          children: [
+            _SettingsRow(
+              icon: Icons.verified_user_outlined,
+              title: 'Local vault',
+              subtitle: vaultNote,
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: _busy ? null : _exportBackup,
+                      icon: const Icon(Icons.upload_file_outlined, size: 16),
+                      label: const Text('Export…'),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: _busy ? null : _importBackup,
+                      icon: const Icon(Icons.download_outlined, size: 16),
+                      label: const Text('Restore…'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
       ],
     );
@@ -300,32 +317,37 @@ class _StudioSettingsDialogState extends State<_StudioSettingsDialog> {
     builder: (context, _) {
       final cloud = aiConnection.value;
       final useApple = appleAgentSelected.value;
+      final connected = useApple || cloud != null;
       final statusText = useApple
           ? 'Connected · Apple Intelligence (on device)'
           : cloud != null
           ? 'Connected · ${cloud.label}'
           : 'Not connected yet';
       return ListView(
+        padding: EdgeInsets.zero,
         children: [
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: Icon(
-              useApple || cloud != null ? Icons.auto_awesome : Icons.auto_awesome_outlined,
-              color: useApple || cloud != null ? Theme.of(context).colorScheme.primary : null,
-            ),
-            title: const Text('AI provider status'),
-            subtitle: Text(statusText),
-          ),
-          const SizedBox(height: 12),
-          FilledButton.icon(
-            onPressed: () => showAiSettings(context),
-            icon: const Icon(Icons.tune),
-            label: const Text('Configure AI providers & keys…'),
-          ),
-          const SizedBox(height: 12),
-          Text(
-            'API keys are stored securely on this device and never included in exported skins.',
-            style: Theme.of(context).textTheme.bodySmall,
+          _SettingsGroup(
+            title: 'AI PROVIDER',
+            footer: 'API keys are stored securely on this device and never included in exported skins.',
+            children: [
+              _SettingsRow(
+                icon: connected ? Icons.auto_awesome : Icons.auto_awesome_outlined,
+                iconColor: connected ? Theme.of(context).colorScheme.primary : null,
+                title: 'Provider status',
+                subtitle: statusText,
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    onPressed: () => showAiSettings(context),
+                    icon: const Icon(Icons.tune, size: 16),
+                    label: const Text('Configure AI providers & keys…'),
+                  ),
+                ),
+              ),
+            ],
           ),
         ],
       );
@@ -568,40 +590,228 @@ class _StudioSettingsDialogState extends State<_StudioSettingsDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final colours = Theme.of(context).colorScheme;
+    final narrow = MediaQuery.sizeOf(context).width < 600;
     final body = switch (_section) {
       _SettingsSection.general => _generalTab(),
       _SettingsSection.ai => _aiTab(),
       _SettingsSection.mpc => _mpcTab(),
       _SettingsSection.github => _githubTab(),
     };
-    return AlertDialog(
-      title: const Text('Settings'),
-      content: SizedBox(
-        width: 540,
-        height: 440,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            SegmentedButton<_SettingsSection>(
-              showSelectedIcon: false,
-              segments: [
-                for (final section in _sections)
-                  ButtonSegment(value: section, label: Text(_sectionLabel(section))),
-              ],
-              selected: {_section},
-              onSelectionChanged: (v) => setState(() => _section = v.single),
+
+    final tabBar = Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: colours.surfaceContainerLowest,
+        borderRadius: BorderRadius.circular(9),
+        border: Border.all(color: colours.outlineVariant),
+      ),
+      child: Row(
+        children: [
+          for (final section in _sections)
+            Expanded(
+              child: GestureDetector(
+                onTap: () => setState(() => _section = section),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 140),
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7),
+                  decoration: BoxDecoration(
+                    color: _section == section ? colours.surfaceContainerHigh : Colors.transparent,
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Text(
+                    _sectionLabel(section),
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: _section == section ? FontWeight.w600 : FontWeight.w500,
+                      color: _section == section ? colours.onSurface : colours.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ),
             ),
-            const SizedBox(height: 14),
-            Expanded(child: body),
+        ],
+      ),
+    );
+
+    final content = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 8, 10),
+          child: Row(
+            children: [
+              const Text(
+                'Settings',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+              ),
+              const Spacer(),
+              IconButton(
+                tooltip: 'Close',
+                visualDensity: VisualDensity.compact,
+                onPressed: _busy ? null : () => Navigator.pop(context),
+                icon: const Icon(Icons.close, size: 19),
+              ),
+            ],
+          ),
+        ),
+        Divider(height: 1, color: colours.outlineVariant),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+          child: tabBar,
+        ),
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+            child: body,
+          ),
+        ),
+      ],
+    );
+
+    if (narrow) {
+      return Dialog.fullscreen(
+        backgroundColor: colours.surfaceContainerLow,
+        child: SafeArea(child: content),
+      );
+    }
+
+    return Dialog(
+      backgroundColor: colours.surfaceContainer,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(color: colours.outlineVariant),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: SizedBox(
+        width: 560,
+        height: 520,
+        child: content,
+      ),
+    );
+  }
+}
+
+class _SettingsGroup extends StatelessWidget {
+  const _SettingsGroup({
+    required this.title,
+    required this.children,
+    this.footer,
+  });
+
+  final String title;
+  final List<Widget> children;
+  final String? footer;
+
+  @override
+  Widget build(BuildContext context) {
+    final colours = Theme.of(context).colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(left: 4, bottom: 6),
+          child: Text(
+            title,
+            style: TextStyle(
+              fontSize: 10.5,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.8,
+              color: colours.onSurfaceVariant,
+            ),
+          ),
+        ),
+        Container(
+          decoration: BoxDecoration(
+            color: colours.surfaceContainer,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: colours.outlineVariant),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var i = 0; i < children.length; i++) ...[
+                if (i > 0) Divider(height: 1, color: colours.outlineVariant),
+                children[i],
+              ],
+            ],
+          ),
+        ),
+        if (footer != null)
+          Padding(
+            padding: const EdgeInsets.only(left: 4, top: 6),
+            child: Text(
+              footer!,
+              style: TextStyle(fontSize: 11, color: colours.onSurfaceVariant),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _SettingsRow extends StatelessWidget {
+  const _SettingsRow({
+    required this.icon,
+    required this.title,
+    this.subtitle,
+    this.iconColor,
+    this.trailing,
+    this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final String? subtitle;
+  final Color? iconColor;
+  final Widget? trailing;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colours = Theme.of(context).colorScheme;
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        child: Row(
+          children: [
+            Icon(icon, size: 19, color: iconColor ?? colours.onSurfaceVariant),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w500,
+                      color: colours.onSurface,
+                    ),
+                  ),
+                  if (subtitle != null && subtitle!.isNotEmpty) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle!,
+                      style: TextStyle(fontSize: 11.5, color: colours.onSurfaceVariant),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            if (trailing != null) ...[
+              const SizedBox(width: 8),
+              trailing!,
+            ],
           ],
         ),
       ),
-      actions: [
-        TextButton(
-          onPressed: _busy ? null : () => Navigator.pop(context),
-          child: const Text('Close'),
-        ),
-      ],
     );
   }
 }
