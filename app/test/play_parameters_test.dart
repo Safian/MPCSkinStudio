@@ -193,4 +193,60 @@ void main() {
     // Uses steps=5 from the gate with min=1 (not steps=10 from the earlier gate with min=3).
     expect(page['defaults']['20'], closeTo(1 / 4, 1e-9));
   });
+
+  test('PreviewState editGateFallback reveals gated controls in Edit mode without overriding active steps', () {
+    final frameOutline = <String, dynamic>{
+      'type': 'Label',
+      'name': 'title',
+      'previewGates': [
+        {'parameter': 427, 'min': 1, 'max': 8, 'steps': 9},
+      ],
+    };
+    final noiseKnob = <String, dynamic>{
+      'type': 'Knob',
+      'name': 'noise.blend',
+      'previewGates': [
+        {'parameter': 427, 'min': 1, 'max': 1, 'steps': 9},
+      ],
+    };
+    final sampleKnob = <String, dynamic>{
+      'type': 'Knob',
+      'name': 'noise.sample',
+      'previewGates': [
+        {'parameter': 427, 'min': 2, 'max': 2, 'steps': 9},
+      ],
+    };
+    final preview = PreviewState()
+      ..configureEditPageGates([frameOutline, noiseKnob, sampleKnob])
+      ..live = {
+        427: {'value': 0.0},
+      };
+
+    // Edit mode falls back to step 1 when live=0.0 hides all interactive controls.
+    expect(preview.visible(frameOutline), isTrue);
+    expect(preview.visible(noiseKnob), isTrue);
+    expect(preview.visible(sampleKnob), isFalse);
+
+    // Also falls back when live=3/8 (only decorative outline matches 1..8, zero interactive controls).
+    preview.live = {
+      427: {'value': 3 / 8},
+    };
+    expect(preview.visible(noiseKnob), isTrue);
+    expect(preview.visible(sampleKnob), isFalse);
+
+    // Active step 2 (Noise Sample) is respected and not overridden.
+    preview.live = {
+      427: {'value': 2 / 8},
+    };
+    expect(preview.visible(noiseKnob), isFalse);
+    expect(preview.visible(sampleKnob), isTrue);
+
+    // Play mode (editGateFallback = false) respects live=0.0 strictly.
+    preview.editGateFallback = false;
+    preview.live = {
+      427: {'value': 0.0},
+    };
+    expect(preview.visible(noiseKnob), isFalse);
+    expect(preview.visible(sampleKnob), isFalse);
+  });
 }

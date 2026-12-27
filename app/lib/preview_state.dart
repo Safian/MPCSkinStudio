@@ -5,6 +5,8 @@ import 'dart:math' as math;
 import 'tool_bridge.dart';
 import 'parameter_settings.dart';
 
+typedef EditPageGateInfo = ({int fallbackStep, int steps, Set<int> activeSteps});
+
 /// Live readings and local preview state stay separate from the skin and host writes.
 class PreviewState {
   Map<int, Json> live = const {};
@@ -49,6 +51,7 @@ class PreviewState {
     if (isLocallyControlled(id)) return null;
     return live[id];
   }
+
   Map<int, ParameterSettings> settings = {};
   final Map<int, double> values = {};
 
@@ -61,6 +64,12 @@ class PreviewState {
 
   /// Focus rings are host runtime state; they are drawn only when requested.
   bool showFocus = false;
+
+  /// Per-page fallback steps for Edit mode when a gate parameter hides all interactive controls.
+  Map<int, EditPageGateInfo> editPageGates = const {};
+
+  /// Enables [editPageGates] fallback (on in Edit mode, off in Play/live preview mode).
+  bool editGateFallback = true;
 
   /// Overlay definition (opened by a `Show Overlay` action) drawn over the page, or null.
   String? overlay;
@@ -208,6 +217,72 @@ class PreviewState {
   // Host compositing cues are not part of the skin's visible artwork.
   static final _overlayCue = RegExp(r'^Overlay (?:Marker|Instance|Background Sentinel)\b');
   static final _inactiveTwin = RegExp(r'(\soff$|\soff\s|inactive)', caseSensitive: false);
+  static const _decorativeTypes = {
+    'Label',
+    'Image',
+    'Focus',
+    'Separator',
+    'Path',
+    'Decorator',
+    'MenuOverlay',
+  };
+
+  /// Computes per-parameter fallback steps so Edit mode never renders a gated page empty
+  /// when live or default parameter values select a state with zero interactive controls.
+  void configureEditPageGates(Iterable<Json> nodes) {
+    final stepsByPid = <int, int>{};
+    final interactiveCounts = <int, Map<int, int>>{};
+    final allCounts = <int, Map<int, int>>{};
+    for (final node in nodes) {
+      final type = node['type'];
+      if (type == 'MenuOverlay') continue;
+      if (type == 'Image' && _overlayCue.hasMatch(node['name'] as String? ?? '')) continue;
+      final isDecorative = _decorativeTypes.contains(type);
+      for (final gate in (node['previewGates'] as List? ?? const []).whereType<Json>()) {
+        if (gate['local'] != null) continue;
+        final pid = gate['parameter'];
+        final min = gate['min'];
+        final max = gate['max'];
+        final steps = gate['steps'];
+        if (pid is! int || min is! int || max is! int || steps is! int || steps <= 1) continue;
+        final trackedSteps = stepsByPid.putIfAbsent(pid, () => steps);
+        if (steps != trackedSteps) continue;
+        final lo = min.clamp(0, steps - 1);
+        final hi = max.clamp(0, steps - 1);
+        if (lo > hi) continue;
+        final all = allCounts.putIfAbsent(pid, () => <int, int>{});
+        final interactive = isDecorative
+            ? null
+            : interactiveCounts.putIfAbsent(pid, () => <int, int>{});
+        for (var s = lo; s <= hi; s++) {
+          all[s] = (all[s] ?? 0) + 1;
+          if (interactive != null) {
+            interactive[s] = (interactive[s] ?? 0) + 1;
+          }
+        }
+      }
+    }
+    final next = <int, EditPageGateInfo>{};
+    for (final entry in stepsByPid.entries) {
+      final pid = entry.key;
+      final steps = entry.value;
+      final iCounts = interactiveCounts[pid];
+      final counts = (iCounts != null && iCounts.isNotEmpty) ? iCounts : allCounts[pid];
+      if (counts == null || counts.isEmpty) continue;
+      final activeSteps = counts.keys.toSet();
+      var fallbackStep = activeSteps.first;
+      var bestCount = -1;
+      for (final s in activeSteps) {
+        final c = counts[s] ?? 0;
+        if (c > bestCount || (c == bestCount && s < fallbackStep)) {
+          bestCount = c;
+          fallbackStep = s;
+        }
+      }
+      next[pid] = (fallbackStep: fallbackStep, steps: steps, activeSteps: activeSteps);
+    }
+    editPageGates = next;
+  }
 
   /// Whether a paired filter active/inactive control bound to [parameter] is active.
   /// Defaults to active (`true`) offline when no reading or explicit value exists.
@@ -238,7 +313,15 @@ class PreviewState {
         step = locals[local] ?? 0;
       } else {
         final parameter = gate['parameter'] as int;
-        step = (value(parameter) * ((gate['steps'] as int) - 1)).round();
+        final steps = gate['steps'] as int;
+        var rawStep = (value(parameter) * (steps - 1)).round();
+        if (editGateFallback) {
+          final info = editPageGates[parameter];
+          if (info != null && info.steps == steps && !info.activeSteps.contains(rawStep)) {
+            rawStep = info.fallbackStep;
+          }
+        }
+        step = rawStep;
       }
       if (step < (gate['min'] as int) || step > (gate['max'] as int)) return false;
     }
@@ -266,6 +349,7 @@ class PreviewState {
     values.clear();
     locals.clear();
     showFocus = false;
+    editPageGates = const {};
     overlay = null;
   }
 }

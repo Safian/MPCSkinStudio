@@ -215,12 +215,16 @@ extension DocumentPreview on StudioDocument {
       if (data['graph'] == null) {
         inferSkinGraph(data);
       }
+    } else if (data != null && generic) {
+      inferDummyGateDefaults(data);
     }
     preview.defaults = {
       for (final e in (data?['defaults'] as Map? ?? const {}).entries)
         if (int.tryParse(e.key.toString()) case final int id)
           if (e.value is num) id: (e.value as num).toDouble(),
     };
+    preview.editGateFallback = !livePreview;
+    preview.configureEditPageGates((data?['nodes'] as List? ?? const []).whereType<Json>());
     if (data != null) {
       final overlays = (data['overlays'] as Map?)?.length ?? 0;
       StudioLog.info(
@@ -235,6 +239,7 @@ extension DocumentPreview on StudioDocument {
 
   void setLivePreview(bool enabled) {
     livePreview = enabled;
+    preview.editGateFallback = !enabled;
     StudioLog.info(
       'play',
       'Play mode ${enabled ? 'entered' : 'exited'} '

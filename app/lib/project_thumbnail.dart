@@ -155,6 +155,9 @@ class _ProjectThumbnailState extends State<ProjectThumbnail> {
         _renderer.preview.defaults = {
           for (final e in (page['defaults'] as Map).entries) int.parse(e.key): e.value,
         };
+        _renderer.preview.configureEditPageGates(
+          (page['nodes'] as List? ?? const []).whereType<Json>(),
+        );
         picture = ThumbnailImages(child: renderScreen(_renderer, page, root));
       }
     } on TaskCancelledException {
