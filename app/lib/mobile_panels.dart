@@ -96,7 +96,10 @@ class MobilePanelsState extends State<MobilePanels> {
     if (!mounted) return;
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
-      closing = next == SheetStop.closed ? stop : SheetStop.closed;
+      final alreadyAtZero = draggingTop != null && dragHeight <= 0.5;
+      closing = (next == SheetStop.closed && !alreadyAtZero && stop != SheetStop.closed)
+          ? stop
+          : SheetStop.closed;
       draggingTop = null;
       stop = next;
     });

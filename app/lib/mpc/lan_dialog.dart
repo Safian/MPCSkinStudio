@@ -17,8 +17,9 @@ import '../document.dart';
 import '../core/plugin_export_layout.dart';
 import '../core/skin_projects.dart';
 import '../core/skin_store.dart';
-import '../diagnostic_log_dialog.dart';
 import '../platform/skin_store_default.dart';
+import '../studio_theme.dart';
+import '../widgets/studio_chrome.dart';
 import 'lan_backup.dart';
 import 'lan_device.dart';
 import 'lan_sessions.dart';
@@ -268,7 +269,9 @@ class _LanDialogState extends State<_LanDialog> {
     if (connection == null) return;
     final session = connection.device;
     final targets = await session.targets();
+    targets.sort((a, b) => a.label.toLowerCase().compareTo(b.label.toLowerCase()));
     if (!mounted || !identical(connection, activeSession)) return;
+    final lastPath = await loadLastMpcTarget();
     final projectPath = widget.document?.activeProject?['path'];
     final links = projectPath is String
         ? await readMpcLinks(projectPath)
@@ -286,15 +289,13 @@ class _LanDialogState extends State<_LanDialog> {
         if (doc != null && doc.binding.name.trim().isNotEmpty) doc.binding.name,
         if (doc?.source case final String src when src.trim().isNotEmpty) p.basename(src),
       ],
-      currentTargetPath: _target?.path,
+      currentTargetPath: _target?.path ?? lastPath,
     );
     _target = matched;
     _cubit.setTargetsResult(
       targets,
       connection,
-      status: targets.isEmpty
-          ? 'No installed native plugin skins were found on the MPC storage.'
-          : 'Connected to ${session.peer}.',
+      status: targets.isEmpty ? 'No installed plugin skins found on this MPC.' : null,
     );
     if (matched != null && associated?.path == matched.path) {
       await _compareProject(connection, matched);
@@ -372,8 +373,8 @@ class _LanDialogState extends State<_LanDialog> {
       if (current != null) return current;
     }
 
-    // 6. Single-target fallback.
-    return targets.length == 1 ? targets.first : null;
+    // 6. Default to the first plugin in the A-Z list.
+    return targets.first;
   }
 
   Future<void> _connect() async {
@@ -609,6 +610,7 @@ class _LanDialogState extends State<_LanDialog> {
   Future<void> _download({bool newProject = false}) async {
     final connection = activeSession!;
     final target = _target!;
+    unawaited(rememberMpcTarget(target.path));
     final files = await connection.device.readSkin(target);
     if (!_isCurrentTarget(connection, target)) return;
     if (widget.prepare != null) {
@@ -871,264 +873,387 @@ class _LanDialogState extends State<_LanDialog> {
     ),
   );
 
-  Future<void> _restore() async {
-    final connection = activeSession!, target = _target!;
-    final device = connection.device;
-    final installed = await device.readSkin(target);
-    if (!mounted || !identical(activeSession, connection)) return;
-    final accepted = await showDialog<bool>(
+  Future<void> _pickPlugin() async {
+    if (_targets.isEmpty || _busy) return;
+    final picked = await showDialog<MpcLanTarget>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Restore original skin?'),
-        content: Text(
-          '${target.label} on ${device.peer}. Studio saves a local copy of the current skin. '
-          'The original is applied on the next plugin insert.',
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Restore original'),
-          ),
-        ],
-      ),
+      builder: (_) => _PluginPickerModal(targets: _targets, selected: _target),
     );
-    if (accepted != true ||
-        !mounted ||
-        !identical(activeSession, connection) ||
-        _target?.path != target.path) {
-      return;
-    }
-    await backupInstalledSkin(target.label, installed);
-    if (!_isCurrentTarget(connection, target)) return;
-    await device.switchSkin(target, installed);
-    if (mounted) _cubit.setStatus('Original restored. The next plugin insert loads it.');
+    if (picked == null || !mounted) return;
+    setState(() => _target = picked);
+    unawaited(rememberMpcTarget(picked.path));
+    unawaited(_rememberSelectedTarget(picked));
   }
+
+  Widget _connectedPill(StudioTokens tokens) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+    decoration: BoxDecoration(
+      color: tokens.success.withValues(alpha: 0.14),
+      borderRadius: BorderRadius.circular(tokens.radiusPill),
+      border: Border.all(color: tokens.success.withValues(alpha: 0.45)),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 7,
+          height: 7,
+          decoration: BoxDecoration(color: tokens.success, shape: BoxShape.circle),
+        ),
+        const SizedBox(width: 5),
+        Text(
+          'Connected',
+          style: tokens.caption.copyWith(color: tokens.success, fontWeight: FontWeight.w600),
+        ),
+      ],
+    ),
+  );
 
   @override
   Widget build(BuildContext context) => BlocBuilder<LanSessionCubit, LanSessionState>(
     bloc: _cubit,
-    builder: (context, _) => PopScope(
-      canPop: !_busy,
-      child: AlertDialog(
-        scrollable: true,
-        title: const Text('Connect to MPC'),
-        content: SizedBox(
-          width: 440,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (sessions.isNotEmpty)
-                DropdownButton<LanSession>(
-                  isExpanded: true,
-                  value: _adding ? null : activeSession,
-                  hint: const Text('Connected MPCs'),
-                  items: [
-                    for (final session in sessions)
-                      DropdownMenuItem(
-                        value: session,
-                        child: Text(session.label, overflow: TextOverflow.ellipsis),
-                      ),
-                  ],
-                  onChanged: _busy
-                      ? null
-                      : (session) {
-                          if (session == null) return;
-                          _cubit.setAdding(false);
-                          unawaited(
-                            _run(() async {
-                              selectMpc(session);
-                              await rememberMpc(session.address);
-                              await _listTargets();
-                            }),
-                          );
-                        },
-                ),
-              if (_device != null && !_adding)
-                TextButton(
-                  onPressed: _busy ? null : () => _cubit.setAdding(true),
-                  child: const Text('Connect another MPC'),
-                ),
-              if (_device == null || _adding) ...[
-                const Text(
-                  'Turn on Developer Mode on the MPC. Use its SSH address on the same local network.',
-                ),
-                TextField(
-                  controller: _host,
-                  enabled: !_busy,
-                  autocorrect: false,
-                  decoration: const InputDecoration(labelText: 'MPC address'),
-                ),
-                Row(
+    builder: (context, _) {
+      final tokens = context.studio;
+      final isAdding = _device == null || _adding;
+      final isImportMode = widget.prepare == null;
+      final mpcName = activeSession?.displayName ?? 'MPC';
+
+      return PopScope(
+        canPop: !_busy,
+        child: StudioModal(
+          title: isAdding ? 'Add MPC' : mpcName,
+          titleIcon: isAdding ? Icons.add_link_rounded : Icons.dns_rounded,
+          headerTrailing: isAdding ? null : _connectedPill(tokens),
+          width: 460,
+          canClose: !_busy,
+          footer: isAdding
+              ? Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
                   children: [
-                    Expanded(
-                      child: TextField(
-                        controller: _username,
-                        enabled: !_busy,
-                        autocorrect: false,
-                        decoration: const InputDecoration(labelText: 'SSH username'),
-                      ),
+                    TextButton(
+                      onPressed: _busy ? null : () => Navigator.pop(context),
+                      child: const Text('Cancel'),
                     ),
-                    const SizedBox(width: 12),
-                    SizedBox(
-                      width: 70,
-                      child: TextField(
-                        controller: _port,
-                        enabled: !_busy,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(labelText: 'Port'),
-                      ),
+                    SizedBox(width: tokens.spaceSm),
+                    FilledButton(
+                      onPressed: _busy ? null : () => _run(_connect),
+                      child: const Text('Connect'),
                     ),
                   ],
-                ),
-                TextField(
-                  controller: _password,
-                  enabled: !_busy,
-                  obscureText: true,
-                  decoration: InputDecoration(
-                    labelText: _privateKey == null
-                        ? 'MPC SSH password'
-                        : 'SSH key passphrase (if encrypted)',
-                  ),
-                ),
-                CheckboxListTile(
-                  value: _rememberCredentials,
-                  onChanged: _busy ? null : (value) => _cubit.setRememberCredentials(value == true),
-                  title: const Text('Remember SSH credentials on this device'),
-                  contentPadding: EdgeInsets.zero,
-                ),
-                if (_privateKey == null)
-                  TextButton(
-                    onPressed: _busy ? null : () => _run(_selectKey),
-                    child: const Text('Use an SSH key file'),
-                  )
-                else
-                  TextButton(
-                    onPressed: _busy
-                        ? null
-                        : () => setState(() {
-                            _cubit.setPrivateKey(null, null);
-                          }),
-                    child: Text('Remove selected key · $_keyName'),
-                  ),
-              ] else ...[
-                Text(_device!.peer),
-                if (widget.document?.projection != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8, bottom: 2),
-                    child: FilledButton.icon(
-                      onPressed: _busy
-                          ? null
-                          : () {
-                              final doc = widget.document!;
-                              Navigator.pop(context);
-                              doc.setLiveControlEnabled(true);
-                              doc.setLivePreview(true);
-                            },
-                      icon: const Icon(Icons.bolt, size: 18),
-                      label: const Text('Live Play · fast skin UI'),
+                )
+              : Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    TextButton(
+                      onPressed: _busy ? null : () => Navigator.pop(context),
+                      child: const Text('Close'),
                     ),
-                  )
-                else
-                  Padding(
-                    padding: const EdgeInsets.only(top: 6),
-                    child: Text(
-                      'Open a downloaded skin project and tap Play for 120 fps live MPC control.',
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
+                    if (isImportMode) ...[
+                      SizedBox(width: tokens.spaceSm),
+                      FilledButton(
+                        onPressed: _busy || _target == null ? null : () => _run(() => _download()),
+                        child: const Text('Open'),
+                      ),
+                    ],
+                  ],
+                ),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (isAdding) ...[
+                  Text(
+                    'Turn on Developer Mode on the MPC. Use its SSH address on the same local network.',
+                    style: tokens.body.copyWith(color: tokens.textSecondary),
                   ),
-                if (_targets.isNotEmpty)
-                  DropdownButton<MpcLanTarget>(
-                    isExpanded: true,
-                    value: _target,
-                    hint: const Text('Choose installed plugin'),
-                    onChanged: _busy
-                        ? null
-                        : (target) {
-                            setState(() => _target = target);
-                            if (target != null) {
-                              unawaited(_rememberSelectedTarget(target));
-                            }
-                          },
-                    items: [
-                      for (final target in _targets)
-                        DropdownMenuItem(
-                          value: target,
-                          child: Text(target.label, overflow: TextOverflow.ellipsis),
+                  SizedBox(height: tokens.spaceMd),
+                  TextField(
+                    controller: _host,
+                    enabled: !_busy,
+                    autocorrect: false,
+                    decoration: const InputDecoration(labelText: 'MPC address'),
+                  ),
+                  SizedBox(height: tokens.spaceSm),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _username,
+                          enabled: !_busy,
+                          autocorrect: false,
+                          decoration: const InputDecoration(labelText: 'SSH username'),
                         ),
+                      ),
+                      SizedBox(width: tokens.spaceMd),
+                      SizedBox(
+                        width: 84,
+                        child: TextField(
+                          controller: _port,
+                          enabled: !_busy,
+                          keyboardType: TextInputType.number,
+                          decoration: const InputDecoration(labelText: 'Port'),
+                        ),
+                      ),
                     ],
                   ),
-                if (_target case final target?) ...[
-                  Text(target.path, style: Theme.of(context).textTheme.bodySmall),
-                  const SizedBox(height: 12),
-                  OutlinedButton(
-                    onPressed: _busy ? null : () => _run(() => _download()),
-                    child: Text(
-                      widget.prepare == null
-                          ? 'Open or link a project'
-                          : 'Save separate MPC backup',
+                  SizedBox(height: tokens.spaceSm),
+                  TextField(
+                    controller: _password,
+                    enabled: !_busy,
+                    obscureText: true,
+                    decoration: InputDecoration(
+                      labelText: _privateKey == null
+                          ? 'MPC SSH password'
+                          : 'SSH key passphrase (if encrypted)',
                     ),
                   ),
-                  if (widget.prepare == null)
-                    FilledButton(
-                      onPressed: _busy ? null : () => _run(() => _download(newProject: true)),
-                      child: const Text('Download skin as new project'),
-                    ),
-                  if (widget.document?.activeProject != null)
-                    OutlinedButton(
-                      onPressed: _busy ? null : () => _run(_pull),
-                      child: const Text('Update project from MPC'),
-                    ),
-                  if (widget.document?.activeProject != null)
-                    FilledButton(
-                      onPressed: _busy || !target.previewSupported ? null : () => _run(_push),
-                      child: const Text('Send skin to MPC'),
-                    ),
-                  OutlinedButton(
-                    onPressed: _busy || !target.previewSupported ? null : () => _run(_restore),
-                    child: const Text('Restore original'),
+                  SizedBox(height: tokens.spaceSm),
+                  CheckboxListTile(
+                    value: _rememberCredentials,
+                    onChanged: _busy
+                        ? null
+                        : (value) => _cubit.setRememberCredentials(value == true),
+                    title: const Text('Remember SSH credentials on this device'),
+                    contentPadding: EdgeInsets.zero,
                   ),
-                  if (!target.previewSupported)
-                    const Text(
-                      'Download and backup are available. Sending and restoring a skin requires a supported MPC application service.',
+                  if (_privateKey == null)
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        onPressed: _busy ? null : () => _run(_selectKey),
+                        icon: const Icon(Icons.key_outlined, size: 17),
+                        label: const Text('Use an SSH key file'),
+                      ),
+                    )
+                  else
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        onPressed: _busy
+                            ? null
+                            : () => setState(() => _cubit.setPrivateKey(null, null)),
+                        icon: const Icon(Icons.close, size: 17),
+                        label: Text('Remove selected key · $_keyName'),
+                      ),
                     ),
+                ] else ...[
+                  if (_targets.isNotEmpty) ...[
+                    Row(
+                      children: [
+                        Text('PLUGIN', style: tokens.sectionHeader),
+                        const Spacer(),
+                        Text(
+                          '${_targets.length} installed',
+                          style: tokens.caption.copyWith(color: tokens.textMuted),
+                        ),
+                      ],
+                    ),
+                    SizedBox(height: tokens.spaceSm),
+                    Material(
+                      color: tokens.surface2,
+                      borderRadius: BorderRadius.circular(tokens.radiusMd),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(tokens.radiusMd),
+                        onTap: _busy ? null : _pickPlugin,
+                        child: Container(
+                          padding: EdgeInsets.symmetric(
+                            horizontal: tokens.spaceMd,
+                            vertical: 12,
+                          ),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(tokens.radiusMd),
+                            border: Border.all(color: tokens.borderStrong),
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(Icons.tune_rounded, size: 18, color: tokens.accent),
+                              SizedBox(width: tokens.spaceSm),
+                              Expanded(
+                                child: Text(
+                                  _target?.label ?? 'Select plugin',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: tokens.bodyStrong,
+                                ),
+                              ),
+                              SizedBox(width: tokens.spaceSm),
+                              Icon(
+                                Icons.keyboard_arrow_down_rounded,
+                                size: 20,
+                                color: tokens.textSecondary,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                  if (!isImportMode) ...[
+                    if (widget.document?.projection != null) ...[
+                      SizedBox(height: tokens.spaceMd),
+                      FilledButton.icon(
+                        onPressed: _busy
+                            ? null
+                            : () {
+                                final doc = widget.document!;
+                                Navigator.pop(context);
+                                doc.setLiveControlEnabled(true);
+                                doc.setLivePreview(true);
+                              },
+                        icon: const Icon(Icons.bolt, size: 18),
+                        label: const Text('Live Play · fast skin UI'),
+                      ),
+                    ],
+                    if (_target case final target?) ...[
+                      if (widget.document?.activeProject != null) ...[
+                        SizedBox(height: tokens.spaceSm),
+                        OutlinedButton(
+                          onPressed: _busy ? null : () => _run(_pull),
+                          child: const Text('Update project from MPC'),
+                        ),
+                        SizedBox(height: tokens.spaceSm),
+                        FilledButton(
+                          onPressed: _busy || !target.previewSupported
+                              ? null
+                              : () => _run(_push),
+                          child: const Text('Send skin to MPC'),
+                        ),
+                      ],
+                    ],
+                  ],
                 ],
-                TextButton(
-                  onPressed: _busy
-                      ? null
-                      : () => _run(() async {
-                          if (activeSession case final session?) await disconnectMpc(session);
-                          _cubit.clearTargets();
-                          if (activeSession != null) await _listTargets();
-                        }),
-                  child: const Text('Disconnect'),
-                ),
+                if (_busy)
+                  const Padding(
+                    padding: EdgeInsets.only(top: 12),
+                    child: LinearProgressIndicator(),
+                  ),
+                if (_status != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 10),
+                    child: Text(
+                      _status!,
+                      style: tokens.caption.copyWith(color: tokens.textSecondary),
+                    ),
+                  ),
+                if (_error != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 10),
+                    child: Text(_error!, style: tokens.caption.copyWith(color: tokens.danger)),
+                  ),
               ],
-              if (_busy) const LinearProgressIndicator(),
-              if (_status != null) Text(_status!),
-              if (_error != null)
-                Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
-            ],
+            ),
           ),
         ),
-        actions: [
-          TextButton.icon(
-            onPressed: () => showDiagnosticLog(context),
-            icon: const Icon(Icons.receipt_long_outlined, size: 16),
-            label: const Text('Log'),
-          ),
-          TextButton(
-            onPressed: _busy ? null : () => Navigator.pop(context),
-            child: const Text('Close'),
-          ),
-          if (_device == null || _adding)
-            FilledButton(
-              onPressed: _busy ? null : () => _run(_connect),
-              child: const Text('Connect'),
+      );
+    },
+  );
+}
+
+class _PluginPickerModal extends StatefulWidget {
+  const _PluginPickerModal({required this.targets, this.selected});
+  final List<MpcLanTarget> targets;
+  final MpcLanTarget? selected;
+
+  @override
+  State<_PluginPickerModal> createState() => _PluginPickerModalState();
+}
+
+class _PluginPickerModalState extends State<_PluginPickerModal> {
+  final _search = TextEditingController();
+  String _query = '';
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.studio;
+    final q = _query.trim().toLowerCase();
+    final filtered = q.isEmpty
+        ? widget.targets
+        : widget.targets.where((t) => t.label.toLowerCase().contains(q)).toList();
+
+    return StudioModal(
+      title: 'Select plugin',
+      titleIcon: Icons.tune_rounded,
+      width: 480,
+      height: 520,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TextField(
+            controller: _search,
+            autofocus: widget.targets.length > 8,
+            onChanged: (v) => setState(() => _query = v),
+            decoration: InputDecoration(
+              hintText: 'Search ${widget.targets.length} plugins…',
+              prefixIcon: const Icon(Icons.search, size: 18),
+              suffixIcon: _query.isEmpty
+                  ? null
+                  : IconButton(
+                      tooltip: 'Clear search',
+                      icon: const Icon(Icons.close, size: 17),
+                      onPressed: () {
+                        _search.clear();
+                        setState(() => _query = '');
+                      },
+                    ),
             ),
+          ),
+          SizedBox(height: tokens.spaceMd),
+          Expanded(
+            child: filtered.isEmpty
+                ? Center(
+                    child: Text(
+                      'No matching plugins.',
+                      style: tokens.body.copyWith(color: tokens.textMuted),
+                    ),
+                  )
+                : ListView.separated(
+                    itemCount: filtered.length,
+                    separatorBuilder: (_, _) => Divider(height: 1, color: tokens.borderSubtle),
+                    itemBuilder: (context, index) {
+                      final target = filtered[index];
+                      final isSelected = widget.selected?.path == target.path;
+                      return Material(
+                        color: isSelected
+                            ? tokens.accent.withValues(alpha: 0.14)
+                            : Colors.transparent,
+                        borderRadius: BorderRadius.circular(tokens.radiusSm),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(tokens.radiusSm),
+                          onTap: () => Navigator.pop(context, target),
+                          child: Padding(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: tokens.spaceMd,
+                              vertical: 11,
+                            ),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    target.label,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: isSelected ? tokens.bodyStrong : tokens.body,
+                                  ),
+                                ),
+                                if (isSelected)
+                                  Icon(Icons.check_rounded, size: 18, color: tokens.accent),
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+          ),
         ],
       ),
-    ),
-  );
+    );
+  }
 }

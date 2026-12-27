@@ -5,6 +5,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/bridge_types.dart';
+import '../studio_theme.dart';
 import '../widgets/studio_chrome.dart';
 import 'lan_dialog.dart';
 import 'lan_sessions.dart';
@@ -206,6 +207,7 @@ class _MpcPickerDialogState extends State<_MpcPickerDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = context.studio;
     final openByEndpoint = <String, LanSession>{
       for (final session in sessions)
         if (!session.device.isClosed) session.address.endpoint: session,
@@ -213,34 +215,56 @@ class _MpcPickerDialogState extends State<_MpcPickerDialog> {
 
     return PopScope(
       canPop: !_busy,
-      child: AlertDialog(
-        title: const Text('Import from MPC'),
-        content: SizedBox(
-          width: 440,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (_loading)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 24),
-                  child: Center(child: CircularProgressIndicator()),
-                )
-              else if (_devices.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  child: Text(
-                    'No saved MPC devices yet. Add an MPC on your local network to get started.',
-                    style: Theme.of(context).textTheme.bodyMedium,
-                  ),
-                )
-              else
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxHeight: 320),
+      child: StudioModal(
+        title: 'Import from MPC',
+        titleIcon: Icons.router_outlined,
+        width: 460,
+        canClose: !_busy,
+        footer: Row(
+          mainAxisAlignment: MainAxisAlignment.end,
+          children: [
+            TextButton(
+              onPressed: _busy ? null : () => Navigator.pop(context),
+              child: const Text('Cancel'),
+            ),
+            SizedBox(width: tokens.spaceSm),
+            FilledButton.icon(
+              onPressed: _busy ? null : _addNewMpc,
+              icon: const Icon(Icons.add, size: 18),
+              label: const Text('Add new MPC'),
+            ),
+          ],
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (_loading)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 32),
+                child: Center(child: CircularProgressIndicator()),
+              )
+            else if (_devices.isEmpty)
+              Container(
+                padding: EdgeInsets.all(tokens.spaceLg),
+                decoration: BoxDecoration(
+                  color: tokens.surface2,
+                  borderRadius: BorderRadius.circular(tokens.radiusMd),
+                  border: Border.all(color: tokens.borderSubtle),
+                ),
+                child: Text(
+                  'No saved MPC devices yet. Add an MPC on your local network to get started.',
+                  style: tokens.body.copyWith(color: tokens.textSecondary),
+                ),
+              )
+            else
+              Flexible(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 360),
                   child: ListView.separated(
                     shrinkWrap: true,
                     itemCount: _devices.length,
-                    separatorBuilder: (_, _) => const Divider(height: 1),
+                    separatorBuilder: (_, _) => SizedBox(height: tokens.spaceSm),
                     itemBuilder: (context, index) {
                       final device = _devices[index];
                       final openSession = openByEndpoint[device.endpoint];
@@ -251,89 +275,134 @@ class _MpcPickerDialogState extends State<_MpcPickerDialog> {
                           : device.displayTitle;
                       final connecting = _connectingEndpoint == device.endpoint;
 
-                      return ListTile(
-                        enabled: !_busy,
-                        onTap: _busy ? null : () => _selectDevice(device),
-                        leading: Icon(
-                          isConnected ? Icons.dns : Icons.dns_outlined,
-                          color: isConnected ? Colors.green : null,
-                        ),
-                        title: Row(
-                          children: [
-                            Expanded(child: Text(title, overflow: TextOverflow.ellipsis)),
-                            if (isConnected) ...[
-                              const SizedBox(width: 8),
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                                decoration: BoxDecoration(
-                                  color: Colors.green.withValues(alpha: 0.15),
-                                  borderRadius: BorderRadius.circular(12),
-                                  border: Border.all(color: Colors.green),
-                                ),
-                                child: const Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(Icons.circle, size: 8, color: Colors.green),
-                                    SizedBox(width: 4),
-                                    Text(
-                                      'Connected',
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        color: Colors.green,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                  ],
-                                ),
+                      return Material(
+                        color: tokens.surface2,
+                        borderRadius: BorderRadius.circular(tokens.radiusMd),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(tokens.radiusMd),
+                          onTap: _busy ? null : () => _selectDevice(device),
+                          child: Container(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: tokens.spaceMd,
+                              vertical: 10,
+                            ),
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(tokens.radiusMd),
+                              border: Border.all(
+                                color: isConnected
+                                    ? tokens.success.withValues(alpha: 0.45)
+                                    : tokens.borderSubtle,
                               ),
-                            ],
-                          ],
-                        ),
-                        subtitle: Text(
-                          '${device.user}@${device.host}:${device.port}',
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        trailing: connecting
-                            ? const SizedBox(
-                                width: 20,
-                                height: 20,
-                                child: CircularProgressIndicator(strokeWidth: 2),
-                              )
-                            : Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
+                            ),
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 38,
+                                  height: 38,
+                                  decoration: BoxDecoration(
+                                    color: (isConnected ? tokens.success : tokens.textSecondary)
+                                        .withValues(alpha: 0.14),
+                                    borderRadius: BorderRadius.circular(tokens.radiusSm),
+                                  ),
+                                  child: Icon(
+                                    Icons.dns_rounded,
+                                    size: 19,
+                                    color: isConnected ? tokens.success : tokens.textSecondary,
+                                  ),
+                                ),
+                                SizedBox(width: tokens.spaceMd),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        title,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: tokens.bodyStrong,
+                                      ),
+                                      const SizedBox(height: 3),
+                                      Row(
+                                        children: [
+                                          if (isConnected) ...[
+                                            Container(
+                                              width: 7,
+                                              height: 7,
+                                              decoration: BoxDecoration(
+                                                color: tokens.success,
+                                                shape: BoxShape.circle,
+                                              ),
+                                            ),
+                                            const SizedBox(width: 5),
+                                            Text(
+                                              'Connected',
+                                              style: tokens.caption.copyWith(
+                                                color: tokens.success,
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                            ),
+                                          ] else
+                                            Text(
+                                              'Tap to connect',
+                                              style: tokens.caption.copyWith(
+                                                color: tokens.textMuted,
+                                              ),
+                                            ),
+                                        ],
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                if (connecting)
+                                  const Padding(
+                                    padding: EdgeInsets.symmetric(horizontal: 8),
+                                    child: SizedBox(
+                                      width: 18,
+                                      height: 18,
+                                      child: CircularProgressIndicator(strokeWidth: 2),
+                                    ),
+                                  )
+                                else ...[
                                   IconButton(
                                     tooltip: 'Edit saved MPC',
-                                    icon: const Icon(Icons.edit_outlined, size: 19),
+                                    visualDensity: VisualDensity.compact,
+                                    constraints: const BoxConstraints.tightFor(width: 34, height: 34),
+                                    icon: Icon(
+                                      Icons.edit_outlined,
+                                      size: 18,
+                                      color: tokens.textSecondary,
+                                    ),
                                     onPressed: _busy ? null : () => _editDevice(device),
                                   ),
                                   IconButton(
                                     tooltip: 'Remove saved MPC',
-                                    icon: const Icon(Icons.delete_outline, size: 19),
+                                    visualDensity: VisualDensity.compact,
+                                    constraints: const BoxConstraints.tightFor(width: 34, height: 34),
+                                    icon: Icon(
+                                      Icons.delete_outline,
+                                      size: 18,
+                                      color: tokens.textSecondary,
+                                    ),
                                     onPressed: _busy ? null : () => _deleteDevice(device),
                                   ),
                                 ],
-                              ),
+                              ],
+                            ),
+                          ),
+                        ),
                       );
                     },
                   ),
                 ),
-              const SizedBox(height: 12),
-              FilledButton(
-                onPressed: _busy ? null : _addNewMpc,
-                child: const Text('+ Add new MPC'),
               ),
-              if (_busy)
-                const Padding(padding: EdgeInsets.only(top: 12), child: LinearProgressIndicator()),
-            ],
-          ),
+            if (_busy)
+              const Padding(
+                padding: EdgeInsets.only(top: 12),
+                child: LinearProgressIndicator(),
+              ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: _busy ? null : () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-        ],
       ),
     );
   }

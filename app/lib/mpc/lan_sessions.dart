@@ -12,6 +12,7 @@ import 'saved_mpcs.dart';
 
 const mpcSecureStorage = StudioVaultStorage();
 const _lastKey = 'studio.mpc-last-connection';
+const _lastTargetKey = 'studio.mpc-last-target';
 
 class MpcAddress {
   const MpcAddress(this.host, this.port, this.user);
@@ -29,6 +30,11 @@ class LanSession {
   final String fingerprint;
   String? model;
   MpcLanTarget? target;
+  String get displayName {
+    final m = model?.trim();
+    return (m != null && m.isNotEmpty) ? m : address.host;
+  }
+
   String get label => [model, address.endpoint].nonNulls.join(' · ');
   // Some devices share their firmware's SSH host key. Keep project identity
   // separate per trusted endpoint even when the host keys are identical.
@@ -41,6 +47,7 @@ final _sessions = <String, LanSession>{};
 Iterable<LanSession> get sessions => _sessions.values;
 LanSession? activeSession;
 MpcAddress? lastMpcAddress;
+String? lastMpcTargetPath;
 Future<void>? _reconnect;
 int _selection = 0;
 
@@ -100,6 +107,24 @@ Future<void> rememberMpc(MpcAddress address) async {
       ),
     ),
   );
+}
+
+Future<String?> loadLastMpcTarget() async {
+  if (lastMpcTargetPath != null) return lastMpcTargetPath;
+  try {
+    final saved = await mpcSecureStorage.read(key: _lastTargetKey);
+    if (saved != null && saved.trim().isNotEmpty) {
+      lastMpcTargetPath = saved.trim();
+    }
+  } catch (_) {}
+  return lastMpcTargetPath;
+}
+
+Future<void> rememberMpcTarget(String path) async {
+  lastMpcTargetPath = path;
+  try {
+    await mpcSecureStorage.write(key: _lastTargetKey, value: path);
+  } catch (_) {}
 }
 
 void registerMpc(LanSession session, {required bool activate}) {
