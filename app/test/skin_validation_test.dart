@@ -295,4 +295,28 @@ void main() {
     await save(tui, doc);
     expect((await report())['diagnostics'], isEmpty);
   });
+
+  test('version 4 component definitions with hideQLinkBounds pass validation', () async {
+    final doc = read(tui);
+    doc['pageData']['componentDefinitions']['localComponentDefinitions'] = [
+      {
+        'key': 'qLinkFrameOff',
+        'value': {
+          'version': 4,
+          'actions': [],
+          'backgroundData': {
+            'version': 1,
+            'focussed': {'version': 1, 'colour': '0', 'image': ''},
+            'unfocussed': {'version': 1, 'colour': '0', 'image': ''},
+          },
+          'ignoreMousePresses': false,
+          'disableCoarseDataWheel': false,
+          'hideQLinkBounds': true,
+          'componentsData': [],
+        },
+      },
+    ];
+    await save(tui, doc);
+    expect((await report())['diagnostics'], isEmpty);
+  });
 }

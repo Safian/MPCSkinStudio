@@ -397,14 +397,17 @@ class _Check {
   Set<String> components(Json definition, String path) {
     final children = <String>{};
     final defVersion = definition['version'];
-    if (defVersion != 1 && defVersion != 2 && defVersion != 3) {
-      error('$path.version', 'Expected version 1, 2 or 3');
+    if (defVersion is! int || defVersion < 1 || defVersion > 4) {
+      error('$path.version', 'Expected version 1, 2, 3 or 4');
     }
     if (definition.containsKey('repeats')) {
       final count = definition['repeats'];
-      if (defVersion != 3 || count is! int || count < 1 || count > 20000) {
-        error('$path.repeats', 'Repeats require version 3 and an integer count from 1 to 20000');
+      if (defVersion is! int || defVersion < 3 || count is! int || count < 1 || count > 20000) {
+        error('$path.repeats', 'Repeats require version 3 or 4 and an integer count from 1 to 20000');
       }
+    }
+    if (definition.containsKey('hideQLinkBounds') && definition['hideQLinkBounds'] is! bool) {
+      error('$path.hideQLinkBounds', 'Expected a boolean');
     }
     if (defVersion != 1 || definition.containsKey('actions')) {
       actions(definition['actions'], '$path.actions');
