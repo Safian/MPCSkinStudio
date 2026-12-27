@@ -6,21 +6,31 @@ import 'dart:convert';
 import 'core/midi_cc_map.dart';
 import 'core/skin_store.dart';
 import 'platform/skin_store_default.dart';
+import 'studio_vault.dart';
 
-const _liveControlFile = 'live-control-settings.json';
+const _vaultKey = 'studio.live-control.v1';
+const _legacyFile = 'live-control-settings.json';
 
-String _configPath() => storeJoin(storeRoot(), _liveControlFile);
+String _legacyPath() => storeJoin(storeRoot(), _legacyFile);
 
 Future<LiveControlConfig> loadLiveControlConfig() async {
   try {
-    final bytes = await appStore.read(_configPath());
+    final vaultRaw = await StudioVault.read(_vaultKey);
+    if (vaultRaw != null && vaultRaw.trim().isNotEmpty) {
+      return LiveControlConfig.fromJsonString(vaultRaw);
+    }
+    final bytes = await appStore.read(_legacyPath());
     if (bytes == null) return const LiveControlConfig();
-    return LiveControlConfig.fromJsonString(utf8.decode(bytes, allowMalformed: true));
+    final migrated = LiveControlConfig.fromJsonString(utf8.decode(bytes, allowMalformed: true));
+    try {
+      await StudioVault.write(_vaultKey, migrated.toJsonString());
+    } catch (_) {}
+    return migrated;
   } catch (_) {
     return const LiveControlConfig();
   }
 }
 
 Future<void> saveLiveControlConfig(LiveControlConfig config) async {
-  await appStore.write(_configPath(), utf8.encode(config.toJsonString()));
+  await StudioVault.write(_vaultKey, config.toJsonString());
 }

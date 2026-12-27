@@ -2,7 +2,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -17,7 +20,9 @@ import '../mpc/lan_stub.dart' if (dart.library.io) '../mpc/lan_dialog.dart' as l
 import '../mpc/mpc_picker_stub.dart'
     if (dart.library.io) '../mpc/mpc_picker_dialog.dart'
     as mpc_picker;
+import '../platform/skin_store_default.dart';
 import '../studio_theme.dart';
+import '../studio_vault.dart';
 import 'midi_cc_dialog.dart';
 import 'onboarding_dialog.dart';
 
@@ -146,8 +151,74 @@ class _StudioSettingsDialogState extends State<_StudioSettingsDialog> {
     _SettingsSection.github => 'GitHub',
   };
 
+  Future<void> _exportBackup() async {
+    setState(() => _busy = true);
+    try {
+      final json = await StudioVault.exportBackupJson();
+      final bytes = Uint8List.fromList(utf8.encode(json));
+      final path = await FilePicker.platform.saveFile(
+        dialogTitle: 'Export settings & keys backup',
+        fileName: 'mpc-skin-studio-backup.json',
+        bytes: bytes,
+      );
+      if (!mounted) return;
+      if (path != null && !kIsWeb) {
+        await appStore.write(path, bytes);
+        if (!mounted) return;
+      }
+      if (path != null || kIsWeb) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Settings & keys backup exported.')),
+        );
+      }
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Backup export failed: $error')),
+      );
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _importBackup() async {
+    setState(() => _busy = true);
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: ['json'],
+        withData: true,
+      );
+      final file = result?.files.singleOrNull;
+      if (file == null) return;
+      final bytes = file.bytes ?? (file.path != null ? await appStore.read(file.path!) : null);
+      if (bytes == null) return;
+      final count = await StudioVault.importBackupJson(utf8.decode(bytes, allowMalformed: true));
+      await _reloadAll();
+      unawaited(checkAiConnection());
+      final doc = _documentOrNull();
+      if (doc != null) {
+        unawaited(doc.loadLiveControlConfigOnce(force: true));
+      }
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Restored $count saved settings & key entries.')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Backup import failed: $error')),
+      );
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Widget _generalTab() {
     final appearance = StudioAppearance.of(context);
+    final vaultNote = StudioVault.usesDesktopFileVault
+        ? 'Saved in ~/.synthyboy-skin-studio (survives app reinstalls)'
+        : 'Stored in device Keychain (survives reinstalls on iOS)';
     return ListView(
       children: [
         if (appearance != null)
@@ -189,6 +260,36 @@ class _StudioSettingsDialogState extends State<_StudioSettingsDialog> {
           subtitle: const Text('Prepare a bug report or GitHub issue'),
           trailing: const Icon(Icons.chevron_right),
           onTap: () => showIssueReporter(context),
+        ),
+        const Divider(height: 20),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.verified_user_outlined),
+          title: const Text('Settings & keys backup'),
+          subtitle: Text(vaultNote),
+        ),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            OutlinedButton.icon(
+              onPressed: _busy ? null : _exportBackup,
+              icon: const Icon(Icons.upload_file_outlined, size: 18),
+              label: const Text('Export backup…'),
+            ),
+            OutlinedButton.icon(
+              onPressed: _busy ? null : _importBackup,
+              icon: const Icon(Icons.download_outlined, size: 18),
+              label: const Text('Restore backup…'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Text(
+          'Backup files contain your API keys, GitHub tokens, and MPC credentials. Keep them private.',
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
         ),
       ],
     );

@@ -3,11 +3,9 @@
 
 import 'dart:convert';
 
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'studio_vault.dart';
 
-const _gitHubSecureStorage = FlutterSecureStorage(
-  mOptions: MacOsOptions(useDataProtectionKeyChain: false),
-);
+const _gitHubSecureStorage = StudioVaultStorage();
 
 const _savedReposSlot = 'studio.github-repos.v1';
 const _defaultTokenSlot = 'studio.github-token.default';
@@ -114,7 +112,11 @@ Future<void> saveGitHubRepo(SavedGitHubRepo repo, {String? token}) async {
     throw const FormatException('Enter a GitHub repository.');
   }
   final repos = await listSavedGitHubRepos();
-  final updated = [normalized, for (final existing in repos) if (existing.id != normalized.id) existing];
+  final updated = [
+    normalized,
+    for (final existing in repos)
+      if (existing.id != normalized.id) existing,
+  ];
   await _gitHubSecureStorage.write(
     key: _savedReposSlot,
     value: jsonEncode([for (final item in updated) item.toJson()]),
@@ -137,7 +139,10 @@ Future<void> removeSavedGitHubRepo(String id) async {
   final target = id.trim().toLowerCase();
   if (target.isEmpty) return;
   final repos = await listSavedGitHubRepos();
-  final remaining = [for (final repo in repos) if (repo.id != target) repo];
+  final remaining = [
+    for (final repo in repos)
+      if (repo.id != target) repo,
+  ];
   if (remaining.isEmpty) {
     await _gitHubSecureStorage.delete(key: _savedReposSlot);
   } else {

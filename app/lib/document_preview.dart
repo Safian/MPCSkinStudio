@@ -258,8 +258,8 @@ extension DocumentPreview on StudioDocument {
     customMidiPort: customMidiPort,
   );
 
-  Future<void> loadLiveControlConfigOnce() async {
-    if (_liveConfigLoaded) return;
+  Future<void> loadLiveControlConfigOnce({bool force = false}) async {
+    if (_liveConfigLoaded && !force) return;
     _liveConfigLoaded = true;
     final loaded = await loadLiveControlConfig();
     if (_disposed) return;

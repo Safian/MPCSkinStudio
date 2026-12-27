@@ -36,6 +36,7 @@ import 'state/project_library_cubit.dart';
 import 'state/ui_effect_cubit.dart';
 import 'state/workspace_layout_cubit.dart';
 import 'studio_theme.dart';
+import 'studio_vault.dart';
 import 'widgets/studio_loader_overlay.dart';
 import 'widgets/workspace_agent_dock.dart';
 import 'widgets/workspace_desktop_bar.dart';
@@ -53,11 +54,20 @@ Future<void> main() async {
   final store = await openDefaultStore();
 
   final kit = SdkKit.parse(await rootBundle.loadString('assets/sdk_widgets.json'));
+  const appearanceVaultKey = 'studio.appearance.v1';
   final appearancePath = p.posix.join(storeRoot(), 'studio-appearance.txt');
   var dark = false;
   try {
-    final saved = await store.read(appearancePath);
-    dark = saved != null && utf8.decode(saved).trim() == 'dark';
+    final vaultSaved = await StudioVault.read(appearanceVaultKey);
+    if (vaultSaved != null) {
+      dark = vaultSaved.trim() == 'dark';
+    } else {
+      final saved = await store.read(appearancePath);
+      dark = saved != null && utf8.decode(saved).trim() == 'dark';
+      if (saved != null) {
+        await StudioVault.write(appearanceVaultKey, dark ? 'dark' : 'light');
+      }
+    }
   } catch (error) {
     debugPrint('Could not read the Studio appearance: $error');
   }
@@ -66,7 +76,8 @@ Future<void> main() async {
       overrides: [bridgeProvider.overrideWithValue(createBridge(store, kit))],
       child: StudioApp(
         dark: dark,
-        saveAppearance: (dark) => store.write(appearancePath, utf8.encode(dark ? 'dark' : 'light')),
+        saveAppearance: (dark) =>
+            StudioVault.write(appearanceVaultKey, dark ? 'dark' : 'light'),
       ),
     ),
   );

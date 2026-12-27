@@ -3,22 +3,19 @@
 
 import 'dart:async';
 
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../ai_connection.dart';
+import '../studio_vault.dart';
 import 'add_project_dialog.dart';
 
 /// Persists whether the user has completed or dismissed first-open onboarding.
 class OnboardingPrefs {
-  static const storage = FlutterSecureStorage(
-    mOptions: MacOsOptions(useDataProtectionKeyChain: false),
-  );
   static const slot = 'studio.onboarding.v1';
 
   static Future<bool> isCompleted() async {
     try {
-      final value = await storage.read(key: slot);
+      final value = await StudioVault.read(slot);
       return value == 'true' || value == '1';
     } catch (_) {
       return false;
@@ -27,13 +24,13 @@ class OnboardingPrefs {
 
   static Future<void> markCompleted() async {
     try {
-      await storage.write(key: slot, value: 'true');
+      await StudioVault.write(slot, 'true');
     } catch (_) {}
   }
 
   static Future<void> reset() async {
     try {
-      await storage.delete(key: slot);
+      await StudioVault.delete(slot);
     } catch (_) {}
   }
 }

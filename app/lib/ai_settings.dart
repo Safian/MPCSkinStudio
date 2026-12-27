@@ -2,8 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'dart:convert';
 
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
-
+import 'studio_vault.dart';
 import 'tool_bridge.dart';
 
 /// A hard request/output reservation budget, not a fabricated monetary quote.
@@ -45,15 +44,12 @@ class AiBudget {
   }
 }
 
-/// Explicitly saved settings and keys live in the platform credential store.
+/// Explicitly saved settings and keys live in [StudioVault].
 class AiSettings {
-  static const storage = FlutterSecureStorage(
-    mOptions: MacOsOptions(useDataProtectionKeyChain: false),
-  );
   static const slot = 'synthyboy.skinstudio.provider-profile.v2';
-  static Future<void> save(Json value) => storage.write(key: slot, value: jsonEncode(value));
+  static Future<void> save(Json value) => StudioVault.write(slot, jsonEncode(value));
   static Future<Json?> load() async {
-    final raw = await storage.read(key: slot);
+    final raw = await StudioVault.read(slot);
     return raw == null ? null : jsonDecode(raw) as Json;
   }
 
@@ -65,5 +61,5 @@ class AiSettings {
     await save(profile);
   }
 
-  static Future<void> clear() => storage.delete(key: slot);
+  static Future<void> clear() => StudioVault.delete(slot);
 }

@@ -4,15 +4,13 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../core/studio_log.dart';
+import '../studio_vault.dart';
 import 'lan_device.dart';
 import 'saved_mpcs.dart';
 
-const mpcSecureStorage = FlutterSecureStorage(
-  mOptions: MacOsOptions(useDataProtectionKeyChain: false),
-);
+const mpcSecureStorage = StudioVaultStorage();
 const _lastKey = 'studio.mpc-last-connection';
 
 class MpcAddress {
