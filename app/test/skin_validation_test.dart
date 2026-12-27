@@ -255,4 +255,44 @@ void main() {
     await store.write(qlinks, utf8.encode('{'));
     expect(await paths(), contains('Q-Links.json'));
   });
+
+  test('version 1 component definitions from third-party MPC skins pass validation', () async {
+    final doc = read(tui);
+    doc['pageData']['componentDefinitions']['localComponentDefinitions'] = [
+      {
+        'key': 'qLinkFrameOff',
+        'value': {
+          'version': 1,
+          'actions': [],
+          'backgroundData': {
+            'version': 1,
+            'focussed': {'version': 1, 'colour': '0', 'image': ''},
+            'unfocussed': {'version': 1, 'colour': '0', 'image': ''},
+          },
+          'ignoreMousePresses': false,
+          'componentsData': [
+            {
+              'version': 1,
+              'componentData': {
+                'version': 1,
+                'name': 'bg',
+                'type': 'Image',
+                'data': {'version': 2, 'imageType': 'Regular', 'colour': 'ff000000', 'image': ''},
+              },
+              'bounds': {
+                'version': 1,
+                'acceptsHWFocus': 'No',
+                'showWhenDataModelInvalid': 'Show',
+                'whenVisible': 'Always',
+                'boundsType': 'Absolute',
+                'bounds': '0 0 100 100',
+              },
+            },
+          ],
+        },
+      },
+    ];
+    await save(tui, doc);
+    expect((await report())['diagnostics'], isEmpty);
+  });
 }

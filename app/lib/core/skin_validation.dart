@@ -396,16 +396,19 @@ class _Check {
 
   Set<String> components(Json definition, String path) {
     final children = <String>{};
-    if (definition['version'] != 2 && definition['version'] != 3) {
-      error('$path.version', 'Expected version 2 or 3');
+    final defVersion = definition['version'];
+    if (defVersion != 1 && defVersion != 2 && defVersion != 3) {
+      error('$path.version', 'Expected version 1, 2 or 3');
     }
     if (definition.containsKey('repeats')) {
       final count = definition['repeats'];
-      if (definition['version'] != 3 || count is! int || count < 1 || count > 20000) {
+      if (defVersion != 3 || count is! int || count < 1 || count > 20000) {
         error('$path.repeats', 'Repeats require version 3 and an integer count from 1 to 20000');
       }
     }
-    actions(definition['actions'], '$path.actions');
+    if (defVersion != 1 || definition.containsKey('actions')) {
+      actions(definition['actions'], '$path.actions');
+    }
     final background = object(definition['backgroundData'], '$path.backgroundData');
     version(background, '$path.backgroundData', 1);
     for (final state in ['focussed', 'unfocussed']) {
@@ -420,13 +423,17 @@ class _Check {
       pictures(image, location);
     }
     for (final flag in ['ignoreMousePresses', 'disableCoarseDataWheel']) {
+      if (defVersion == 1 && !definition.containsKey(flag)) continue;
       if (definition[flag] is! bool) error('$path.$flag', 'Expected a boolean');
     }
     for (final (i, value) in array(definition['componentsData'], '$path.componentsData').indexed) {
       final where = '$path.componentsData[$i]';
       final entry = object(value, where);
       only(entry, where, const {'version', 'componentData', 'handle remapping', 'bounds'});
-      version(entry, where, 2);
+      final entryVersion = entry['version'];
+      if (entryVersion != 1 && entryVersion != 2) {
+        error('$where.version', 'Expected version 1 or 2');
+      }
       final bounds = object(entry['bounds'], '$where.bounds');
       rectangle(bounds['bounds'], '$where.bounds.bounds');
       const choices = {
@@ -463,19 +470,21 @@ class _Check {
           if (value is String) binding(value, '$where.bounds.additionalInvalidatingHandles[$j]');
         }
       }
-      final remap = object(entry['handle remapping'], '$where.handle remapping');
-      only(remap, '$where.handle remapping', const {'version', 'map'});
-      version(remap, '$where.handle remapping', 1);
       final aliases = <String>{};
-      for (final (j, row) in array(remap['map'], '$where.handle remapping.map').indexed) {
-        final location = '$where.handle remapping.map[$j]';
-        final mapping = object(row, location);
-        only(mapping, location, const {'key', 'value'});
-        final key = mapping['key'];
-        if (key is! String || key.isEmpty || !aliases.add(key)) {
-          error('$location.key', 'Missing or duplicate alias');
+      if (entryVersion != 1 || entry.containsKey('handle remapping')) {
+        final remap = object(entry['handle remapping'], '$where.handle remapping');
+        only(remap, '$where.handle remapping', const {'version', 'map'});
+        version(remap, '$where.handle remapping', 1);
+        for (final (j, row) in array(remap['map'], '$where.handle remapping.map').indexed) {
+          final location = '$where.handle remapping.map[$j]';
+          final mapping = object(row, location);
+          only(mapping, location, const {'key', 'value'});
+          final key = mapping['key'];
+          if (key is! String || key.isEmpty || !aliases.add(key)) {
+            error('$location.key', 'Missing or duplicate alias');
+          }
+          binding(mapping['value'], '$location.value', wildcard: key is String && key.contains('*'));
         }
-        binding(mapping['value'], '$location.value', wildcard: key is String && key.contains('*'));
       }
       final cd = object(entry['componentData'], '$where.componentData');
       version(cd, '$where.componentData', 1);
