@@ -476,7 +476,7 @@ class _ScreenListState extends State<_ScreenList> {
           onTap: doc.busy
               ? null
               : () async {
-                  if (!selected) await doc.selectScreen(page);
+                  if (!selected) await doc.selectScreen(page, fromUser: true);
                   if (mounted && (selected || doc.screen == page)) panel.onPicked?.call();
                 },
           child: Row(

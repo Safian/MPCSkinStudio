@@ -34,6 +34,20 @@ MpcLanDevice? get _device => activeSession?.device;
 MpcLanTarget? get _target => activeSession?.target;
 set _target(MpcLanTarget? target) => activeSession?.target = target;
 
+({String? touchBinary, String? midiPort}) activeMpcCapabilities() => (
+  touchBinary: _device?.remoteTouchBinary,
+  midiPort: _device?.midiOutputLabel,
+);
+
+Future<String?> detectActiveMpcMidiPort() async => await _device?.detectMidiOutput();
+
+void setActiveMpcCustomMidiPort(String? port) {
+  final device = _device;
+  if (device == null) return;
+  final trimmed = port?.trim();
+  device.customMidiPort = trimmed == null || trimmed.isEmpty ? null : trimmed;
+}
+
 Future<Json?> newFromMpcLan(
   BuildContext context, {
   bool startAdding = false,

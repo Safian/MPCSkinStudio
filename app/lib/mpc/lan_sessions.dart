@@ -137,6 +137,7 @@ void registerMpc(LanSession session, {required bool activate}) {
       session.device.remoteTouchBinary = bin;
     }),
   );
+  unawaited(session.device.detectMidiOutput());
 }
 
 Future<void> reconnectLastMpc() =>

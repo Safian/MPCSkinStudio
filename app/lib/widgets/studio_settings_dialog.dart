@@ -4,16 +4,19 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../ai_connection.dart';
 import '../diagnostic_log_dialog.dart';
+import '../document.dart';
 import '../github_accounts.dart';
 import '../github_picker_dialog.dart';
 import '../issue_report.dart';
 import '../mpc/lan_stub.dart' if (dart.library.io) '../mpc/lan_dialog.dart' as lan;
 import '../mpc/mpc_picker_stub.dart' if (dart.library.io) '../mpc/mpc_picker_dialog.dart' as mpc_picker;
 import '../studio_theme.dart';
+import 'midi_cc_dialog.dart';
 import 'onboarding_dialog.dart';
 
 enum _SettingsSection { general, ai, mpc, github }
@@ -235,10 +238,19 @@ class _StudioSettingsDialogState extends State<_StudioSettingsDialog> {
     },
   );
 
+  StudioDocument? _documentOrNull() {
+    try {
+      return ProviderScope.containerOf(context, listen: false).read(documentProvider);
+    } catch (_) {
+      return null;
+    }
+  }
+
   Widget _mpcTab() {
     if (_loadingMpc) {
       return const Center(child: CircularProgressIndicator());
     }
+    final doc = _documentOrNull();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -320,6 +332,26 @@ class _StudioSettingsDialogState extends State<_StudioSettingsDialog> {
                   },
                 ),
         ),
+        if (doc != null) ...[
+          const Divider(height: 16),
+          ListenableBuilder(
+            listenable: doc,
+            builder: (context, _) => ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.tune),
+              title: const Text('Live Play & MIDI CC'),
+              subtitle: Text(
+                '${doc.liveTransport.label} · '
+                '${doc.syncTabsToMpc ? 'Tab sync on' : 'Tab sync off'} · '
+                '${doc.midiCcMap.length} CC mapped',
+              ),
+              trailing: TextButton(
+                onPressed: _busy ? null : () => showLivePlayOptionsDialog(context, doc),
+                child: const Text('Configure'),
+              ),
+            ),
+          ),
+        ],
         const SizedBox(height: 10),
         FilledButton.icon(
           onPressed: _busy

@@ -28,7 +28,7 @@ class ScreenPager extends StatelessWidget {
         icon: Icon(icon),
         onPressed: doc.busy || target < 0 || target >= pages.length
             ? null
-            : () => doc.selectScreen(pages[target]),
+            : () => doc.selectScreen(pages[target], fromUser: true),
       ),
     );
     return Row(

@@ -76,7 +76,9 @@ extension _SkinCanvasGestures on _SkinCanvasState {
           identical(page, doc.projection) &&
           doc.livePreview) {
         StudioLog.info('play', 'ComboBox P$param -> index $result ("${options[result]}")');
-        doc.setPreviewValue(param, result / (options.length - 1));
+        final normalized = result / (options.length - 1);
+        doc.setPreviewValue(param, normalized);
+        _liveControl.sendDiscreteValue(doc, param, normalized);
       }
     } finally {
       _editing = false;
@@ -239,12 +241,17 @@ extension _SkinCanvasGestures on _SkinCanvasState {
       if (node['type'] == 'Button') {
         doc.beginPreviewInteraction(param);
         doc.endPreviewInteraction(param);
-        _liveControl.sendTap(doc, node);
+        doc.selectPreviewParameter(
+          param,
+          toggle: true,
+          button: node['data'] as Json?,
+        );
+        _liveControl.sendTap(doc, node, normalizedValue: doc.preview.value(param));
+        return;
       }
       if (node['type'] == 'ComboBox') _chooseValue(doc, node, param, event.position);
       doc.selectPreviewParameter(
         param,
-        toggle: node['type'] == 'Button',
         button: node['data'] as Json?,
       );
       return;
@@ -466,10 +473,9 @@ extension _SkinCanvasGestures on _SkinCanvasState {
     moved = true;
     final parameter = playing;
     if (parameter != null) {
-      widget.document.setPreviewValue(
-        parameter,
-        (initialValue - displacement.dy * .0085).clamp(0.0, 1.0).toDouble(),
-      );
+      final nextValue = (initialValue - displacement.dy * .0085).clamp(0.0, 1.0).toDouble();
+      widget.document.setPreviewValue(parameter, nextValue);
+      _liveControl.sendValue(widget.document, parameter, nextValue);
       final prevY = _lastMoveY ?? event.position.dy;
       _lastMoveY = event.position.dy;
       final zoom = scale * transform.value.getMaxScaleOnAxis();

@@ -8,7 +8,9 @@ import '../document.dart';
 class LiveSkinControl {
   void beginDrag(StudioDocument doc, Json node) {}
   void addDragDelta(double deltaArtY) {}
+  void sendValue(StudioDocument doc, int parameter, double normalized) {}
   void endDrag() {}
-  void sendTap(StudioDocument doc, Json node) {}
+  void sendTap(StudioDocument doc, Json node, {double? normalizedValue}) {}
+  void sendDiscreteValue(StudioDocument doc, int parameter, double normalized) {}
   void dispose() {}
 }

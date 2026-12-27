@@ -3,6 +3,8 @@
 import 'dart:async' show unawaited;
 import 'dart:math' show Random, max;
 
+import 'mpc/lan_stub.dart' if (dart.library.io) 'mpc/lan_dialog.dart' as lan;
+import 'mpc/mpc_tab_sync_stub.dart' if (dart.library.io) 'mpc/mpc_tab_sync.dart';
 import 'mpc/readings_stub.dart' if (dart.library.io) 'mpc/readings.dart';
 import 'project_chat.dart';
 
@@ -18,10 +20,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 
 import 'tool_bridge.dart';
+import 'core/midi_cc_map.dart';
 import 'core/parameter_catalogue.dart';
 import 'core/plugin_export_layout.dart' show PluginFiles;
 import 'core/skin_store.dart' show storeJoin, storeWithin;
 import 'core/studio_log.dart';
+import 'midi_cc_store.dart';
 import 'ai_settings.dart';
 import 'geometry.dart';
 import 'label_layout.dart';
@@ -157,7 +161,13 @@ class StudioDocument extends ChangeNotifier {
   bool livePreview = false;
   /// When false, Play mode runs 100% locally (no LiveSkinControl SSH send and no PluginFeed polling).
   bool liveControlEnabled = true;
+  LiveControlTransport liveTransport = LiveControlTransport.auto;
+  bool syncTabsToMpc = true;
+  MidiCcMap midiCcMap = const MidiCcMap({});
+  String? customMidiPort;
   String? mpcOverlayState;
+  DateTime? _localTabSwitchHoldUntil;
+  bool _liveConfigLoaded = false;
   final Map<int, ({DateTime started, int updates})> _interactionStats = {};
 
   /// Editor-only: layers hidden on the canvas (not written to the skin).
@@ -432,6 +442,7 @@ class StudioDocument extends ChangeNotifier {
 
   final _feed = PluginFeed();
   final _viewFollower = MpcViewFollower();
+  final _tabSync = MpcTabSync();
   String? _pendingMpcView;
 
   static const _viewAliases = {

@@ -198,9 +198,25 @@ class MpcLanDevice {
     }
   }
 
+  static final _validAlsaPort = RegExp(r'^[A-Za-z0-9:_,.-]{1,48}$');
+  static final _validRawMidiDev = RegExp(r'^/dev/snd/midiC\d+D\d+$');
+
   bool xlCutoffReady = false;
   String? remoteTouchBinary;
   String? detectedModel;
+  String? midiOutputTransport;
+  String? midiOutputPort;
+  String? customMidiPort;
+
+  bool get hasMidiOutput =>
+      (customMidiPort != null && customMidiPort!.trim().isNotEmpty) || midiOutputPort != null;
+
+  String? get midiOutputLabel {
+    final custom = customMidiPort?.trim();
+    if (custom != null && custom.isNotEmpty) return custom;
+    if (midiOutputPort == null) return null;
+    return midiOutputTransport == 'amidi' ? 'amidi $midiOutputPort' : midiOutputPort;
+  }
 
   /// Primary and overlay DRM plane IDs: MPC XL (arm64) uses 34/46,
   /// MPC Key 61 (armv7) uses 33/38.
@@ -230,6 +246,91 @@ class MpcLanDevice {
       StudioLog.warn('ssh', 'detectTouchBinary failed: $error', durationMs: watch.elapsedMilliseconds);
       return null;
     }
+  }
+
+  Future<String?> detectMidiOutput() async {
+    final watch = Stopwatch()..start();
+    try {
+      final raw = utf8.decode(
+        await _run(
+          r'''
+if command -v amidi >/dev/null 2>&1; then
+  amidi -l 2>/dev/null | awk 'NR>1 && ($1 ~ /O/ || $1 ~ /IO/) {print "amidi|" $2; exit}'
+fi
+for d in /dev/snd/midiC*D*; do
+  if [ -w "$d" ]; then printf 'rawmidi|%s\n' "$d"; break; fi
+done
+''',
+          limit: 4096,
+          operationTimeout: const Duration(seconds: 4),
+        ),
+        allowMalformed: true,
+      ).trim();
+      String? transport;
+      String? port;
+      for (final line in const LineSplitter().convert(raw)) {
+        final idx = line.indexOf('|');
+        if (idx <= 0) continue;
+        final kind = line.substring(0, idx).trim();
+        final candidate = line.substring(idx + 1).trim();
+        if (kind == 'amidi' && _validAlsaPort.hasMatch(candidate)) {
+          transport = 'amidi';
+          port = candidate;
+          break;
+        }
+        if (kind == 'rawmidi' && _validRawMidiDev.hasMatch(candidate)) {
+          transport = 'rawmidi';
+          port = candidate;
+          break;
+        }
+      }
+      midiOutputTransport = transport;
+      midiOutputPort = port;
+      StudioLog.info(
+        'ssh',
+        'detectMidiOutput -> ${midiOutputLabel ?? 'none'}',
+        durationMs: watch.elapsedMilliseconds,
+      );
+      return midiOutputLabel;
+    } catch (error) {
+      StudioLog.warn('ssh', 'detectMidiOutput failed: $error', durationMs: watch.elapsedMilliseconds);
+      return null;
+    }
+  }
+
+  Future<void> sendMidiCc(int channel, int cc, int value) async {
+    final ch = channel.clamp(1, 16);
+    final c = cc.clamp(0, 127);
+    final v = value.clamp(0, 127);
+    final b0 = (0xB0 | ((ch - 1) & 0x0F)).toRadixString(16).toUpperCase().padLeft(2, '0');
+    final b1 = c.toRadixString(16).toUpperCase().padLeft(2, '0');
+    final b2 = v.toRadixString(16).toUpperCase().padLeft(2, '0');
+
+    final custom = customMidiPort?.trim();
+    String cmd;
+    if (custom != null && custom.isNotEmpty) {
+      if (_validRawMidiDev.hasMatch(custom)) {
+        cmd = "printf '\\\\x$b0\\\\x$b1\\\\x$b2' > ${_quote(custom)}";
+      } else if (_validAlsaPort.hasMatch(custom)) {
+        cmd = "amidi -p ${_quote(custom)} -S '$b0 $b1 $b2'";
+      } else {
+        throw const CoreError('Invalid custom MIDI port format.');
+      }
+    } else {
+      if (midiOutputPort == null) {
+        await detectMidiOutput();
+      }
+      final port = midiOutputPort;
+      if (port == null) {
+        throw const CoreError('No ALSA MIDI output port found on the MPC.');
+      }
+      if (midiOutputTransport == 'rawmidi') {
+        cmd = "printf '\\\\x$b0\\\\x$b1\\\\x$b2' > ${_quote(port)}";
+      } else {
+        cmd = "amidi -p ${_quote(port)} -S '$b0 $b1 $b2'";
+      }
+    }
+    await _sendFastTouch(cmd);
   }
 
   Future<void> remoteTap(int x, int y, {int holdMs = 30}) async {

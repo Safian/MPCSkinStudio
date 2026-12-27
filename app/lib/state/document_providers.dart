@@ -3,6 +3,7 @@
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/midi_cc_map.dart';
 import '../document.dart';
 import '../runtime/resource_orchestrator.dart';
 import '../tool_bridge.dart';
@@ -89,11 +90,18 @@ final documentStatusProvider =
       ),
     );
 
+final documentScreensProvider = Provider<List<Json>>(
+  (ref) => ref.watch(documentProvider.select((d) => d.screens)),
+);
+
 final documentPreviewModeProvider =
     Provider<
       ({
         bool live,
         bool liveControl,
+        LiveControlTransport liveTransport,
+        bool syncTabsToMpc,
+        int midiCcCount,
         bool mock,
         bool showPhoto,
         double photoOpacity,
@@ -105,6 +113,9 @@ final documentPreviewModeProvider =
           (d) => (
             live: d.livePreview,
             liveControl: d.liveControlEnabled,
+            liveTransport: d.liveTransport,
+            syncTabsToMpc: d.syncTabsToMpc,
+            midiCcCount: d.midiCcMap.length,
             mock: d.preview.mockMode,
             showPhoto: d.showPhoto,
             photoOpacity: d.photoOpacity,

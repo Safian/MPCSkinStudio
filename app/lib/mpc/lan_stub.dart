@@ -11,6 +11,11 @@ const xlCutoffAvailable = false;
 final lanStatus = ValueNotifier<({String? model, String endpoint})?>(null);
 bool get lanLinked => lanStatus.value != null;
 
+({String? touchBinary, String? midiPort}) activeMpcCapabilities() =>
+    (touchBinary: null, midiPort: null);
+Future<String?> detectActiveMpcMidiPort() async => null;
+void setActiveMpcCustomMidiPort(String? port) {}
+
 Future<void> reconcileMpcProject(BuildContext context, StudioDocument doc) async {}
 Future<void> reconnectLastMpc() async {}
 

@@ -87,6 +87,19 @@ extension DocumentPreview on StudioDocument {
     if (_disposed || !livePreview || !liveControlEnabled || generic || preview.mockMode) return;
     final target = _matchScreenForView(view);
     if (target == null) return;
+    final tTab = (target['tab'] as num?)?.toInt();
+    final tSub = (target['screen'] as num?)?.toInt();
+    if (tTab != null && tSub != null) {
+      _tabSync.observeMpcScreen(tTab, tSub, screens);
+    }
+    final holdUntil = _localTabSwitchHoldUntil;
+    if (holdUntil != null && DateTime.now().isBefore(holdUntil)) {
+      if (target['tab'] == screen?['tab'] && target['screen'] == screen?['screen']) {
+        _localTabSwitchHoldUntil = null;
+      } else {
+        return;
+      }
+    }
     if (target['tab'] == screen?['tab'] && target['screen'] == screen?['screen']) return;
     if (busy) {
       _pendingMpcView = view;
@@ -227,9 +240,77 @@ extension DocumentPreview on StudioDocument {
       'Play mode ${enabled ? 'entered' : 'exited'} '
           '(liveControl=$liveControlEnabled, page=${projection?['name'] ?? 'none'})',
     );
+    if (enabled) {
+      unawaited(loadLiveControlConfigOnce());
+    } else {
+      _tabSync.reset();
+      _localTabSwitchHoldUntil = null;
+    }
     _watchPlugin();
     _syncViewFollower();
     _notify();
+  }
+
+  LiveControlConfig get liveControlConfig => LiveControlConfig(
+    transport: liveTransport,
+    syncTabsToMpc: syncTabsToMpc,
+    midiCcMap: midiCcMap,
+    customMidiPort: customMidiPort,
+  );
+
+  Future<void> loadLiveControlConfigOnce() async {
+    if (_liveConfigLoaded) return;
+    _liveConfigLoaded = true;
+    final loaded = await loadLiveControlConfig();
+    if (_disposed) return;
+    liveTransport = loaded.transport;
+    syncTabsToMpc = loaded.syncTabsToMpc;
+    midiCcMap = loaded.midiCcMap;
+    customMidiPort = loaded.customMidiPort;
+    lan.setActiveMpcCustomMidiPort(customMidiPort);
+    _notify();
+  }
+
+  Future<void> _saveLiveConfig() async {
+    try {
+      await saveLiveControlConfig(liveControlConfig);
+    } catch (error) {
+      StudioLog.warn('live', 'Could not save live control config: $error');
+    }
+  }
+
+  Future<void> setLiveTransport(LiveControlTransport transport) async {
+    if (liveTransport == transport) return;
+    liveTransport = transport;
+    StudioLog.info('live', 'Live transport -> ${transport.name}');
+    _notify();
+    await _saveLiveConfig();
+  }
+
+  Future<void> setSyncTabsToMpc(bool enabled) async {
+    if (syncTabsToMpc == enabled) return;
+    syncTabsToMpc = enabled;
+    StudioLog.info('live', 'Sync phone -> MPC tabs: $enabled');
+    _notify();
+    await _saveLiveConfig();
+  }
+
+  Future<void> setMidiCcMap(MidiCcMap map) async {
+    midiCcMap = map;
+    StudioLog.info('live', 'Updated MIDI CC map (${map.length} bindings)');
+    _notify();
+    await _saveLiveConfig();
+  }
+
+  Future<void> setCustomMidiPort(String? port) async {
+    final trimmed = port?.trim();
+    final next = trimmed == null || trimmed.isEmpty ? null : trimmed;
+    if (customMidiPort == next) return;
+    customMidiPort = next;
+    lan.setActiveMpcCustomMidiPort(next);
+    StudioLog.info('live', 'Custom MIDI port -> ${next ?? 'auto'}');
+    _notify();
+    await _saveLiveConfig();
   }
 
   void setLiveControlEnabled(bool enabled) {

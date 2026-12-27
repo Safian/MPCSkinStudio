@@ -5,11 +5,13 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../core/midi_cc_map.dart';
 import '../diagnostic_log_dialog.dart';
 import '../document.dart';
 import '../project_export_dialog.dart';
 import '../state/document_providers.dart';
 import '../state/mpc_session_cubit.dart';
+import 'midi_cc_dialog.dart';
 
 class WorkspaceMpcStatusBadge extends ConsumerWidget {
   const WorkspaceMpcStatusBadge({
@@ -36,11 +38,21 @@ class WorkspaceMpcStatusBadge extends ConsumerWidget {
         final liveReadings = session.linked && !modeState.mock && doc.preview.live.isNotEmpty;
         final liveCtrl =
             modeState.live && modeState.liveControl && session.linked && !modeState.mock;
-        final mode = liveReadings
+        final overlayHidden = modeState.mpcOverlayState?.startsWith('hidden') == true;
+        final mode = !modeState.liveControl && modeState.live
+            ? 'LOCAL'
+            : liveCtrl && modeState.liveTransport == LiveControlTransport.midi
+            ? 'LIVE MIDI'
+            : liveCtrl &&
+                  overlayHidden &&
+                  modeState.midiCcCount > 0 &&
+                  modeState.liveTransport == LiveControlTransport.auto
+            ? 'MIDI ONLY'
+            : liveReadings
             ? 'LIVE'
             : liveCtrl
-            ? 'LIVE CTRL'
-            : (modeState.live && !modeState.liveControl)
+            ? (modeState.liveTransport == LiveControlTransport.touch ? 'LIVE TOUCH' : 'LIVE CTRL')
+            : modeState.live
             ? 'LOCAL'
             : 'DUMMY';
         final device = session.model ?? session.endpoint;
@@ -92,6 +104,14 @@ class WorkspaceMpcStatusBadge extends ConsumerWidget {
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                       child: badge,
                     ),
+                  IconButton(
+                    tooltip: 'Live Play & MIDI CC options',
+                    visualDensity: VisualDensity.compact,
+                    constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                    padding: const EdgeInsets.all(4),
+                    onPressed: () => showLivePlayOptionsDialog(context, doc),
+                    icon: const Icon(Icons.tune, size: 16),
+                  ),
                   IconButton(
                     tooltip: 'Diagnostic log',
                     visualDensity: VisualDensity.compact,

@@ -277,9 +277,10 @@ extension DocumentProjects on StudioDocument {
     notice = 'Page edit staged; hardware compatibility unverified.';
   });
 
-  Future<void> selectScreen(Json item) => _run(() async {
+  Future<void> selectScreen(Json item, {bool fromUser = false}) => _run(() async {
     final path = source;
     if (path == null) return;
+    final previous = screen;
     final data = await _projection(path, item);
     if (data['revision'] != inspection?['revision']) {
       throw const BridgeException('Source changed externally. Reopen the document.');
@@ -293,6 +294,17 @@ extension DocumentProjects on StudioDocument {
     screen = item;
     selectedId = null;
     selectedIds.clear();
+    if (fromUser &&
+        livePreview &&
+        liveControlEnabled &&
+        syncTabsToMpc &&
+        !preview.mockMode &&
+        !generic &&
+        previous != null &&
+        (previous['tab'] != item['tab'] || previous['screen'] != item['screen'])) {
+      _localTabSwitchHoldUntil = DateTime.now().add(const Duration(milliseconds: 1400));
+      unawaited(_tabSync.syncToScreen(doc: this, previousScreen: previous, targetScreen: item));
+    }
   });
 
   Future<Json> prepareAiDraft(

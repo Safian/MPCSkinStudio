@@ -91,6 +91,7 @@ class _StudioAppState extends ConsumerState<StudioApp> with WidgetsBindingObserv
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     unawaited(lan.reconnectLastMpc());
+    unawaited(ref.read(documentProvider).loadLiveControlConfigOnce());
   }
 
   @override
