@@ -515,7 +515,7 @@ class _SkinCanvasState extends State<SkinCanvas> {
                     child: FilledButton.tonalIcon(
                       onPressed: () => doc.setShowListPanel(true),
                       icon: const Icon(Icons.list_alt, size: 18),
-                      label: const Text('Lista elemek megjelenítése'),
+                      label: const Text('Show list items'),
                     ),
                   ),
                 if (!doc.livePreview &&

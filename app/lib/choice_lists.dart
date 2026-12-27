@@ -159,7 +159,7 @@ class ChoiceListStore {
       }
     }
     if (candidate.isEmpty) {
-      candidate = 'Új lista';
+      candidate = 'New list';
     }
     if (!unique) return candidate;
 
@@ -194,7 +194,7 @@ class ChoiceListStore {
     required String name,
     required List<String> items,
   }) async {
-    final trimmedName = name.trim().isEmpty ? 'Új lista' : name.trim();
+    final trimmedName = name.trim().isEmpty ? 'New list' : name.trim();
     final listId = 'list_${_nextId++}';
     final created = ChoiceList(id: listId, name: trimmedName, items: items);
     _lists[listId] = created;
