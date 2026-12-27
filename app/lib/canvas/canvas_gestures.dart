@@ -524,6 +524,9 @@ extension _SkinCanvasGestures on _SkinCanvasState {
 
   bool _visible(Json node) {
     final doc = widget.document;
+    if (!doc.livePreview && !showAllLayers && doc.isMenuOverlayNode(node)) {
+      return false;
+    }
     return !doc.hiddenLayers.contains(node['id']) &&
         !doc.hiddenLayers.contains("root/${node['topIndex']}") &&
         doc.preview.visible(node, allLayers: !doc.livePreview && showAllLayers);

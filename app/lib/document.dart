@@ -27,6 +27,7 @@ import 'core/skin_store.dart' show storeJoin, storeWithin;
 import 'core/studio_log.dart';
 import 'midi_cc_store.dart';
 import 'ai_settings.dart';
+import 'choice_lists.dart';
 import 'geometry.dart';
 import 'label_layout.dart';
 import 'preview_state.dart';
@@ -60,6 +61,31 @@ class StudioDocument extends ChangeNotifier {
   StudioDocument(this.bridge);
   final ToolBridge bridge;
   final aiBudget = AiBudget();
+  final ChoiceListStore choiceLists = ChoiceListStore();
+  bool showListPanel = false;
+
+  void setShowListPanel(bool show) {
+    if (showListPanel == show) return;
+    showListPanel = show;
+    _notify();
+  }
+
+  void toggleShowListPanel() => setShowListPanel(!showListPanel);
+
+  /// Returns true when [node] belongs to a popup/dropdown menu overlay layer
+  /// that should stay hidden on the canvas unless explicitly toggled.
+  bool isMenuOverlayNode(Json node) {
+    if (node['type'] == 'MenuOverlay') return true;
+    final top = node['topIndex'];
+    if (top is int) {
+      for (final other in nodes) {
+        if (other['topIndex'] == top && other['type'] == 'MenuOverlay') {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
 
   void _notify() => notifyListeners();
   String? source;

@@ -449,10 +449,17 @@ class Inspector extends StatelessWidget {
         children: [
           if (node != null && !doc.generic && node['definitionOwner'] != null)
             ComponentParts(doc: doc, node: node, parentOnly: true),
-          if (doc.selectedIds.length > 1)
-            BatchInspector(doc: doc)
-          else
-            header,
+          if (doc.selectedIds.length > 1) BatchInspector(doc: doc) else header,
+          if (node != null && node['type'] == 'ComboBox') ...[
+            const SizedBox(height: 8),
+            FilledButton.tonalIcon(
+              onPressed: doc.toggleShowListPanel,
+              icon: Icon(doc.showListPanel ? Icons.visibility_off : Icons.list_alt, size: 18),
+              label: Text(
+                doc.showListPanel ? 'Lista elrejtése' : 'Lista elemek megjelenítése',
+              ),
+            ),
+          ],
           if (node != null &&
               node['definitionEditable'] == true &&
               node['editable'] != true &&

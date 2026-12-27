@@ -18,17 +18,16 @@ import 'geometry.dart';
 import 'gpu_preview.dart';
 import 'label_layout.dart';
 import 'label_text_dialog.dart';
-import 'mpc/live_skin_control_stub.dart'
-    if (dart.library.io) 'mpc/live_skin_control.dart';
+import 'mpc/live_skin_control_stub.dart' if (dart.library.io) 'mpc/live_skin_control.dart';
 import 'parameter_editor.dart' show editParameter;
 import 'platform/platform_info.dart';
 import 'play_display.dart';
 import 'qlink_selection.dart';
 import 'tool_bridge.dart';
+import 'widgets/dropdown_list_panel.dart';
 
 export 'canvas/canvas_face.dart' show assetImage, canvasPreviewColour, nodeFace;
-export 'canvas/host_widget_painter.dart'
-    show HostWidgetPainter, MeterClip, SpanClip, skinColor;
+export 'canvas/host_widget_painter.dart' show HostWidgetPainter, MeterClip, SpanClip, skinColor;
 
 part 'canvas/canvas_controls.dart';
 part 'canvas/canvas_gestures.dart';
@@ -138,11 +137,8 @@ class _SkinCanvasState extends State<SkinCanvas> {
     final box = _viewerKey.currentContext?.findRenderObject();
     final center = box is RenderBox && box.hasSize ? box.size.center(Offset.zero) : Offset.zero;
     final factor = nextScale / currentScale;
-    final zoom = Matrix4.translationValues(
-      center.dx * (1 - factor),
-      center.dy * (1 - factor),
-      0,
-    )..multiply(Matrix4.diagonal3Values(factor, factor, 1));
+    final zoom = Matrix4.translationValues(center.dx * (1 - factor), center.dy * (1 - factor), 0)
+      ..multiply(Matrix4.diagonal3Values(factor, factor, 1));
     transform.value = zoom..multiply(current);
   }
 
@@ -206,8 +202,11 @@ class _SkinCanvasState extends State<SkinCanvas> {
     return ValueListenableBuilder<int>(
       valueListenable: doc.previewTick,
       builder: (context, _, __) {
-        final setupOpen = doc.livePreview && _setupRoot != null && identical(_setupPage, projection);
-        final visible = setupOpen ? _detailRows(doc, _setupRoot!) : doc.nodes.where(_visible).toList();
+        final setupOpen =
+            doc.livePreview && _setupRoot != null && identical(_setupPage, projection);
+        final visible = setupOpen
+            ? _detailRows(doc, _setupRoot!)
+            : doc.nodes.where(_visible).toList();
         return _buildBoard(
           context,
           doc,
@@ -499,6 +498,32 @@ class _SkinCanvasState extends State<SkinCanvas> {
                           _viewMenu(doc, projection, floating: true),
                         ],
                       ),
+                    ),
+                  ),
+                if (!doc.livePreview &&
+                    doc.selected != null &&
+                    doc.selected!['type'] == 'ComboBox' &&
+                    !doc.showListPanel)
+                  Positioned(
+                    left: 10,
+                    bottom: 10,
+                    child: FilledButton.tonalIcon(
+                      onPressed: () => doc.setShowListPanel(true),
+                      icon: const Icon(Icons.list_alt, size: 18),
+                      label: const Text('Lista elemek megjelenítése'),
+                    ),
+                  ),
+                if (!doc.livePreview &&
+                    doc.showListPanel &&
+                    doc.selected != null &&
+                    doc.selected!['type'] == 'ComboBox')
+                  Positioned(
+                    left: 10,
+                    top: 10,
+                    child: DropdownListPanel(
+                      doc: doc,
+                      node: doc.selected!,
+                      onClose: () => doc.setShowListPanel(false),
                     ),
                   ),
                 if (doc.livePreview && (setupOpen || doc.preview.overlay != null))

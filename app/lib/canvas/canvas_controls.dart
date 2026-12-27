@@ -166,7 +166,7 @@ extension _SkinCanvasChrome on _SkinCanvasState {
       child: Padding(
         padding: const EdgeInsets.all(10),
         child: floating || inRail
-            ? Icon(Icons.more_horiz, size: 20, color: floating ? Colors.white : null)
+            ? const Icon(Icons.more_horiz, size: 20, color: Colors.white)
             : Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [const Text('View'), const Icon(Icons.arrow_drop_down)],

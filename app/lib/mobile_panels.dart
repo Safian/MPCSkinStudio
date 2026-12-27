@@ -32,6 +32,7 @@ class ScreenPager extends StatelessWidget {
       ),
     );
     return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         arrow(index - 1, 'Previous screen', Icons.chevron_left),
         Expanded(child: center),
@@ -180,37 +181,39 @@ class MobilePanelsState extends State<MobilePanels> {
 
     final paging = top && !open && widget.doc.screens.length > 1;
     final name = widget.doc.screen?['name']?.toString() ?? title;
-    final caption = ColoredBox(
-      color: surface.surface,
-      child: Padding(
-        padding: EdgeInsets.symmetric(
-          horizontal: paging
-              ? 12
-              : top
-              ? 6
-              : 14,
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Flexible(
-              child: Text(
-                paging ? name : title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: surface.onSurface,
-                  fontWeight: FontWeight.w600,
-                  fontSize: 13,
+    final caption = SizedBox.expand(
+      child: ColoredBox(
+        color: surface.surface,
+        child: Padding(
+          padding: EdgeInsets.symmetric(
+            horizontal: paging
+                ? 12
+                : top
+                ? 6
+                : 14,
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Flexible(
+                child: Text(
+                  paging ? name : title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: surface.onSurface,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 13,
+                  ),
                 ),
               ),
-            ),
-            Icon(
-              top == expand ? Icons.keyboard_arrow_down : Icons.keyboard_arrow_up,
-              color: surface.onSurface,
-              size: 19,
-            ),
-          ],
+              Icon(
+                top == expand ? Icons.keyboard_arrow_down : Icons.keyboard_arrow_up,
+                color: surface.onSurface,
+                size: 19,
+              ),
+            ],
+          ),
         ),
       ),
     );
