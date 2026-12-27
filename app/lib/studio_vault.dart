@@ -45,17 +45,7 @@ class StudioVault {
   static Future<String?> read(String key) => _synchronized(() async {
     if (usesDesktopFileVault) {
       final map = await impl.readVaultFile(pathOverride: vaultFileOverride) ?? <String, String>{};
-      final existing = map[key];
-      if (existing != null) return existing;
-      try {
-        final legacy = await _secureStorage.read(key: key);
-        if (legacy != null) {
-          map[key] = legacy;
-          await impl.writeVaultFile(map, pathOverride: vaultFileOverride);
-          return legacy;
-        }
-      } catch (_) {}
-      return null;
+      return map[key];
     }
     return _secureStorage.read(key: key);
   });
@@ -68,9 +58,6 @@ class StudioVault {
       final map = await impl.readVaultFile(pathOverride: vaultFileOverride) ?? <String, String>{};
       map[key] = value;
       await impl.writeVaultFile(map, pathOverride: vaultFileOverride);
-      try {
-        await _secureStorage.write(key: key, value: value);
-      } catch (_) {}
       return;
     }
     await _secureStorage.write(key: key, value: value);
@@ -82,23 +69,19 @@ class StudioVault {
       if (map != null && map.remove(key) != null) {
         await impl.writeVaultFile(map, pathOverride: vaultFileOverride);
       }
-      try {
-        await _secureStorage.delete(key: key);
-      } catch (_) {}
       return;
     }
     await _secureStorage.delete(key: key);
   });
 
   static Future<Map<String, String>> readAll() => _synchronized(() async {
+    if (usesDesktopFileVault) {
+      return await impl.readVaultFile(pathOverride: vaultFileOverride) ?? <String, String>{};
+    }
     final merged = <String, String>{};
     try {
       merged.addAll(await _secureStorage.readAll());
     } catch (_) {}
-    if (usesDesktopFileVault) {
-      final fileMap = await impl.readVaultFile(pathOverride: vaultFileOverride);
-      if (fileMap != null) merged.addAll(fileMap);
-    }
     return merged;
   });
 
