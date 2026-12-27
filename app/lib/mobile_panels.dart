@@ -21,16 +21,17 @@ class ScreenPager extends StatelessWidget {
       (page) => page['tab'] == doc.screen?['tab'] && page['screen'] == doc.screen?['screen'],
     );
     if (index < 0 || pages.length < 2) return center;
-    Widget arrow(int target, String label, IconData icon) => SizedBox.square(
-      dimension: 44,
-      child: IconButton(
-        tooltip: label,
-        icon: Icon(icon),
-        onPressed: doc.busy || target < 0 || target >= pages.length
-            ? null
-            : () => doc.selectScreen(pages[target], fromUser: true),
-      ),
-    );
+    Widget arrow(int target, String label, IconData icon) {
+      final enabled = !doc.busy && target >= 0 && target < pages.length;
+      return SizedBox.square(
+        dimension: 44,
+        child: IconButton(
+          tooltip: label,
+          icon: Icon(icon, color: enabled ? Colors.white70 : Colors.white24),
+          onPressed: enabled ? () => doc.selectScreen(pages[target], fromUser: true) : null,
+        ),
+      );
+    }
     return Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -363,9 +364,15 @@ class MobilePanelsState extends State<MobilePanels> {
     builder: (_, bounds) {
       final wide = MediaQuery.orientationOf(context) == Orientation.landscape;
       final extent = math.min(48.0, wide ? bounds.maxWidth : bounds.maxHeight);
-      final surface = Theme.of(context).colorScheme.surface;
-      final rail = Material(
-        color: surface,
+      final colours = Theme.of(context).colorScheme;
+      final rail = DecoratedBox(
+        decoration: BoxDecoration(
+          color: colours.surface,
+          border: Border(
+            right: wide ? BorderSide(color: colours.outlineVariant) : BorderSide.none,
+            bottom: wide ? BorderSide.none : BorderSide(color: colours.outlineVariant),
+          ),
+        ),
         child: SizedBox(
           width: wide ? extent : null,
           height: wide ? null : extent,

@@ -3,39 +3,154 @@
 
 import 'package:material_ui/material_ui.dart';
 
-const studioBlue = Color(0xff305be2);
+const studioBlue = Color(0xff4c82fb);
+
+/// Smooth studio scroll behavior with thin auto-hiding overlay scrollbars.
+class StudioScrollBehavior extends MaterialScrollBehavior {
+  const StudioScrollBehavior();
+
+  @override
+  Widget buildScrollbar(BuildContext context, Widget child, ScrollableDetails details) {
+    switch (axisDirectionToAxis(details.direction)) {
+      case Axis.horizontal:
+        return child;
+      case Axis.vertical:
+        return Scrollbar(
+          controller: details.controller,
+          thickness: 5,
+          radius: const Radius.circular(999),
+          child: child,
+        );
+    }
+  }
+}
 
 ThemeData studioTheme(Brightness brightness) {
   final dark = brightness == Brightness.dark;
   final colours = ColorScheme.fromSeed(seedColor: studioBlue, brightness: brightness).copyWith(
-    primary: dark ? const Color(0xffa6c4ff) : const Color(0xff2759ae),
-    onPrimary: dark ? const Color(0xff102546) : Colors.white,
-    primaryContainer: dark ? const Color(0xff23354d) : const Color(0xffe1eafa),
-    onPrimaryContainer: dark ? const Color(0xffdce8ff) : const Color(0xff173968),
-    surface: dark ? const Color(0xff202225) : const Color(0xfffcfcfb),
-    surfaceContainerLowest: dark ? const Color(0xff151618) : const Color(0xffffffff),
-    surfaceContainerLow: dark ? const Color(0xff191b1d) : const Color(0xfff4f4f1),
-    surfaceContainer: dark ? const Color(0xff27292c) : const Color(0xffefefec),
-    surfaceContainerHigh: dark ? const Color(0xff2e3033) : const Color(0xffe8e8e4),
-    surfaceContainerHighest: dark ? const Color(0xff35383c) : const Color(0xffe0e1dc),
-    onSurface: dark ? const Color(0xffefefee) : const Color(0xff212224),
-    onSurfaceVariant: dark ? const Color(0xffb5b8bc) : const Color(0xff595c61),
-    outline: dark ? const Color(0xff81868c) : const Color(0xff74787c),
-    outlineVariant: dark ? const Color(0xff3d4044) : const Color(0xffd8dad7),
+    primary: dark ? const Color(0xff4c82fb) : const Color(0xff2b62d9),
+    onPrimary: Colors.white,
+    primaryContainer: dark ? const Color(0xff1e2e4d) : const Color(0xffe4edff),
+    onPrimaryContainer: dark ? const Color(0xffcfe0ff) : const Color(0xff15326b),
+    surface: dark ? const Color(0xff181b21) : const Color(0xfffafbfd),
+    surfaceContainerLowest: dark ? const Color(0xff0e1014) : const Color(0xffffffff),
+    surfaceContainerLow: dark ? const Color(0xff13161b) : const Color(0xfff3f5f8),
+    surfaceContainer: dark ? const Color(0xff1e222a) : const Color(0xffeceff4),
+    surfaceContainerHigh: dark ? const Color(0xff252a34) : const Color(0xffe3e7ee),
+    surfaceContainerHighest: dark ? const Color(0xff2e3440) : const Color(0xffd8dde6),
+    onSurface: dark ? const Color(0xfff1f3f7) : const Color(0xff161920),
+    onSurfaceVariant: dark ? const Color(0xff949cad) : const Color(0xff5b6373),
+    outline: dark ? const Color(0xff4b5364) : const Color(0xff8a93a5),
+    outlineVariant: dark ? const Color(0xff2a2f3a) : const Color(0xffdce0e8),
   );
   final controlShape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(7));
+  final borderSide = BorderSide(color: colours.outlineVariant);
+
   return ThemeData(
     useMaterial3: true,
     colorScheme: colours,
     dividerColor: colours.outlineVariant,
     scaffoldBackgroundColor: colours.surfaceContainerLow,
-    filledButtonTheme: FilledButtonThemeData(style: FilledButton.styleFrom(shape: controlShape)),
-    outlinedButtonTheme: OutlinedButtonThemeData(
-      style: OutlinedButton.styleFrom(shape: controlShape),
+    appBarTheme: AppBarTheme(
+      elevation: 0,
+      scrolledUnderElevation: 0,
+      toolbarHeight: 50,
+      backgroundColor: colours.surface,
+      foregroundColor: colours.onSurface,
+      surfaceTintColor: Colors.transparent,
+      shape: Border(bottom: borderSide),
     ),
-    textButtonTheme: TextButtonThemeData(style: TextButton.styleFrom(shape: controlShape)),
+    scrollbarTheme: ScrollbarThemeData(
+      thickness: const WidgetStatePropertyAll(5),
+      radius: const Radius.circular(999),
+      thumbVisibility: const WidgetStatePropertyAll(false),
+      trackVisibility: const WidgetStatePropertyAll(false),
+      thumbColor: WidgetStatePropertyAll(
+        dark ? Colors.white.withValues(alpha: 0.22) : Colors.black.withValues(alpha: 0.20),
+      ),
+    ),
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(
+        shape: controlShape,
+        elevation: 0,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+      ),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        shape: controlShape,
+        side: borderSide,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+      ),
+    ),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(
+        shape: controlShape,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+      ),
+    ),
+    iconButtonTheme: IconButtonThemeData(
+      style: IconButton.styleFrom(shape: controlShape),
+    ),
+    inputDecorationTheme: InputDecorationTheme(
+      filled: true,
+      fillColor: colours.surfaceContainerLowest,
+      isDense: true,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(7), borderSide: borderSide),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(7),
+        borderSide: borderSide,
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(7),
+        borderSide: BorderSide(color: colours.primary, width: 1.5),
+      ),
+    ),
+    popupMenuTheme: PopupMenuThemeData(
+      color: colours.surfaceContainerHigh,
+      surfaceTintColor: Colors.transparent,
+      elevation: 6,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(9),
+        side: borderSide,
+      ),
+      textStyle: TextStyle(color: colours.onSurface, fontSize: 13),
+    ),
     dialogTheme: DialogThemeData(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      backgroundColor: colours.surfaceContainer,
+      surfaceTintColor: Colors.transparent,
+      elevation: 10,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: borderSide,
+      ),
+    ),
+    tooltipTheme: TooltipThemeData(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+      decoration: BoxDecoration(
+        color: dark ? const Color(0xff2b303b) : const Color(0xff1e222a),
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
+      ),
+      textStyle: const TextStyle(
+        color: Colors.white,
+        fontSize: 11.5,
+        fontWeight: FontWeight.w500,
+      ),
+    ),
+    dividerTheme: DividerThemeData(color: colours.outlineVariant, thickness: 1, space: 1),
+    cardTheme: CardThemeData(
+      elevation: 0,
+      color: colours.surfaceContainer,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(10),
+        side: borderSide,
+      ),
     ),
   );
 }

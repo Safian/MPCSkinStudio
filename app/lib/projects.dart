@@ -490,7 +490,13 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
   Widget _options(Json record, String title) => PopupMenuButton<String>(
     tooltip: 'Options for $title',
     enabled: !working,
-    icon: const Icon(Icons.more_horiz),
+    padding: EdgeInsets.zero,
+    iconSize: 18,
+    icon: Icon(
+      Icons.more_horiz,
+      size: 18,
+      color: Theme.of(context).colorScheme.onSurfaceVariant,
+    ),
     onSelected: (choice) async {
       if (choice == 'duplicate') {
         await _guard(
@@ -545,16 +551,18 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
     return LayoutBuilder(
       builder: (context, bounds) {
         final narrow = bounds.maxWidth < 600;
-        final gap = narrow ? 12.0 : 24.0;
-        final columns = math.max(1, ((bounds.maxWidth + gap) / (narrow ? 164 : 264)).floor());
-        final tileWidth = (bounds.maxWidth - gap * (columns - 1)) / columns;
+        final hPad = narrow ? 16.0 : 32.0;
+        final gap = narrow ? 12.0 : 20.0;
+        final usableWidth = math.max(120.0, bounds.maxWidth - hPad * 2);
+        final columns = math.max(1, ((usableWidth + gap) / (narrow ? 164 : 264)).floor());
+        final tileWidth = (usableWidth - gap * (columns - 1)) / columns;
         // Match the native MPC artboard. The caption sits outside the preview.
         const previewAspect = 1280 / 628;
         final previewHeight = tileWidth / previewAspect;
-        final corners = BorderRadius.circular(narrow ? 8 : 12);
-        final caption = math.max(48.0, MediaQuery.textScalerOf(context).scale(15) * 2.8 + 8);
+        final corners = BorderRadius.circular(narrow ? 8 : 10);
+        final caption = narrow ? 54.0 : 58.0;
         return GridView.builder(
-          padding: const EdgeInsets.only(bottom: 24),
+          padding: EdgeInsets.fromLTRB(hPad, 4, hPad, 28),
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: columns,
             crossAxisSpacing: gap,
@@ -565,7 +573,7 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
           itemBuilder: (context, index) {
             final adding = index == projects.length;
             final record = adding ? null : projects[index];
-            final title = adding ? 'Add' : titles[index];
+            final title = adding ? 'New or import skin' : titles[index];
             final details = record == null ? '' : _details(record, title != _title(record));
             void activate() {
               if (record == null) {
@@ -575,82 +583,19 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
               }
             }
 
-            return Material(
+            return _ProjectCard(
               key: ValueKey(record == null ? 'add' : "project-${record['id']}"),
-              color: Colors.transparent,
-              child: Column(
-                children: [
-                  Expanded(
-                    child: ClipRRect(
-                      borderRadius: corners,
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          if (record == null)
-                            DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: Theme.of(context).colorScheme.primaryContainer,
-                                borderRadius: corners,
-                                border: Border.all(
-                                  color: Theme.of(context).colorScheme.outlineVariant,
-                                ),
-                              ),
-                              child: Center(
-                                child: Icon(
-                                  Icons.add,
-                                  size: 42,
-                                  color: Theme.of(context).colorScheme.primary,
-                                ),
-                              ),
-                            )
-                          else
-                            ProjectThumbnail(record: record),
-                          Material(
-                            color: Colors.transparent,
-                            child: Semantics(
-                              label: adding ? 'Add project' : 'Open $title',
-                              button: true,
-                              child: InkWell(onTap: working ? null : activate),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  SizedBox(
-                    height: caption,
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Tooltip(
-                            message: details.isEmpty ? title : '$title\n$details',
-                            child: InkWell(
-                              onTap: working ? null : activate,
-                              borderRadius: BorderRadius.circular(8),
-                              child: Align(
-                                alignment: adding ? Alignment.center : Alignment.centerLeft,
-                                child: Text(
-                                  title,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.w600,
-                                    fontSize: 15,
-                                    color: adding
-                                        ? Theme.of(context).colorScheme.primary
-                                        : Theme.of(context).colorScheme.onSurface,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                        if (record != null) _options(record, title),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
+              adding: adding,
+              title: title,
+              details: details,
+              corners: corners,
+              captionHeight: caption,
+              enabled: !working,
+              onTap: activate,
+              preview: record == null
+                  ? null
+                  : ProjectThumbnail(record: record),
+              trailing: record == null ? null : _options(record, title),
             );
           },
         );
@@ -659,100 +604,140 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    backgroundColor: Theme.of(context).colorScheme.surfaceContainerLow,
-    appBar: AppBar(
-      backgroundColor: Theme.of(context).colorScheme.surface,
-      centerTitle: false,
-      actions: [
-        IconButton(
-          tooltip: 'Setup guide',
-          onPressed: () => unawaited(_openOnboarding(auto: false)),
-          icon: const Icon(Icons.help_outline),
-        ),
-        IconButton(
-          tooltip: 'Settings',
-          onPressed: () => showStudioSettings(
-            context,
-            onOpenOnboarding: () => unawaited(_openOnboarding(auto: false)),
-          ),
-          icon: const Icon(Icons.settings_outlined),
-        ),
-        IconButton(
-          tooltip: 'Report a problem',
-          onPressed: () => showIssueReporter(context),
-          icon: const Icon(Icons.bug_report_outlined),
-        ),
-        const StudioThemeButton(),
-        const SizedBox(width: 8),
-      ],
-      title: const Row(
-        children: [
-          StudioMark(),
-          SizedBox(width: 12),
-          Flexible(
-            child: Text(
-              'MPC Skin Studio',
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontWeight: FontWeight.w700, fontSize: 19),
+  Widget build(BuildContext context) {
+    final colours = Theme.of(context).colorScheme;
+    final narrow = MediaQuery.sizeOf(context).width < 600;
+    final hPad = narrow ? 16.0 : 32.0;
+
+    return Scaffold(
+      backgroundColor: colours.surfaceContainerLow,
+      appBar: AppBar(
+        centerTitle: false,
+        titleSpacing: hPad,
+        title: const Row(
+          children: [
+            StudioMark(),
+            SizedBox(width: 10),
+            Flexible(
+              child: Text(
+                'MPC Skin Studio',
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
+              ),
             ),
+          ],
+        ),
+        actions: [
+          IconButton(
+            tooltip: 'Setup guide',
+            onPressed: () => unawaited(_openOnboarding(auto: false)),
+            icon: const Icon(Icons.help_outline, size: 20),
           ),
+          IconButton(
+            tooltip: 'Settings',
+            onPressed: () => showStudioSettings(
+              context,
+              onOpenOnboarding: () => unawaited(_openOnboarding(auto: false)),
+            ),
+            icon: const Icon(Icons.settings_outlined, size: 20),
+          ),
+          IconButton(
+            tooltip: 'Report a problem',
+            onPressed: () => showIssueReporter(context),
+            icon: const Icon(Icons.bug_report_outlined, size: 20),
+          ),
+          const StudioThemeButton(),
+          SizedBox(width: narrow ? 8 : 20),
         ],
       ),
-    ),
-    body: SafeArea(
-      child: BlocBuilder<ProjectLibraryCubit, ProjectLibraryState>(
-        builder: (context, libraryState) => Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 1320),
-            child: Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: MediaQuery.sizeOf(context).width < 600 ? 16 : 32,
-              ),
+      body: SafeArea(
+        child: BlocBuilder<ProjectLibraryCubit, ProjectLibraryState>(
+          builder: (context, libraryState) => Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1384),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Padding(
-                    padding: EdgeInsets.only(top: 24, bottom: 20),
-                    child: Text(
-                      'Projects',
-                      style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700),
-                    ),
-                  ),
-                  if (libraryState.working) const LinearProgressIndicator(),
-                  if (libraryState.error != null)
-                    Row(
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(hPad, narrow ? 16 : 20, hPad, narrow ? 12 : 16),
+                    child: Row(
                       children: [
-                        Expanded(
-                          child: ConstrainedBox(
-                            constraints: BoxConstraints(
-                              maxHeight: MediaQuery.sizeOf(context).height * .2,
+                        const Text(
+                          'Projects',
+                          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+                        ),
+                        const SizedBox(width: 8),
+                        if (loaded)
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: colours.surfaceContainerHigh,
+                              borderRadius: BorderRadius.circular(999),
+                              border: Border.all(color: colours.outlineVariant),
                             ),
-                            child: SingleChildScrollView(
-                              child: Text(
-                                libraryState.error!,
-                                style: TextStyle(color: Theme.of(context).colorScheme.error),
+                            child: Text(
+                              '${projects.length}',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                                color: colours.onSurfaceVariant,
                               ),
                             ),
                           ),
-                        ),
-                        if (!libraryState.loaded || libraryState.projects.isEmpty)
-                          IconButton(
-                            tooltip: 'Reload projects',
-                            onPressed: libraryState.working
-                                ? null
-                                : () {
-                                    _library.setError(null);
-                                    _library.refresh(showLoader: true);
-                                  },
-                            icon: const Icon(Icons.refresh),
+                        const Spacer(),
+                        FilledButton.icon(
+                          onPressed: working ? null : _add,
+                          style: FilledButton.styleFrom(
+                            minimumSize: Size(0, narrow ? 36 : 32),
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
                           ),
-                        IconButton(
-                          tooltip: 'Dismiss',
-                          onPressed: () => _library.setError(null),
-                          icon: const Icon(Icons.close),
+                          icon: const Icon(Icons.add, size: 17),
+                          label: Text(narrow ? 'Add' : 'New / Import'),
                         ),
                       ],
+                    ),
+                  ),
+                  if (libraryState.working)
+                    Padding(
+                      padding: EdgeInsets.symmetric(horizontal: hPad),
+                      child: const LinearProgressIndicator(minHeight: 2),
+                    ),
+                  if (libraryState.error != null)
+                    Padding(
+                      padding: EdgeInsets.fromLTRB(hPad, 0, hPad, 12),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: ConstrainedBox(
+                              constraints: BoxConstraints(
+                                maxHeight: MediaQuery.sizeOf(context).height * .2,
+                              ),
+                              child: SingleChildScrollView(
+                                child: Text(
+                                  libraryState.error!,
+                                  style: TextStyle(color: colours.error, fontSize: 13),
+                                ),
+                              ),
+                            ),
+                          ),
+                          if (!libraryState.loaded || libraryState.projects.isEmpty)
+                            IconButton(
+                              tooltip: 'Reload projects',
+                              onPressed: libraryState.working
+                                  ? null
+                                  : () {
+                                      _library.setError(null);
+                                      _library.refresh(showLoader: true);
+                                    },
+                              icon: const Icon(Icons.refresh),
+                            ),
+                          IconButton(
+                            tooltip: 'Dismiss',
+                            onPressed: () => _library.setError(null),
+                            icon: const Icon(Icons.close),
+                          ),
+                        ],
+                      ),
                     ),
                   Expanded(child: _list()),
                 ],
@@ -761,8 +746,182 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
+}
+
+class _ProjectCard extends StatefulWidget {
+  const _ProjectCard({
+    super.key,
+    required this.adding,
+    required this.title,
+    required this.details,
+    required this.corners,
+    required this.captionHeight,
+    required this.enabled,
+    required this.onTap,
+    this.preview,
+    this.trailing,
+  });
+
+  final bool adding;
+  final String title;
+  final String details;
+  final BorderRadius corners;
+  final double captionHeight;
+  final bool enabled;
+  final VoidCallback onTap;
+  final Widget? preview;
+  final Widget? trailing;
+
+  @override
+  State<_ProjectCard> createState() => _ProjectCardState();
+}
+
+class _ProjectCardState extends State<_ProjectCard> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final colours = Theme.of(context).colorScheme;
+    final borderColor = _hovered
+        ? colours.primary.withValues(alpha: 0.65)
+        : colours.outlineVariant;
+
+    if (widget.adding) {
+      return MouseRegion(
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        child: Material(
+          color: _hovered ? colours.surfaceContainer : colours.surfaceContainerLow,
+          shape: RoundedRectangleBorder(borderRadius: widget.corners, side: BorderSide(color: borderColor)),
+          clipBehavior: Clip.antiAlias,
+          child: Semantics(
+            label: 'Add project',
+            button: true,
+            child: InkWell(
+              onTap: widget.enabled ? widget.onTap : null,
+              child: Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 38,
+                      height: 38,
+                      decoration: BoxDecoration(
+                        color: colours.primaryContainer,
+                        borderRadius: BorderRadius.circular(9),
+                      ),
+                      child: Icon(Icons.add, size: 22, color: colours.primary),
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      widget.title,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w500,
+                        color: colours.onSurface,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: Material(
+        color: colours.surfaceContainer,
+        shape: RoundedRectangleBorder(
+          borderRadius: widget.corners,
+          side: BorderSide(color: borderColor),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          children: [
+            Expanded(
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  ColoredBox(
+                    color: const Color(0xff0b0d11),
+                    child: widget.preview ?? const SizedBox.shrink(),
+                  ),
+                  Material(
+                    color: Colors.transparent,
+                    child: Semantics(
+                      label: 'Open ${widget.title}',
+                      button: true,
+                      child: InkWell(onTap: widget.enabled ? widget.onTap : null),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Divider(height: 1, thickness: 1, color: colours.outlineVariant),
+            SizedBox(
+              height: widget.captionHeight,
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Tooltip(
+                      message: widget.details.isEmpty
+                          ? widget.title
+                          : '${widget.title}\n${widget.details}',
+                      child: InkWell(
+                        onTap: widget.enabled ? widget.onTap : null,
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(12, 6, 4, 6),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                widget.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 13.5,
+                                  color: colours.onSurface,
+                                ),
+                              ),
+                              if (widget.details.isNotEmpty) ...[
+                                const SizedBox(height: 1),
+                                Text(
+                                  widget.details,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: colours.onSurfaceVariant,
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (widget.trailing != null)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 4),
+                      child: widget.trailing!,
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _NameDialog extends StatefulWidget {

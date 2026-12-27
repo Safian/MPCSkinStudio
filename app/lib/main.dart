@@ -56,7 +56,7 @@ Future<void> main() async {
   final kit = SdkKit.parse(await rootBundle.loadString('assets/sdk_widgets.json'));
   const appearanceVaultKey = 'studio.appearance.v1';
   final appearancePath = p.posix.join(storeRoot(), 'studio-appearance.txt');
-  var dark = false;
+  var dark = true;
   try {
     final vaultSaved = await StudioVault.read(appearanceVaultKey);
     if (vaultSaved != null) {
@@ -84,7 +84,7 @@ Future<void> main() async {
 }
 
 class StudioApp extends ConsumerStatefulWidget {
-  const StudioApp({super.key, this.dark = false, this.saveAppearance});
+  const StudioApp({super.key, this.dark = true, this.saveAppearance});
   final bool dark;
   final Future<void> Function(bool)? saveAppearance;
   @override
@@ -155,6 +155,7 @@ class _StudioAppState extends ConsumerState<StudioApp> with WidgetsBindingObserv
             theme: studioTheme(Brightness.light),
             darkTheme: studioTheme(Brightness.dark),
             themeMode: appearance.dark ? ThemeMode.dark : ThemeMode.light,
+            scrollBehavior: const StudioScrollBehavior(),
             builder: (_, child) => UiEffectListener(
               child: StudioLoaderOverlay(
                 child: RepaintBoundary(key: issueScreenshotKey, child: child),

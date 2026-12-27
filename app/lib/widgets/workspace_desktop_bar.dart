@@ -45,33 +45,50 @@ class WorkspaceDesktopBar extends ConsumerWidget {
     final source = ref.watch(documentSourceProvider);
     final generic = ref.watch(documentProvider.select((d) => d.generic));
     final layoutCubit = context.read<WorkspaceLayoutCubit>();
-    final layout = context.select<
-      WorkspaceLayoutCubit,
-      ({bool sidebarVisible, bool inspectorVisible, String? pane})
-    >(
-      (c) => (
-        sidebarVisible: c.state.sidebarVisible,
-        inspectorVisible: c.state.inspectorVisible,
-        pane: c.state.pane,
-      ),
-    );
+    final layout = context
+        .select<WorkspaceLayoutCubit, ({bool sidebarVisible, bool inspectorVisible, String? pane})>(
+          (c) => (
+            sidebarVisible: c.state.sidebarVisible,
+            inspectorVisible: c.state.inspectorVisible,
+            pane: c.state.pane,
+          ),
+        );
 
-    Widget icon(String text, IconData shape, VoidCallback? action) =>
-        IconButton(tooltip: text, onPressed: action, icon: Icon(shape, size: 21));
+    final colours = Theme.of(context).colorScheme;
+    Widget icon(String text, IconData shape, VoidCallback? action) => IconButton(
+      tooltip: text,
+      onPressed: action,
+      visualDensity: VisualDensity.compact,
+      constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+      padding: const EdgeInsets.all(5),
+      icon: Icon(shape, size: 18),
+    );
     Widget tab(String id, IconData symbol) => IconButton(
       tooltip: id,
       isSelected: layout.pane == id,
+      visualDensity: VisualDensity.compact,
+      constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+      padding: const EdgeInsets.all(5),
       onPressed: () => layoutCubit.togglePane(id),
-      icon: Icon(symbol),
+      icon: Icon(symbol, size: 18),
+    );
+    Widget sep() => Container(
+      width: 1,
+      height: 18,
+      margin: const EdgeInsets.symmetric(horizontal: 6),
+      color: colours.outlineVariant,
     );
 
     final play = busy || projection == null ? null : onPlay;
     final export = busy || source == null ? null : onExport;
 
-    return Material(
-      color: Theme.of(context).colorScheme.surface,
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: colours.surface,
+        border: Border(bottom: BorderSide(color: colours.outlineVariant)),
+      ),
       child: SizedBox(
-        height: 62,
+        height: 46,
         child: Row(
           children: [
             const SizedBox(width: 6),
@@ -85,15 +102,16 @@ class WorkspaceDesktopBar extends ConsumerWidget {
                   Icons.view_sidebar_outlined,
                   () => layoutCubit.setSidebarVisible(true),
                 ),
+              const SizedBox(width: 4),
               const StudioMark(),
-              const SizedBox(width: 10),
+              const SizedBox(width: 8),
               const Text(
                 'MPC Skin Studio',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
               ),
-              const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 14),
-                child: Icon(Icons.chevron_right, size: 18),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: Icon(Icons.chevron_right, size: 16, color: colours.onSurfaceVariant),
               ),
             ],
             Expanded(
@@ -101,7 +119,11 @@ class WorkspaceDesktopBar extends ConsumerWidget {
                 activeProject?['name']?.toString() ?? 'Skin editor',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontWeight: FontWeight.w600),
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: colours.onSurface,
+                ),
               ),
             ),
             if (activeProject != null && (tablet || status.needsSave))
@@ -113,7 +135,10 @@ class WorkspaceDesktopBar extends ConsumerWidget {
             else if (status.needsSave)
               const Tooltip(
                 message: 'Unsaved changes',
-                child: Icon(Icons.circle, size: 9, color: studioBlue),
+                child: Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 6),
+                  child: Icon(Icons.circle, size: 8, color: studioBlue),
+                ),
               ),
             if (!generic && projection != null)
               icon(
@@ -121,38 +146,47 @@ class WorkspaceDesktopBar extends ConsumerWidget {
                 Icons.add_box_outlined,
                 () => layoutCubit.togglePlacing(tablet: tablet),
               ),
+            sep(),
             icon('Undo', Icons.undo, busy || !status.canUndo ? null : doc.undo),
             icon('Redo', Icons.redo, busy || !status.canRedo ? null : doc.redo),
             const WorkspaceHistoryButton(),
-            if (tablet)
-              tab('Properties', Icons.tune)
-            else if (!layout.inspectorVisible)
-              icon(
-                'Show properties',
-                Icons.tune,
-                () => layoutCubit.setInspectorVisible(true),
-              ),
+            if (tablet) ...[
+              sep(),
+              tab('Properties', Icons.tune),
+            ] else if (!layout.inspectorVisible) ...[
+              sep(),
+              icon('Show properties', Icons.tune, () => layoutCubit.setInspectorVisible(true)),
+            ],
+            sep(),
             WorkspaceMpcStatusBadge(compact: tablet, phone: false),
             icon('Report a problem', Icons.bug_report_outlined, onReport),
             menu,
-            const SizedBox(width: 8),
+            const SizedBox(width: 6),
             if (compactActions) ...[
               icon('Play screen', Icons.play_arrow, play),
               icon('Export', Icons.ios_share, export),
             ] else ...[
               OutlinedButton.icon(
                 onPressed: play,
-                icon: const Icon(Icons.play_arrow, size: 18),
-                label: const Text('Play screen'),
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(0, 30),
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                ),
+                icon: const Icon(Icons.play_arrow, size: 16),
+                label: const Text('Play screen', style: TextStyle(fontSize: 12.5)),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 6),
               FilledButton.icon(
                 onPressed: export,
-                icon: const Icon(Icons.ios_share, size: 18),
-                label: const Text('Export'),
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size(0, 30),
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                ),
+                icon: const Icon(Icons.ios_share, size: 16),
+                label: const Text('Export', style: TextStyle(fontSize: 12.5)),
               ),
             ],
-            const SizedBox(width: 14),
+            const SizedBox(width: 10),
           ],
         ),
       ),
