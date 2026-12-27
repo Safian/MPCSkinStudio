@@ -21,8 +21,10 @@ class WorkspaceDesktopBar extends ConsumerWidget {
     required this.onCloseEditor,
     required this.onSave,
     required this.onPlay,
+    required this.onToggleFullscreen,
     required this.onExport,
     required this.onReport,
+    required this.syncControls,
     required this.menu,
   });
 
@@ -31,8 +33,10 @@ class WorkspaceDesktopBar extends ConsumerWidget {
   final VoidCallback onCloseEditor;
   final VoidCallback onSave;
   final VoidCallback onPlay;
+  final VoidCallback onToggleFullscreen;
   final VoidCallback onExport;
   final VoidCallback onReport;
+  final Widget syncControls;
   final Widget menu;
 
   @override
@@ -158,7 +162,10 @@ class WorkspaceDesktopBar extends ConsumerWidget {
               icon('Show properties', Icons.tune, () => layoutCubit.setInspectorVisible(true)),
             ],
             sep(),
+            syncControls,
+            const SizedBox(width: 4),
             WorkspaceMpcStatusBadge(compact: tablet, phone: false),
+            icon('Fullscreen', Icons.fullscreen, onToggleFullscreen),
             icon('Report a problem', Icons.bug_report_outlined, onReport),
             menu,
             const SizedBox(width: 6),

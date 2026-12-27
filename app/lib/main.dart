@@ -46,6 +46,7 @@ import 'widgets/workspace_menu.dart';
 import 'widgets/workspace_mpc_badge.dart';
 import 'widgets/workspace_play_hud.dart';
 import 'widgets/workspace_status_banner.dart';
+import 'widgets/workspace_sync_controls.dart';
 
 export 'widgets/workspace_dialogs.dart';
 
@@ -561,6 +562,15 @@ class _WorkspaceState extends ConsumerState<Workspace> with WidgetsBindingObserv
     }
 
     final properties = layout.placing ? PlacePanel(doc: doc, done: inspect) : Inspector(doc: doc);
+    final syncControls = WorkspaceSyncControls(
+      doc: doc,
+      compact: phone || tablet,
+      onOpenZip: () => unawaited(_fileActions.openSkinZip(context, doc)),
+      onExportZip: () => showProjectExportDialog(context, doc),
+      onOpenFolder: isDesktop ? () => unawaited(_fileActions.openSkinFolder(context, doc)) : null,
+      onExportFolder: isDesktop ? () => unawaited(_fileActions.exportSkin(context, doc)) : null,
+    );
+
     final canvas = SkinCanvas(
       key: _canvasKey,
       reviewable: true,
@@ -609,6 +619,8 @@ class _WorkspaceState extends ConsumerState<Workspace> with WidgetsBindingObserv
                     icon('Redo', Icons.redo, busy || !status.canRedo ? null : doc.redo),
                     if (!doc.generic && projection != null)
                       icon('Place element', Icons.add_box_outlined, openPlaceSheet),
+                    syncControls,
+                    icon('Fullscreen', Icons.fullscreen, _layout.toggleFocus),
                     icon('Play screen', Icons.play_arrow, play),
                     menu,
                   ],
@@ -641,8 +653,10 @@ class _WorkspaceState extends ConsumerState<Workspace> with WidgetsBindingObserv
             onCloseEditor: closeEditor,
             onSave: () => _fileActions.saveProjectChanges(context, doc),
             onPlay: () => _play(doc),
+            onToggleFullscreen: _layout.toggleFocus,
             onExport: () => showProjectExportDialog(context, doc),
             onReport: report,
+            syncControls: syncControls,
             menu: menu,
           ),
           const Divider(height: 1),
