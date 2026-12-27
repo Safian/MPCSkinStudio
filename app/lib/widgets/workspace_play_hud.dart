@@ -9,6 +9,7 @@ import '../core/bridge_types.dart';
 import '../document.dart';
 import '../state/document_providers.dart';
 import '../state/workspace_layout_cubit.dart';
+import '../studio_theme.dart';
 import 'workspace_mpc_badge.dart';
 
 class WorkspacePlayHud extends ConsumerWidget {
@@ -272,19 +273,18 @@ class _PlayScreenSwitcherPill extends StatelessWidget {
                       child: Container(
                         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                         decoration: BoxDecoration(
-                          color: Theme.of(context).brightness == Brightness.dark
-                              ? const Color(0xff593b00)
-                              : const Color(0xffffe2a8),
+                          color: context.studio.warning.withValues(alpha: 0.18),
                           borderRadius: BorderRadius.circular(6),
+                          border: Border.all(
+                            color: context.studio.warning.withValues(alpha: 0.45),
+                          ),
                         ),
                         child: Text(
                           'MPC popup',
                           style: TextStyle(
                             fontSize: 10,
                             fontWeight: FontWeight.w700,
-                            color: Theme.of(context).brightness == Brightness.dark
-                                ? const Color(0xffffcf83)
-                                : const Color(0xff704000),
+                            color: context.studio.warning,
                           ),
                         ),
                       ),

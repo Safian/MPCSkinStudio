@@ -12,7 +12,9 @@ import 'core/lossless_json.dart' show CoreError;
 import 'core/plugin_export.dart';
 import 'core/skin_projects.dart';
 import 'platform/skin_store_default.dart';
+import 'studio_theme.dart';
 import 'tool_bridge.dart';
+import 'widgets/studio_chrome.dart';
 
 Future<Json?> showGitHubImport(
   BuildContext context,
@@ -179,15 +181,74 @@ class _GitHubDialogState extends State<_GitHubDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = context.studio;
     final result = review;
     final imported = archive;
     return PopScope(
       canPop: !busy,
-      child: AlertDialog(
-        title: Text(exporting ? 'Export to GitHub' : 'Import from GitHub'),
-        scrollable: true,
-        content: SizedBox(
-          width: 420,
+      child: StudioModal(
+        title: exporting ? 'Export to GitHub' : 'Import from GitHub',
+        titleIcon: Icons.hub_outlined,
+        width: 480,
+        canClose: !busy,
+        onClose: () => Navigator.pop(context, result == null ? null : true),
+        footer: Wrap(
+          alignment: WrapAlignment.end,
+          spacing: tokens.spaceSm,
+          runSpacing: tokens.spaceSm,
+          children: [
+            TextButton(
+              onPressed: busy ? null : () => Navigator.pop(context, result == null ? null : true),
+              child: Text(result == null && !nothingChanged ? 'Cancel' : 'Done'),
+            ),
+            if (imported != null)
+              TextButton(
+                onPressed: busy
+                    ? null
+                    : () => setState(() {
+                        archive = null;
+                        selectedFolder = null;
+                        error = null;
+                      }),
+                child: const Text('Change repository'),
+              ),
+            if (result != null) ...[
+              TextButton(
+                onPressed: busy
+                    ? null
+                    : () => run(() => Clipboard.setData(ClipboardData(text: result.url.toString()))),
+                child: const Text('Copy link'),
+              ),
+              FilledButton(
+                onPressed: busy
+                    ? null
+                    : () => run(() async {
+                        if (!await launchUrl(result.url, mode: LaunchMode.externalApplication)) {
+                          throw StateError('Could not open GitHub. Copy the link to open it.');
+                        }
+                      }),
+                child: Text(
+                  !openPullRequest
+                      ? 'Open branch'
+                      : result.opened
+                      ? 'Open pull request'
+                      : 'Open comparison',
+                ),
+              ),
+            ] else if (!nothingChanged)
+              FilledButton(
+                onPressed: busy || (imported != null && selectedFolder == null) ? null : submit,
+                child: Text(
+                  exporting
+                      ? (openPullRequest ? 'Create pull request' : 'Create branch')
+                      : imported == null
+                      ? 'Find skins'
+                      : 'Import skin',
+                ),
+              ),
+          ],
+        ),
+        child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -294,62 +355,11 @@ class _GitHubDialogState extends State<_GitHubDialog> {
               if (error != null)
                 Padding(
                   padding: const EdgeInsets.only(top: 12),
-                  child: Text(error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                  child: Text(error!, style: TextStyle(color: tokens.danger)),
                 ),
             ],
           ),
         ),
-        actions: [
-          TextButton(
-            onPressed: busy ? null : () => Navigator.pop(context, result == null ? null : true),
-            child: Text(result == null && !nothingChanged ? 'Cancel' : 'Done'),
-          ),
-          if (imported != null)
-            TextButton(
-              onPressed: busy
-                  ? null
-                  : () => setState(() {
-                      archive = null;
-                      selectedFolder = null;
-                      error = null;
-                    }),
-              child: const Text('Change repository'),
-            ),
-          if (result != null) ...[
-            TextButton(
-              onPressed: busy
-                  ? null
-                  : () => run(() => Clipboard.setData(ClipboardData(text: result.url.toString()))),
-              child: const Text('Copy link'),
-            ),
-            FilledButton(
-              onPressed: busy
-                  ? null
-                  : () => run(() async {
-                      if (!await launchUrl(result.url, mode: LaunchMode.externalApplication)) {
-                        throw StateError('Could not open GitHub. Copy the link to open it.');
-                      }
-                    }),
-              child: Text(
-                !openPullRequest
-                    ? 'Open branch'
-                    : result.opened
-                    ? 'Open pull request'
-                    : 'Open comparison',
-              ),
-            ),
-          ] else if (!nothingChanged)
-            FilledButton(
-              onPressed: busy || (imported != null && selectedFolder == null) ? null : submit,
-              child: Text(
-                exporting
-                    ? (openPullRequest ? 'Create pull request' : 'Create branch')
-                    : imported == null
-                    ? 'Find skins'
-                    : 'Import skin',
-              ),
-            ),
-        ],
       ),
     );
   }

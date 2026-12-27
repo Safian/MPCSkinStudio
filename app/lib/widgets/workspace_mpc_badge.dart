@@ -11,6 +11,7 @@ import '../document.dart';
 import '../project_export_dialog.dart';
 import '../state/document_providers.dart';
 import '../state/mpc_session_cubit.dart';
+import '../studio_theme.dart';
 import 'midi_cc_dialog.dart';
 
 class WorkspaceMpcStatusBadge extends ConsumerWidget {
@@ -57,10 +58,8 @@ class WorkspaceMpcStatusBadge extends ConsumerWidget {
             : 'DUMMY';
         final device = session.model ?? session.endpoint;
         final status = device == null ? 'Connect to MPC · $mode' : 'Connected to $device · $mode';
-        final dark = Theme.of(context).brightness == Brightness.dark;
-        final tint = (liveReadings || liveCtrl)
-            ? (dark ? const Color(0xff65e3ae) : const Color(0xff006849))
-            : (dark ? const Color(0xffffcf83) : const Color(0xff824700));
+        final tokens = context.studio;
+        final tint = (liveReadings || liveCtrl) ? tokens.success : tokens.warning;
         final badge = Text(
           mode,
           maxLines: 1,
