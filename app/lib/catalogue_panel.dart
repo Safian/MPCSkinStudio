@@ -257,71 +257,8 @@ class _CataloguePanelState extends State<CataloguePanel> {
   }
 
   Widget _elements(StudioDocument doc, int columns, bool replacing) {
-    // Keep the search and instructions scrollable on short phone screens.
     final matches = <Json>[];
-    final rows = <Widget Function()>[
-      () => Padding(
-        padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-        child: TextField(
-          controller: search,
-          decoration: InputDecoration(
-            prefixIcon: const Icon(Icons.search, size: 20),
-            hintText: 'Search elements',
-            suffixIcon: search.text.isEmpty
-                ? null
-                : IconButton(
-                    tooltip: 'Clear search',
-                    icon: const Icon(Icons.clear, size: 20),
-                    onPressed: () => setState(() {
-                      search.clear();
-                      query = '';
-                    }),
-                  ),
-          ),
-          onSubmitted: (value) {
-            if (query.isEmpty ||
-                value.trim().toLowerCase() != query ||
-                doc.projection?['editablePage'] != true) {
-              return;
-            }
-            final exact = matches.where((item) => _title(item).toLowerCase() == query);
-            final item = matches.length == 1 ? matches.single : exact.singleOrNull;
-            if (item != null) _pick(item, replacing: replacing);
-          },
-          onChanged: (v) => setState(() => query = v.trim().toLowerCase()),
-        ),
-      ),
-      if (replacing)
-        () => const Padding(
-          padding: EdgeInsets.fromLTRB(12, 10, 12, 4),
-          child: Text(
-            'Choose a new type. The position, parameter and Q-Link stay the same.',
-            style: TextStyle(fontSize: 13),
-          ),
-        )
-      else if (query.isEmpty && widget.onChoose == null)
-        () => SizedBox(
-          height: 48,
-          child: TextButton.icon(
-            onPressed: doc.busy || doc.source == null
-                ? null
-                : () => showComponentLibrary(
-                    context,
-                    doc,
-                    onPicked: widget.onPicked,
-                    onInspect: widget.onInspect,
-                  ),
-            icon: const Icon(Icons.widgets_outlined, size: 20),
-            label: const Text('Shared components'),
-          ),
-        ),
-      if (doc.projection?['editablePage'] != true)
-        () => const Padding(
-          padding: EdgeInsets.fromLTRB(12, 8, 12, 0),
-          child: Text('Open an editable screen to add elements.', style: TextStyle(fontSize: 13)),
-        ),
-    ];
-    final headerCount = rows.length;
+    final rows = <Widget Function()>[];
     for (final group in doc.kitGroups) {
       final title = group['title'] as String;
       final items = (group['items'] as List)
@@ -378,7 +315,7 @@ class _CataloguePanelState extends State<CataloguePanel> {
         );
       }
     }
-    if (rows.length == headerCount) {
+    if (rows.isEmpty) {
       rows.add(
         () => const Padding(
           padding: EdgeInsets.all(16),
@@ -386,10 +323,77 @@ class _CataloguePanelState extends State<CataloguePanel> {
         ),
       );
     }
-    return ListView.builder(
-      key: ValueKey(replacing),
-      itemCount: rows.length,
-      itemBuilder: (_, i) => rows[i](),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+          child: TextField(
+            controller: search,
+            decoration: InputDecoration(
+              prefixIcon: const Icon(Icons.search, size: 20),
+              hintText: 'Search elements',
+              suffixIcon: search.text.isEmpty
+                  ? null
+                  : IconButton(
+                      tooltip: 'Clear search',
+                      icon: const Icon(Icons.clear, size: 20),
+                      onPressed: () => setState(() {
+                        search.clear();
+                        query = '';
+                      }),
+                    ),
+            ),
+            onSubmitted: (value) {
+              if (query.isEmpty ||
+                  value.trim().toLowerCase() != query ||
+                  doc.projection?['editablePage'] != true) {
+                return;
+              }
+              final exact = matches.where((item) => _title(item).toLowerCase() == query);
+              final item = matches.length == 1 ? matches.single : exact.singleOrNull;
+              if (item != null) _pick(item, replacing: replacing);
+            },
+            onChanged: (v) => setState(() => query = v.trim().toLowerCase()),
+          ),
+        ),
+        if (replacing)
+          const Padding(
+            padding: EdgeInsets.fromLTRB(12, 6, 12, 4),
+            child: Text(
+              'Choose a new type. The position, parameter and Q-Link stay the same.',
+              style: TextStyle(fontSize: 13),
+            ),
+          )
+        else if (query.isEmpty && widget.onChoose == null)
+          SizedBox(
+            height: 48,
+            child: TextButton.icon(
+              onPressed: doc.busy || doc.source == null
+                  ? null
+                  : () => showComponentLibrary(
+                      context,
+                      doc,
+                      onPicked: widget.onPicked,
+                      onInspect: widget.onInspect,
+                    ),
+              icon: const Icon(Icons.widgets_outlined, size: 20),
+              label: const Text('Shared components'),
+            ),
+          ),
+        if (doc.projection?['editablePage'] != true)
+          const Padding(
+            padding: EdgeInsets.fromLTRB(12, 4, 12, 4),
+            child: Text('Open an editable screen to add elements.', style: TextStyle(fontSize: 13)),
+          ),
+        Expanded(
+          child: ListView.builder(
+            key: ValueKey(replacing),
+            itemCount: rows.length,
+            itemBuilder: (_, i) => rows[i](),
+          ),
+        ),
+      ],
     );
   }
 }

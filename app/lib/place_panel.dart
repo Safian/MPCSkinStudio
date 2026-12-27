@@ -21,11 +21,13 @@ class PlacePanel extends StatefulWidget {
     required this.done,
     this.origin,
     this.onInserted,
+    this.scrollController,
   });
   final StudioDocument doc;
   final VoidCallback done;
   final Offset? origin;
   final VoidCallback? onInserted;
+  final ScrollController? scrollController;
   @override
   State<PlacePanel> createState() => _PlacePanelState();
 }
@@ -395,6 +397,7 @@ class _PlacePanelState extends State<PlacePanel> {
   );
   @override
   Widget build(BuildContext context) => SingleChildScrollView(
+    controller: widget.scrollController,
     padding: const EdgeInsets.all(12),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
