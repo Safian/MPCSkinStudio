@@ -7,6 +7,8 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:speech_to_text/speech_to_text.dart';
 
+import 'core/studio_log.dart';
+
 bool get supportsAgentDictation =>
     !kIsWeb &&
     const {
@@ -94,7 +96,8 @@ class _AgentDictationState extends State<AgentDictation> with WidgetsBindingObse
         phase = _Phase.ready;
       });
       if (widget.autoStart) await _start();
-    } catch (_) {
+    } catch (err) {
+      StudioLog.warn('dictation', 'prepare failed: $err');
       if (mounted) {
         setState(() {
           phase = _Phase.ready;
@@ -129,7 +132,8 @@ class _AgentDictationState extends State<AgentDictation> with WidgetsBindingObse
           cancelOnError: true,
         ),
       );
-    } catch (_) {
+    } catch (err) {
+      StudioLog.warn('dictation', 'listen failed: $err');
       _onError('');
     }
   }
@@ -163,7 +167,8 @@ class _AgentDictationState extends State<AgentDictation> with WidgetsBindingObse
     setState(() => phase = _Phase.finishing);
     try {
       await _recognizer.stop();
-    } catch (_) {
+    } catch (err) {
+      StudioLog.warn('dictation', 'stop failed: $err');
       _onError('');
     }
   }

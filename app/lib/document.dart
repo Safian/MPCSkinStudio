@@ -169,7 +169,8 @@ class StudioDocument extends ChangeNotifier {
     try {
       final result = await bridge.call('deviceReference', {'name': ''}) as Json;
       _photoNames = {for (final n in result['available'] as List) (n as String).toLowerCase()};
-    } catch (_) {
+    } catch (error) {
+      StudioLog.warn('document', 'loadPhotoNames failed: $error');
       _photoNames = {};
     }
     if (!_disposed) notifyListeners();
@@ -546,7 +547,8 @@ class StudioDocument extends ChangeNotifier {
       binding = next;
       showPhoto = false;
       return result;
-    } catch (_) {
+    } catch (error) {
+      StudioLog.warn('document', 'open document failed: $error');
       if (target is PlainAwareBridge && previous != null) target.plainParameters = previous;
       rethrow;
     }

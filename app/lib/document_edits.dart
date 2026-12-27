@@ -554,7 +554,8 @@ extension DocumentEdits on StudioDocument {
         },
       ], label: 'Bind control');
       _timeline.settingsByIndex[_timeline.cursor] = preview.settings;
-    } catch (_) {
+    } catch (error) {
+      StudioLog.warn('document', 'bindControl failed: $error');
       _useSettings(before);
       if (value != null) preview.values[id] = value;
       rethrow;

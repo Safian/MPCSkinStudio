@@ -3,6 +3,7 @@
 
 import 'dart:ui';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../studio_theme.dart';
@@ -107,73 +108,6 @@ class StudioGlassCapsule extends StatelessWidget {
   }
 }
 
-/// Clean rounded sheet chrome with a subtle drag-pill handle, replacing stock
-/// trapezoid tabs on mobile.
-class StudioSheetChrome extends StatelessWidget {
-  const StudioSheetChrome({
-    super.key,
-    required this.top,
-    required this.child,
-    this.handle,
-  });
-
-  final bool top;
-  final Widget child;
-  final Widget? handle;
-
-  @override
-  Widget build(BuildContext context) {
-    final colours = Theme.of(context).colorScheme;
-    final radius = top
-        ? const BorderRadius.vertical(bottom: Radius.circular(18))
-        : const BorderRadius.vertical(top: Radius.circular(18));
-
-    final pill = Center(
-      child: Container(
-        width: 34,
-        height: 3.5,
-        margin: const EdgeInsets.symmetric(vertical: 6),
-        decoration: BoxDecoration(
-          color: colours.onSurfaceVariant.withValues(alpha: 0.42),
-          borderRadius: BorderRadius.circular(999),
-        ),
-      ),
-    );
-
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: colours.surface,
-        borderRadius: radius,
-        border: Border.all(color: colours.outlineVariant),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.4),
-            blurRadius: 24,
-            offset: Offset(0, top ? 8 : -8),
-          ),
-        ],
-      ),
-      child: ClipRRect(
-        borderRadius: radius,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (top) ...[
-              child,
-              ?handle,
-              pill,
-            ] else ...[
-              pill,
-              ?handle,
-              child,
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 /// Unified studio modal frame: full-screen sheet on phones (<600px) and
 /// hairline-bordered dark/light studio dialog on tablets/desktops.
 class StudioModal extends StatelessWidget {
@@ -264,9 +198,12 @@ class StudioModal extends StatelessWidget {
     );
 
     if (narrow) {
-      return Dialog.fullscreen(
-        backgroundColor: tokens.surface1,
-        child: SafeArea(child: body),
+      return AnnotatedRegion<SystemUiOverlayStyle>(
+        value: tokens.dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
+        child: Dialog.fullscreen(
+          backgroundColor: tokens.surface1,
+          child: SafeArea(child: body),
+        ),
       );
     }
 
