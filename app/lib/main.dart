@@ -64,8 +64,8 @@ Future<void> main() async {
       dark = vaultSaved.trim() == 'dark';
     } else {
       final saved = await store.read(appearancePath);
-      dark = saved != null && utf8.decode(saved).trim() == 'dark';
       if (saved != null) {
+        dark = utf8.decode(saved).trim() == 'dark';
         await StudioVault.write(appearanceVaultKey, dark ? 'dark' : 'light');
       }
     }

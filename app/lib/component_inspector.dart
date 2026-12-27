@@ -28,17 +28,27 @@ class InspectorSection extends StatelessWidget {
     return ExpansionTile(
       controller: controller,
       tilePadding: EdgeInsets.zero,
-      childrenPadding: const EdgeInsets.only(top: 4, bottom: 12),
+      childrenPadding: const EdgeInsets.only(top: 2, bottom: 10),
       shape: border,
       collapsedShape: border,
       expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
       maintainState: true,
-      minTileHeight: 48,
+      minTileHeight: 36,
       // Programmatic focus from the canvas needs the final layout immediately.
       expansionAnimationStyle: controller == null ? null : AnimationStyle.noAnimation,
       title: Row(
         children: [
-          Flexible(child: Text(title, style: theme.textTheme.titleSmall)),
+          Flexible(
+            child: Text(
+              title.toUpperCase(),
+              style: TextStyle(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.85,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
           if (detail != null) ...[
             const SizedBox(width: 8),
             Flexible(

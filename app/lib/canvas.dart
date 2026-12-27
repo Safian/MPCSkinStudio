@@ -25,6 +25,7 @@ import 'play_display.dart';
 import 'qlink_selection.dart';
 import 'tool_bridge.dart';
 import 'widgets/dropdown_list_panel.dart';
+import 'widgets/studio_chrome.dart';
 
 export 'canvas/canvas_face.dart' show assetImage, canvasPreviewColour, nodeFace;
 export 'canvas/host_widget_painter.dart' show HostWidgetPainter, MeterClip, SpanClip, skinColor;
@@ -58,7 +59,7 @@ class SkinCanvas extends StatefulWidget {
     this.onAddAt,
     this.phoneChrome,
   });
-  static const compactBackground = Color(0xff141517);
+  static const compactBackground = Color(0xff0a0c10);
   final Widget Function(Widget board, Widget? modes, Widget? viewOptions)? phoneChrome;
   final bool reviewable;
   final bool compact;
@@ -243,8 +244,9 @@ class _SkinCanvasState extends State<SkinCanvas> {
     bool Function(CatalogueDrag drag) canPlace,
     Widget Function(Widget board, Widget? modes, Widget? viewOptions)? phoneChrome,
   ) {
-    final board = ColoredBox(
-      color: full ? SkinCanvas.compactBackground : colours.surfaceContainer,
+    final darkCanvas = full || Theme.of(context).brightness == Brightness.dark;
+    final board = StudioDotGrid(
+      dark: darkCanvas,
       child: Column(
         children: [
           if (!full) _header(doc, projection),
@@ -289,16 +291,18 @@ class _SkinCanvasState extends State<SkinCanvas> {
                                 height: height * scale,
                                 decoration: BoxDecoration(
                                   color: const Color(0xff151921),
-                                  boxShadow: full
-                                      ? null
-                                      : [
-                                          BoxShadow(color: colours.outlineVariant, spreadRadius: 4),
-                                          const BoxShadow(
-                                            color: Color(0x16192132),
-                                            blurRadius: 18,
-                                            offset: Offset(0, 5),
-                                          ),
-                                        ],
+                                  border: Border.all(
+                                    color: darkCanvas
+                                        ? Colors.white.withValues(alpha: 0.12)
+                                        : colours.outlineVariant,
+                                  ),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: Colors.black.withValues(alpha: darkCanvas ? 0.55 : 0.16),
+                                      blurRadius: 28,
+                                      offset: const Offset(0, 10),
+                                    ),
+                                  ],
                                 ),
                                 child: Focus(
                                   focusNode: focus,

@@ -144,16 +144,28 @@ class WorkspaceDesktopBar extends ConsumerWidget {
                   child: Icon(Icons.circle, size: 8, color: studioBlue),
                 ),
               ),
-            if (!generic && projection != null)
-              icon(
-                'Place element',
-                Icons.add_box_outlined,
-                () => layoutCubit.togglePlacing(tablet: tablet),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+              decoration: BoxDecoration(
+                color: colours.surfaceContainerLow,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: colours.outlineVariant),
               ),
-            sep(),
-            icon('Undo', Icons.undo, busy || !status.canUndo ? null : doc.undo),
-            icon('Redo', Icons.redo, busy || !status.canRedo ? null : doc.redo),
-            const WorkspaceHistoryButton(),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (!generic && projection != null)
+                    icon(
+                      'Place element',
+                      Icons.add_box_outlined,
+                      () => layoutCubit.togglePlacing(tablet: tablet),
+                    ),
+                  icon('Undo', Icons.undo, busy || !status.canUndo ? null : doc.undo),
+                  icon('Redo', Icons.redo, busy || !status.canRedo ? null : doc.redo),
+                  const WorkspaceHistoryButton(),
+                ],
+              ),
+            ),
             if (tablet) ...[
               sep(),
               tab('Properties', Icons.tune),
