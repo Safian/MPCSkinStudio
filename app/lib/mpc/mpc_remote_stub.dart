@@ -1,10 +1,18 @@
 // Copyright (C) 2026 Safian Szabolcs
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'package:material_ui/material_ui.dart';
+
 import '../core/wav_processor.dart';
 import 'mpc_remote_models.dart';
 
 const bool remoteMpcSupported = false;
+
+Widget buildMpcRemoteControlPage(String endpoint) => const SizedBox.shrink();
+
+Future<void> disconnectMpcEndpoint(String endpoint) async {}
+
+Future<bool> connectDiscoveredMpc(BuildContext context, String host, int port) async => false;
 
 Future<List<MpcRemoteProject>> listMpcProjects(String endpoint) async => const [];
 

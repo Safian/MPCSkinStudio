@@ -7,6 +7,7 @@ import 'dart:io';
 import 'package:archive/archive.dart';
 import 'package:dartssh2/dartssh2.dart';
 import 'package:flutter/foundation.dart' show compute, Uint8List;
+import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
@@ -15,10 +16,58 @@ import '../core/lossless_json.dart' show CoreError;
 import '../core/studio_log.dart';
 import '../core/wav_processor.dart';
 import 'lan_device.dart';
+import 'lan_dialog.dart';
 import 'lan_sessions.dart';
 import 'mpc_remote_models.dart';
+import 'xl_remote_view.dart';
 
 const bool remoteMpcSupported = true;
+
+LanSession _requireSession(String endpoint) {
+  final target = endpoint.trim().toLowerCase();
+  for (final session in sessions) {
+    if (session.address.endpoint == target && !session.device.isClosed) {
+      return session;
+    }
+  }
+  final active = activeSession;
+  if (active != null && active.address.endpoint == target && !active.device.isClosed) {
+    return active;
+  }
+  throw const CoreError('MPC is not connected. Connect to the device first.');
+}
+
+Widget buildMpcRemoteControlPage(String endpoint) {
+  final session = _requireSession(endpoint);
+  return XlRemoteView(
+    endpoint: session.device.peer,
+    frames: session.device.watchXlScreen,
+    onTap: session.device.remoteTap,
+    onDrag: session.device.remoteDrag,
+    title: '${session.displayName} · Remote Control',
+  );
+}
+
+Future<void> disconnectMpcEndpoint(String endpoint) async {
+  final target = endpoint.trim().toLowerCase();
+  final matching = [
+    for (final session in sessions)
+      if (session.address.endpoint == target) session,
+  ];
+  for (final session in matching) {
+    await disconnectMpc(session);
+  }
+}
+
+Future<bool> connectDiscoveredMpc(BuildContext context, String host, int port) async {
+  await newFromMpcLan(
+    context,
+    startAdding: true,
+    prefill: MpcAddress(host, port, 'root'),
+  );
+  final target = '${host.toLowerCase()}:$port';
+  return sessions.any((s) => !s.device.isClosed && s.address.endpoint == target);
+}
 
 String _quote(String text) => "'${text.replaceAll("'", "'\"'\"'")}'";
 

@@ -22,7 +22,14 @@ import '../widgets/studio_chrome.dart';
 import 'sample_batch_dialog.dart';
 
 class RemoteToolsScreen extends StatefulWidget {
-  const RemoteToolsScreen({super.key});
+  const RemoteToolsScreen({
+    super.key,
+    this.initialEndpoint,
+    this.standalone = false,
+  });
+
+  final String? initialEndpoint;
+  final bool standalone;
 
   @override
   State<RemoteToolsScreen> createState() => _RemoteToolsScreenState();
@@ -55,6 +62,7 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
   @override
   void initState() {
     super.initState();
+    _selectedEndpoint = widget.initialEndpoint?.trim().toLowerCase();
     lan.lanStatus.addListener(_onLanStatusChanged);
     unawaited(_refreshDevices(autoLoadProjects: true));
   }
@@ -360,7 +368,7 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
       );
     }
 
-    return LayoutBuilder(
+    final content = LayoutBuilder(
       builder: (context, bounds) {
         final wide = bounds.maxWidth >= 860;
         final hPad = bounds.maxWidth < 600 ? 16.0 : 32.0;
@@ -386,6 +394,25 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
           ),
         );
       },
+    );
+
+    if (!widget.standalone) return content;
+
+    final deviceTitle = _activeDeviceEntry?.displayTitle;
+    return Scaffold(
+      backgroundColor: Theme.of(context).colorScheme.surfaceContainerLow,
+      appBar: AppBar(
+        centerTitle: false,
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Projects & Samples', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+            if (deviceTitle != null)
+              Text(deviceTitle, style: tokens.caption),
+          ],
+        ),
+      ),
+      body: SafeArea(child: content),
     );
   }
 

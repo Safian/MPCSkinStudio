@@ -44,10 +44,7 @@ import 'studio_theme.dart';
 import 'platform/platform_info.dart';
 import 'platform/project_share.dart';
 import 'platform/skin_store_default.dart';
-import 'remote/remote_tools_screen.dart';
 import 'tool_bridge.dart';
-
-enum _AppTool { skins, remote }
 
 String projectStore() => p.posix.join(storeRoot(), 'projects');
 
@@ -63,9 +60,6 @@ class ProjectsScreen extends ConsumerStatefulWidget {
 }
 
 class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
-  VoidCallback? _stopSharedProjects;
-  _AppTool _activeTool = _AppTool.skins;
-
   ProjectLibraryCubit get _library => context.read<ProjectLibraryCubit>();
   List<Json> get projects => _library.state.projects;
   bool get working => _library.state.working;
@@ -78,27 +72,7 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _library.refresh();
-      unawaited(_openOnboarding(auto: true));
     });
-    _stopSharedProjects = listenForSharedProjects(
-      (name, bytes) async {
-        if (!mounted) return;
-        await _library.importSharedArchive(name, bytes);
-      },
-      onError: (failure) {
-        if (!mounted) return;
-        context.read<UiEffectCubit>().showError(
-          failure,
-          prefix: 'Could not import the shared skin:',
-        );
-      },
-    );
-  }
-
-  @override
-  void dispose() {
-    _stopSharedProjects?.call();
-    super.dispose();
   }
 
   Future<void> _guard(
@@ -690,42 +664,10 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
       appBar: AppBar(
         centerTitle: false,
         titleSpacing: hPad,
-        title: Row(
-          children: [
-            const StudioMark(),
-            const SizedBox(width: 10),
-            const Flexible(
-              child: Text(
-                'TUISkinDeck',
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
-              ),
-            ),
-            if (!narrow) ...[
-              const SizedBox(width: 24),
-              SegmentedButton<_AppTool>(
-                showSelectedIcon: false,
-                style: const ButtonStyle(
-                  visualDensity: VisualDensity.compact,
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                ),
-                segments: const [
-                  ButtonSegment(
-                    value: _AppTool.skins,
-                    icon: Icon(Icons.palette_outlined, size: 16),
-                    label: Text('Skins'),
-                  ),
-                  ButtonSegment(
-                    value: _AppTool.remote,
-                    icon: Icon(Icons.router_outlined, size: 16),
-                    label: Text('Remote'),
-                  ),
-                ],
-                selected: {_activeTool},
-                onSelectionChanged: (next) => setState(() => _activeTool = next.first),
-              ),
-            ],
-          ],
+        title: const Text(
+          'Skin Editor',
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
         ),
         actions: [
           if (!narrow)
@@ -753,125 +695,101 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
         ],
       ),
       body: SafeArea(
-        child: IndexedStack(
-          index: _activeTool.index,
-          children: [
-            BlocBuilder<ProjectLibraryCubit, ProjectLibraryState>(
-              builder: (context, libraryState) => Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 1384),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Padding(
-                        padding: EdgeInsets.fromLTRB(hPad, narrow ? 16 : 20, hPad, narrow ? 12 : 16),
-                        child: Row(
-                          children: [
-                            const Text(
-                              'Projects',
-                              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
-                            ),
-                            const SizedBox(width: 8),
-                            if (loaded)
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                                decoration: BoxDecoration(
-                                  color: colours.surfaceContainerHigh,
-                                  borderRadius: BorderRadius.circular(999),
-                                  border: Border.all(color: colours.outlineVariant),
-                                ),
-                                child: Text(
-                                  '${projects.length}',
-                                  style: TextStyle(
-                                    fontSize: 11.5,
-                                    fontWeight: FontWeight.w600,
-                                    color: colours.onSurfaceVariant,
-                                  ),
-                                ),
-                              ),
-                            const Spacer(),
-                            FilledButton.icon(
-                              onPressed: working ? null : _add,
-                              style: FilledButton.styleFrom(
-                                minimumSize: Size(0, narrow ? 36 : 32),
-                                padding: const EdgeInsets.symmetric(horizontal: 12),
-                              ),
-                              icon: const Icon(Icons.add, size: 17),
-                              label: Text(narrow ? 'Add' : 'New / Import'),
-                            ),
-                          ],
+        child: BlocBuilder<ProjectLibraryCubit, ProjectLibraryState>(
+          builder: (context, libraryState) => Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1384),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(hPad, narrow ? 16 : 20, hPad, narrow ? 12 : 16),
+                    child: Row(
+                      children: [
+                        const Text(
+                          'Projects',
+                          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
                         ),
-                      ),
-                      if (libraryState.working)
-                        Padding(
-                          padding: EdgeInsets.symmetric(horizontal: hPad),
-                          child: const LinearProgressIndicator(minHeight: 2),
-                        ),
-                      if (libraryState.error != null)
-                        Padding(
-                          padding: EdgeInsets.fromLTRB(hPad, 0, hPad, 12),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: ConstrainedBox(
-                                  constraints: BoxConstraints(
-                                    maxHeight: MediaQuery.sizeOf(context).height * .2,
-                                  ),
-                                  child: SingleChildScrollView(
-                                    child: Text(
-                                      libraryState.error!,
-                                      style: TextStyle(color: colours.error, fontSize: 13),
-                                    ),
-                                  ),
-                                ),
+                        const SizedBox(width: 8),
+                        if (loaded)
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: colours.surfaceContainerHigh,
+                              borderRadius: BorderRadius.circular(999),
+                              border: Border.all(color: colours.outlineVariant),
+                            ),
+                            child: Text(
+                              '${projects.length}',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                                color: colours.onSurfaceVariant,
                               ),
-                              if (!libraryState.loaded || libraryState.projects.isEmpty)
-                                IconButton(
-                                  tooltip: 'Reload projects',
-                                  onPressed: libraryState.working
-                                      ? null
-                                      : () {
-                                          _library.setError(null);
-                                          _library.refresh(showLoader: true);
-                                        },
-                                  icon: const Icon(Icons.refresh),
-                                ),
-                              IconButton(
-                                tooltip: 'Dismiss',
-                                onPressed: () => _library.setError(null),
-                                icon: const Icon(Icons.close),
-                              ),
-                            ],
+                            ),
                           ),
+                        const Spacer(),
+                        FilledButton.icon(
+                          onPressed: working ? null : _add,
+                          style: FilledButton.styleFrom(
+                            minimumSize: Size(0, narrow ? 36 : 32),
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                          ),
+                          icon: const Icon(Icons.add, size: 17),
+                          label: Text(narrow ? 'Add' : 'New / Import'),
                         ),
-                      Expanded(child: _list()),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
+                  if (libraryState.working)
+                    Padding(
+                      padding: EdgeInsets.symmetric(horizontal: hPad),
+                      child: const LinearProgressIndicator(minHeight: 2),
+                    ),
+                  if (libraryState.error != null)
+                    Padding(
+                      padding: EdgeInsets.fromLTRB(hPad, 0, hPad, 12),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: ConstrainedBox(
+                              constraints: BoxConstraints(
+                                maxHeight: MediaQuery.sizeOf(context).height * .2,
+                              ),
+                              child: SingleChildScrollView(
+                                child: Text(
+                                  libraryState.error!,
+                                  style: TextStyle(color: colours.error, fontSize: 13),
+                                ),
+                              ),
+                            ),
+                          ),
+                          if (!libraryState.loaded || libraryState.projects.isEmpty)
+                            IconButton(
+                              tooltip: 'Reload projects',
+                              onPressed: libraryState.working
+                                  ? null
+                                  : () {
+                                      _library.setError(null);
+                                      _library.refresh(showLoader: true);
+                                    },
+                              icon: const Icon(Icons.refresh),
+                            ),
+                          IconButton(
+                            tooltip: 'Dismiss',
+                            onPressed: () => _library.setError(null),
+                            icon: const Icon(Icons.close),
+                          ),
+                        ],
+                      ),
+                    ),
+                  Expanded(child: _list()),
+                ],
               ),
             ),
-            const RemoteToolsScreen(),
-          ],
+          ),
         ),
       ),
-      bottomNavigationBar: narrow
-          ? NavigationBar(
-              selectedIndex: _activeTool.index,
-              onDestinationSelected: (idx) => setState(() => _activeTool = _AppTool.values[idx]),
-              destinations: const [
-                NavigationDestination(
-                  icon: Icon(Icons.palette_outlined),
-                  selectedIcon: Icon(Icons.palette),
-                  label: 'Skins',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.router_outlined),
-                  selectedIcon: Icon(Icons.router),
-                  label: 'Remote',
-                ),
-              ],
-            )
-          : null,
     );
   }
 }

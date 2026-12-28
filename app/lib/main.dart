@@ -14,6 +14,7 @@ import 'package:path/path.dart' as p;
 import 'ai_connection.dart';
 import 'canvas.dart';
 import 'core/skin_core.dart' show SdkKit;
+import 'dashboard_screen.dart';
 import 'document.dart';
 import 'inspector_panel.dart';
 import 'issue_report.dart';
@@ -163,7 +164,7 @@ class _StudioAppState extends ConsumerState<StudioApp> with WidgetsBindingObserv
                 child: RepaintBoundary(key: issueScreenshotKey, child: child),
               ),
             ),
-            home: const ProjectsScreen(),
+            home: const DashboardScreen(),
           ),
         ),
       ),

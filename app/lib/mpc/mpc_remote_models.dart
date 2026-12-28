@@ -1,6 +1,36 @@
 // Copyright (C) 2026 Safian Szabolcs
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+class DiscoveredMpc {
+  const DiscoveredMpc({
+    required this.host,
+    this.port = 22,
+    this.hostname,
+    this.banner,
+    this.modelGuess,
+    this.likelyMpc = false,
+  });
+
+  final String host;
+  final int port;
+  final String? hostname;
+  final String? banner;
+  final String? modelGuess;
+  final bool likelyMpc;
+
+  String get endpoint => '${host.toLowerCase()}:$port';
+
+  String get displayTitle {
+    final model = modelGuess?.trim();
+    if (model != null && model.isNotEmpty) return model;
+    final name = hostname?.trim();
+    if (name != null && name.isNotEmpty) {
+      return name.replaceFirst(RegExp(r'\.local\.?$', caseSensitive: false), '');
+    }
+    return host;
+  }
+}
+
 class MpcRemoteProject {
   const MpcRemoteProject({
     required this.name,
