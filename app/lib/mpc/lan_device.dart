@@ -433,6 +433,15 @@ if test -r /proc/asound/seq/clients; then head -n 40 /proc/asound/seq/clients; f
     }
   }
 
+  Future<SftpClient> openSftp() => _client.sftp().timeout(const Duration(seconds: 15));
+
+  Future<Uint8List> runShell(
+    String command, {
+    Uint8List? input,
+    int limit = _maxBytes,
+    Duration operationTimeout = const Duration(minutes: 2),
+  }) => _run(command, input: input, limit: limit, operationTimeout: operationTimeout);
+
   Future<Uint8List> _run(
     String command, {
     Uint8List? input,

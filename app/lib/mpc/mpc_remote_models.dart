@@ -1,0 +1,82 @@
+// Copyright (C) 2026 Safian Szabolcs
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+class MpcRemoteProject {
+  const MpcRemoteProject({
+    required this.name,
+    required this.xpjPath,
+    required this.dataDirPath,
+    required this.driveLabel,
+    required this.wavCount,
+  });
+
+  final String name;
+  final String xpjPath;
+  final String dataDirPath;
+  final String driveLabel;
+  final int wavCount;
+}
+
+class MpcRemoteSample {
+  const MpcRemoteSample({
+    required this.name,
+    required this.relativePath,
+    required this.remotePath,
+    required this.sizeBytes,
+    required this.modifiedEpochSec,
+  });
+
+  final String name;
+  final String relativePath;
+  final String remotePath;
+  final int sizeBytes;
+  final int modifiedEpochSec;
+}
+
+enum BatchItemStatus { pending, running, done, skipped, error }
+
+class BatchItemOutcome {
+  const BatchItemOutcome({
+    required this.sample,
+    required this.status,
+    required this.message,
+  });
+
+  final MpcRemoteSample sample;
+  final BatchItemStatus status;
+  final String message;
+}
+
+class BatchRunProgress {
+  const BatchRunProgress({
+    required this.total,
+    required this.completed,
+    required this.succeeded,
+    required this.skipped,
+    required this.failed,
+    required this.currentFile,
+    required this.outcomes,
+    this.cancelled = false,
+  });
+
+  final int total;
+  final int completed;
+  final int succeeded;
+  final int skipped;
+  final int failed;
+  final String? currentFile;
+  final Map<String, BatchItemOutcome> outcomes;
+  final bool cancelled;
+
+  double get fraction => total > 0 ? completed / total : 0.0;
+}
+
+class BatchCancelToken {
+  bool _cancelled = false;
+
+  bool get isCancelled => _cancelled;
+
+  void cancel() {
+    _cancelled = true;
+  }
+}
