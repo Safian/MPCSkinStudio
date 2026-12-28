@@ -556,15 +556,18 @@ class _WorkspaceState extends ConsumerState<Workspace> with WidgetsBindingObserv
             minChildSize: 0.35,
             maxChildSize: 0.92,
             expand: false,
-            builder: (ctx, sc) => PlacePanel(
-              doc: doc,
-              origin: origin,
-              scrollController: sc,
-              onInserted: origin == null ? null : () => Navigator.pop(sheet),
-              done: () {
-                Navigator.pop(sheet);
-                inspect();
-              },
+            builder: (ctx, sc) => SafeArea(
+              top: false,
+              child: PlacePanel(
+                doc: doc,
+                origin: origin,
+                scrollController: sc,
+                onInserted: origin == null ? null : () => Navigator.pop(sheet),
+                done: () {
+                  Navigator.pop(sheet);
+                  inspect();
+                },
+              ),
             ),
           ),
         ),

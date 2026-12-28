@@ -410,7 +410,7 @@ class Inspector extends StatelessWidget {
     final name = doc.selectedIds.length > 1
         ? '${doc.selectedIds.length} selected'
         : node == null
-        ? (screenTitle.toLowerCase().endsWith('screen') ? screenTitle : '$screenTitle Screen')
+        ? (screenTitle.toLowerCase().contains('screen') ? screenTitle : '$screenTitle Screen')
         : displayName(node['name']);
     final tab = doc.screen?['tab'] ?? projection?['tab'];
     final page = doc.screen?['screen'] ?? projection?['screen'];
