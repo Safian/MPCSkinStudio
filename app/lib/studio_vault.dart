@@ -103,7 +103,7 @@ class StudioVault {
   static Future<int> importBackupJson(String raw) => _synchronized(() async {
     final decoded = jsonDecode(raw);
     if (decoded is! Map || decoded['format'] != 'mpc-skin-studio-vault') {
-      throw const FormatException('Not an MPC Skin Studio backup file.');
+      throw const FormatException('Not a TUISkinDeck backup file.');
     }
     final rawEntries = decoded['entries'];
     if (rawEntries is! Map) {

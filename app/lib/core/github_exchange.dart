@@ -266,7 +266,7 @@ class GitHubExchange {
           'base': branch,
           'head': ready,
           'title': 'Export MPC skin',
-          'body': 'Update the MPC skin in `$target/` using MPC Skin Studio.',
+          'body': 'Update the MPC skin in `$target/` using TUISkinDeck.',
         },
       );
       final number = pr['number'];

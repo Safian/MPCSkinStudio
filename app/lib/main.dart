@@ -152,7 +152,7 @@ class _StudioAppState extends ConsumerState<StudioApp> with WidgetsBindingObserv
           dark: appearance.dark,
           onToggle: _appearanceCubit.toggle,
           child: MaterialApp(
-            title: 'MPC Skin Studio',
+            title: 'TUISkinDeck',
             debugShowCheckedModeBanner: false,
             theme: studioTheme(Brightness.light),
             darkTheme: studioTheme(Brightness.dark),
@@ -782,7 +782,7 @@ class _WorkspaceState extends ConsumerState<Workspace> with WidgetsBindingObserv
     VoidCallback onCloseEditor,
   ) {
     final tokens = context.studio;
-    final projectName = (doc.activeProject?['name'] ?? 'MPC Skin Studio').toString();
+    final projectName = (doc.activeProject?['name'] ?? 'TUISkinDeck').toString();
     final busy = doc.busy;
 
     void closeAndRun(VoidCallback action) {
@@ -801,7 +801,7 @@ class _WorkspaceState extends ConsumerState<Workspace> with WidgetsBindingObserv
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('MPC SKIN STUDIO', style: tokens.sectionHeader),
+                  Text('TUISKINDECK', style: tokens.sectionHeader),
                   const SizedBox(height: 4),
                   Text(
                     projectName,

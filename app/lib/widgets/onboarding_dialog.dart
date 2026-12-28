@@ -66,7 +66,7 @@ Future<void> maybeShowOnboarding(
   );
 }
 
-/// Displays the 3-step MPC Skin Studio onboarding wizard dialog.
+/// Displays the 3-step TUISkinDeck onboarding wizard dialog.
 Future<void> showOnboarding(
   BuildContext context, {
   Future<void> Function()? onAddMpc,
@@ -169,7 +169,7 @@ class _OnboardingDialogState extends State<_OnboardingDialog> {
   String get _stepTitle => switch (_step) {
     0 => 'Connect MPC & GitHub (Optional)',
     1 => 'Connect an AI Agent (Optional)',
-    _ => 'Welcome to MPC Skin Studio',
+    _ => 'Welcome to TUISkinDeck',
   };
 
   @override

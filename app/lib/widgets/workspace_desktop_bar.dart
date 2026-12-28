@@ -110,7 +110,7 @@ class WorkspaceDesktopBar extends ConsumerWidget {
               const StudioMark(),
               const SizedBox(width: 8),
               const Text(
-                'MPC Skin Studio',
+                'TUISkinDeck',
                 style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
               ),
               Padding(

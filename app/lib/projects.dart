@@ -692,7 +692,7 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
             SizedBox(width: 10),
             Flexible(
               child: Text(
-                'MPC Skin Studio',
+                'TUISkinDeck',
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
               ),

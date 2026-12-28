@@ -25,7 +25,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('MPC Skin Studio'), findsOneWidget);
+    expect(find.text('TUISkinDeck'), findsOneWidget);
     expect(find.text('Projects'), findsOneWidget);
     expect(find.byTooltip('Dismiss'), findsNothing);
     await tester.tap(find.byTooltip('Close'));

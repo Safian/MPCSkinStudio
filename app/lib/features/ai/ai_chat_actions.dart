@@ -533,7 +533,7 @@ extension _AiChatActions on _AiAssistantState {
             final screenHelp = _currentScreenContext(force: forceAction);
             final contextData = ((widget.advisoryOnly && !propose && !review) || actionChat)
                 ? <String, dynamic>{
-                    'platform': 'standalone MPC Skin Studio',
+                    'platform': 'standalone TUISkinDeck',
                     'available': [
                       'native skin edits',
                       'layers',
