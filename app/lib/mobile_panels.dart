@@ -5,6 +5,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import 'canvas.dart';
+import 'display_names.dart';
 import 'document.dart';
 import 'inspector_panel.dart';
 import 'navigator_panel.dart';
@@ -61,13 +62,16 @@ class MobilePanels extends StatefulWidget {
     required this.onReport,
     this.canvasModes,
     this.viewOptions,
+    this.syncControls,
+    this.onOpenDrawer,
     this.agent,
     this.keyboard = false,
   });
   final StudioDocument doc;
   final Widget canvas, toolbar;
-  final Widget? canvasModes, viewOptions, agent;
+  final Widget? canvasModes, viewOptions, syncControls, agent;
   final VoidCallback onReport;
+  final VoidCallback? onOpenDrawer;
   final bool keyboard;
 
   @override
@@ -225,16 +229,24 @@ class MobilePanelsState extends State<MobilePanels> {
     required String label,
     required IconData icon,
     required VoidCallback onTap,
+    bool highlighted = false,
   }) => InkWell(
     borderRadius: BorderRadius.circular(10),
     onTap: onTap,
     child: Container(
       height: 34,
-      padding: const EdgeInsets.symmetric(horizontal: 12),
+      constraints: const BoxConstraints(maxWidth: 132),
+      padding: const EdgeInsets.symmetric(horizontal: 11),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.08),
+        color: highlighted
+            ? context.studio.accent.withValues(alpha: 0.22)
+            : Colors.white.withValues(alpha: 0.08),
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
+        border: Border.all(
+          color: highlighted
+              ? context.studio.accent.withValues(alpha: 0.55)
+              : Colors.white.withValues(alpha: 0.12),
+        ),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -272,22 +284,25 @@ class MobilePanelsState extends State<MobilePanels> {
       padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
       child: StudioGlassCapsule(
         borderRadius: 14,
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
         child: SizedBox(
           height: 38,
           child: Row(
             children: [
-              if (widget.canvasModes != null) ...[
-                widget.canvasModes!,
-                const SizedBox(width: 6),
-              ],
+              IconButton(
+                tooltip: 'Menu',
+                visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.all(6),
+                constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+                onPressed: widget.onOpenDrawer,
+                icon: const Icon(Icons.menu_rounded, size: 20, color: Colors.white),
+              ),
               Expanded(
                 child: Center(
                   child: paging ? ScreenPager(widget.doc, screenPill) : screenPill,
                 ),
               ),
-              if (widget.viewOptions != null) widget.viewOptions!,
-              _reportButton(),
+              if (widget.syncControls != null) widget.syncControls!,
             ],
           ),
         ),
@@ -295,36 +310,52 @@ class MobilePanelsState extends State<MobilePanels> {
     );
   }
 
-  Widget _bottomHud() => Padding(
-    padding: const EdgeInsets.fromLTRB(8, 0, 8, 10),
-    child: StudioGlassCapsule(
-      borderRadius: 16,
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-      child: FittedBox(
-        fit: BoxFit.scaleDown,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            IconTheme(
-              data: const IconThemeData(color: Colors.white, size: 18),
-              child: widget.toolbar,
-            ),
-            Container(
-              width: 1,
-              height: 20,
-              margin: const EdgeInsets.symmetric(horizontal: 6),
-              color: Colors.white.withValues(alpha: 0.14),
-            ),
-            _pill(
-              label: 'Inspector',
-              icon: Icons.keyboard_arrow_up,
-              onTap: () => snap(SheetStop.inspector),
-            ),
-          ],
+  Widget _bottomHud() {
+    final selectedCount = widget.doc.selectedIds.length;
+    final selectedNode = selectedCount == 1 ? widget.doc.selected : null;
+    final hasSelection = selectedCount > 1 || selectedNode != null;
+    final inspectorLabel = selectedCount > 1
+        ? '$selectedCount selected'
+        : selectedNode != null
+        ? displayName(selectedNode['name'])
+        : 'Inspector';
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 0, 8, 10),
+      child: StudioGlassCapsule(
+        borderRadius: 16,
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (widget.canvasModes != null) ...[
+                widget.canvasModes!,
+                const SizedBox(width: 2),
+              ],
+              IconTheme(
+                data: const IconThemeData(color: Colors.white, size: 18),
+                child: widget.toolbar,
+              ),
+              Container(
+                width: 1,
+                height: 20,
+                margin: const EdgeInsets.symmetric(horizontal: 6),
+                color: Colors.white.withValues(alpha: 0.14),
+              ),
+              _pill(
+                label: inspectorLabel,
+                icon: Icons.keyboard_arrow_up,
+                highlighted: hasSelection,
+                onTap: () => snap(SheetStop.inspector),
+              ),
+            ],
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(

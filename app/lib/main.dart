@@ -37,7 +37,9 @@ import 'state/ui_effect_cubit.dart';
 import 'state/workspace_layout_cubit.dart';
 import 'studio_theme.dart';
 import 'studio_vault.dart';
+import 'widgets/connections_dialog.dart';
 import 'widgets/studio_loader_overlay.dart';
+import 'widgets/studio_settings_dialog.dart';
 import 'widgets/workspace_agent_dock.dart';
 import 'widgets/workspace_desktop_bar.dart';
 import 'widgets/workspace_dialogs.dart';
@@ -182,6 +184,7 @@ class _WorkspaceState extends ConsumerState<Workspace> with WidgetsBindingObserv
   VoidCallback? _stopVoiceLabels;
   String? _lastMpcEndpoint;
   VoidCallback? _restorePlay;
+  final _scaffoldKey = GlobalKey<ScaffoldState>();
   final _mobileKey = GlobalKey<MobilePanelsState>();
   final _canvasKey = GlobalKey();
   final _fileActions = WorkspaceFileActions();
@@ -438,9 +441,14 @@ class _WorkspaceState extends ConsumerState<Workspace> with WidgetsBindingObserv
                 final isLandscape = MediaQuery.orientationOf(context) == Orientation.landscape;
                 final landscapePlay = doc.livePreview && isLandscape;
                 final fullDark = layout.focused || doc.livePreview;
-                final phoneDark = fullDark || MediaQuery.sizeOf(context).width < 670;
+                final phoneViewport = MediaQuery.sizeOf(context).width < 670;
+                final phoneDark = fullDark || phoneViewport;
                 return Scaffold(
+                  key: _scaffoldKey,
                   backgroundColor: phoneDark ? SkinCanvas.compactBackground : null,
+                  drawer: phoneViewport && !fullDark
+                      ? _buildMobileDrawer(context, doc, closeEditor)
+                      : null,
                   body: Stack(
                     fit: StackFit.expand,
                     children: [
@@ -609,6 +617,8 @@ class _WorkspaceState extends ConsumerState<Workspace> with WidgetsBindingObserv
               keyboard: keyboard > 0,
               canvasModes: modes,
               viewOptions: viewOptions,
+              syncControls: syncControls,
+              onOpenDrawer: () => _scaffoldKey.currentState?.openDrawer(),
               onReport: report,
               agent: phoneAgent,
               toolbar: IconButtonTheme(
@@ -629,15 +639,11 @@ class _WorkspaceState extends ConsumerState<Workspace> with WidgetsBindingObserv
                         Icons.keyboard_hide,
                         () => FocusManager.instance.primaryFocus?.unfocus(),
                       ),
-                    icon('Projects', Icons.arrow_back, busy ? null : closeEditor),
                     icon('Undo', Icons.undo, busy || !status.canUndo ? null : doc.undo),
                     icon('Redo', Icons.redo, busy || !status.canRedo ? null : doc.redo),
                     if (!doc.generic && projection != null)
                       icon('Place element', Icons.add_box_outlined, openPlaceSheet),
-                    syncControls,
-                    icon('Fullscreen', Icons.fullscreen, _layout.toggleFocus),
                     icon('Play screen', Icons.play_arrow, play),
-                    menu,
                   ],
                 ),
               ),
@@ -767,6 +773,95 @@ class _WorkspaceState extends ConsumerState<Workspace> with WidgetsBindingObserv
         ),
         const WorkspaceBusyBar(),
       ],
+    );
+  }
+
+  Widget _buildMobileDrawer(
+    BuildContext context,
+    StudioDocument doc,
+    VoidCallback onCloseEditor,
+  ) {
+    final tokens = context.studio;
+    final projectName = (doc.activeProject?['name'] ?? 'MPC Skin Studio').toString();
+    final busy = doc.busy;
+
+    void closeAndRun(VoidCallback action) {
+      Navigator.of(context).pop();
+      action();
+    }
+
+    return Drawer(
+      backgroundColor: tokens.surface1,
+      child: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          children: [
+            Padding(
+              padding: EdgeInsets.fromLTRB(tokens.spaceLg, tokens.spaceSm, tokens.spaceLg, tokens.spaceMd),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('MPC SKIN STUDIO', style: tokens.sectionHeader),
+                  const SizedBox(height: 4),
+                  Text(
+                    projectName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: tokens.heading,
+                  ),
+                ],
+              ),
+            ),
+            ListTile(
+              leading: Icon(Icons.arrow_back, color: tokens.textPrimary),
+              title: Text('Back to Projects', style: tokens.bodyStrong),
+              enabled: !busy,
+              onTap: () => closeAndRun(onCloseEditor),
+            ),
+            Divider(height: 16, color: tokens.borderSubtle),
+            ListTile(
+              leading: Icon(Icons.fullscreen, color: tokens.textSecondary),
+              title: Text('Fullscreen', style: tokens.body),
+              onTap: () => closeAndRun(_layout.toggleFocus),
+            ),
+            ListTile(
+              leading: Icon(Icons.ios_share_outlined, color: tokens.textSecondary),
+              title: Text('Export skin…', style: tokens.body),
+              enabled: !busy,
+              onTap: () => closeAndRun(() => showProjectExportDialog(context, doc)),
+            ),
+            ListTile(
+              leading: Icon(Icons.sync_alt_rounded, color: tokens.textSecondary),
+              title: Text('Connections & Sync…', style: tokens.body),
+              enabled: !busy && doc.source != null,
+              onTap: () => closeAndRun(() => showConnectionsDialog(context, doc)),
+            ),
+            if (doc.projection?['qlinks'] != null)
+              ListTile(
+                leading: Icon(Icons.link_rounded, color: tokens.textSecondary),
+                title: Text('Q-Link assignments…', style: tokens.body),
+                enabled: !busy,
+                onTap: () => closeAndRun(
+                  () => showDialog<void>(
+                    context: context,
+                    builder: (_) => QLinkEditor(doc: doc),
+                  ),
+                ),
+              ),
+            Divider(height: 16, color: tokens.borderSubtle),
+            ListTile(
+              leading: Icon(Icons.settings_outlined, color: tokens.textSecondary),
+              title: Text('Settings…', style: tokens.body),
+              onTap: () => closeAndRun(() => showStudioSettings(context)),
+            ),
+            ListTile(
+              leading: Icon(Icons.bug_report_outlined, color: tokens.textSecondary),
+              title: Text('Report a problem…', style: tokens.body),
+              onTap: () => closeAndRun(() => showIssueReporter(context)),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

@@ -47,6 +47,7 @@ class _PlacePanelState extends State<PlacePanel> {
       parameter = TextEditingController();
   late (Object?, Object?) _screen;
   bool pending = false;
+  bool _positionExpanded = false;
   String? error;
   late final previewFields = Listenable.merge([
     width,
@@ -452,8 +453,47 @@ class _PlacePanelState extends State<PlacePanel> {
         const SizedBox(height: 8),
         preview(context),
         const SizedBox(height: 8),
-        pair(field('X', xPosition, wholeNumber: true), field('Y', yPosition, wholeNumber: true)),
-        pair(field('Width', width, wholeNumber: true), field('Height', height, wholeNumber: true)),
+        if (MediaQuery.sizeOf(context).width < 600) ...[
+          InkWell(
+            borderRadius: BorderRadius.circular(8),
+            onTap: () => setState(() => _positionExpanded = !_positionExpanded),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+              child: Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Position & size',
+                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                  Text(
+                    '${xPosition.text}, ${yPosition.text} · ${width.text}×${height.text}',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  Icon(
+                    _positionExpanded ? Icons.expand_less : Icons.expand_more,
+                    size: 18,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (_positionExpanded) ...[
+            pair(field('X', xPosition, wholeNumber: true), field('Y', yPosition, wholeNumber: true)),
+            pair(
+              field('Width', width, wholeNumber: true),
+              field('Height', height, wholeNumber: true),
+            ),
+          ],
+        ] else ...[
+          pair(field('X', xPosition, wholeNumber: true), field('Y', yPosition, wholeNumber: true)),
+          pair(field('Width', width, wholeNumber: true), field('Height', height, wholeNumber: true)),
+        ],
         if (staticLabel) field('Text', title),
         if (bound) field('Parameter number', parameter, wholeNumber: true),
         if (!artwork && kind != 'Dial' && kind != 'Menu')
