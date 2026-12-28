@@ -37,3 +37,39 @@ Future<BatchRunProgress> exportProjectSamples({
   required BatchCancelToken cancelToken,
   void Function(BatchRunProgress)? onProgress,
 }) async => throw UnsupportedError('MPC Remote requires desktop or mobile.');
+
+Future<List<MpcDrive>> listMpcDrives(String endpoint) async => const [];
+
+Future<List<MpcFileEntry>> listMpcDirectory(String endpoint, String directoryPath) async =>
+    const [];
+
+Future<void> createMpcDirectory(
+  String endpoint,
+  String parentDir,
+  String folderName,
+) async => throw UnsupportedError('MPC Remote requires desktop or mobile.');
+
+Future<void> renameMpcEntry(
+  String endpoint,
+  String remotePath,
+  String newName,
+) async => throw UnsupportedError('MPC Remote requires desktop or mobile.');
+
+Future<void> deleteMpcEntry(
+  String endpoint,
+  MpcFileEntry entry,
+) async => throw UnsupportedError('MPC Remote requires desktop or mobile.');
+
+Future<int> uploadMpcFiles({
+  required String endpoint,
+  required String targetDir,
+  required List<({String name, String localPath})> files,
+  void Function(int done, int total, String current)? onProgress,
+}) async => throw UnsupportedError('MPC Remote requires desktop or mobile.');
+
+Future<int> downloadMpcFiles({
+  required String endpoint,
+  required List<MpcFileEntry> files,
+  String? destinationDir,
+  void Function(int done, int total, String current)? onProgress,
+}) async => throw UnsupportedError('MPC Remote requires desktop or mobile.');

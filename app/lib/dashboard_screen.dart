@@ -27,6 +27,7 @@ import 'github_picker_dialog.dart' show showAddGitHubRepoFlow;
 import 'platform/platform_info.dart';
 import 'platform/project_share.dart';
 import 'projects.dart';
+import 'remote/mpc_file_browser_screen.dart';
 import 'remote/remote_tools_screen.dart';
 import 'state/project_library_cubit.dart';
 import 'state/ui_effect_cubit.dart';
@@ -338,7 +339,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             _DeviceActionTile(
               icon: Icons.touch_app_outlined,
               title: 'Remote Control',
-              subtitle: 'Live MPC screen mirror and touch control',
+              subtitle: 'Live screen mirror, touch control, screenshots & video recording',
               onTap: () {
                 Navigator.of(dialogContext).pop();
                 Navigator.of(context).push(
@@ -360,6 +361,23 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                     builder: (_) => RemoteToolsScreen(
                       initialEndpoint: device.endpoint,
                       standalone: true,
+                    ),
+                  ),
+                );
+              },
+            ),
+            SizedBox(height: tokens.spaceSm),
+            _DeviceActionTile(
+              icon: Icons.folder_outlined,
+              title: 'File Browser',
+              subtitle: 'Browse drives, upload, download, rename & delete files',
+              onTap: () {
+                Navigator.of(dialogContext).pop();
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => MpcFileBrowserScreen(
+                      endpoint: device.endpoint,
+                      deviceTitle: device.title,
                     ),
                   ),
                 );

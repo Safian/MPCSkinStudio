@@ -444,3 +444,260 @@ Future<BatchRunProgress> exportProjectSamples({
     sftp.close();
   }
 }
+
+void _validateSingleName(String name) {
+  final trimmed = name.trim();
+  if (trimmed.isEmpty ||
+      trimmed == '.' ||
+      trimmed == '..' ||
+      trimmed.contains('/') ||
+      trimmed.contains('\x00')) {
+    throw const CoreError('Enter a valid file or folder name without slashes.');
+  }
+}
+
+Future<List<MpcDrive>> listMpcDrives(String endpoint) async {
+  final device = _requireDevice(endpoint);
+  final raw = utf8.decode(
+    await device.runShell(
+      r'''
+seen=' '
+for drive in /sdcard /nvme /internal /media/* /media/*/* /mnt/* /mnt/*/*; do
+  [ -d "$drive" ] && [ ! -L "$drive" ] || continue
+  entry=$(stat -c '%d:%i' "$drive" 2>/dev/null) || entry=
+  if [ -n "$entry" ]; then
+    case "$seen" in *" $entry "*) continue ;; esac
+    seen="$seen$entry "
+  fi
+  printf '%s\n' "$drive"
+done
+''',
+      limit: 64 * 1024,
+      operationTimeout: const Duration(seconds: 12),
+    ),
+    allowMalformed: true,
+  );
+
+  final drives = <MpcDrive>[];
+  for (final line in const LineSplitter().convert(raw)) {
+    final path = line.trim();
+    if (path.isEmpty) continue;
+    drives.add(MpcDrive(path: path, label: _driveLabelFor(path)));
+  }
+  return drives;
+}
+
+Future<List<MpcFileEntry>> listMpcDirectory(
+  String endpoint,
+  String directoryPath,
+) async {
+  _validateRemoteDir(directoryPath);
+  final device = _requireDevice(endpoint);
+  final sftp = await device.openSftp();
+  try {
+    final items = await sftp.listdir(directoryPath);
+    final entries = <MpcFileEntry>[];
+    for (final item in items) {
+      final name = item.filename;
+      if (name == '.' || name == '..') continue;
+      final fullPath = directoryPath == '/'
+          ? '/$name'
+          : p.posix.join(directoryPath, name);
+      entries.add(
+        MpcFileEntry(
+          name: name,
+          remotePath: fullPath,
+          isDirectory: item.attr.isDirectory,
+          sizeBytes: item.attr.size ?? 0,
+          modifiedEpochSec: item.attr.modifyTime ?? 0,
+        ),
+      );
+    }
+    entries.sort((a, b) {
+      if (a.isDirectory != b.isDirectory) return a.isDirectory ? -1 : 1;
+      return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+    });
+    return entries;
+  } finally {
+    sftp.close();
+  }
+}
+
+Future<void> createMpcDirectory(
+  String endpoint,
+  String parentDir,
+  String folderName,
+) async {
+  _validateRemoteDir(parentDir);
+  _validateSingleName(folderName);
+  final device = _requireDevice(endpoint);
+  final sftp = await device.openSftp();
+  try {
+    final fullPath = p.posix.join(parentDir, folderName.trim());
+    await sftp.mkdir(fullPath);
+  } finally {
+    sftp.close();
+  }
+}
+
+Future<void> renameMpcEntry(
+  String endpoint,
+  String remotePath,
+  String newName,
+) async {
+  _validateRemoteDir(remotePath);
+  _validateSingleName(newName);
+  final parent = p.posix.dirname(remotePath);
+  final newPath = p.posix.join(parent, newName.trim());
+  if (newPath == remotePath) return;
+  final device = _requireDevice(endpoint);
+  final sftp = await device.openSftp();
+  try {
+    await sftp.rename(remotePath, newPath);
+  } catch (_) {
+    await device.runShell(
+      'mv ${_quote(remotePath)} ${_quote(newPath)}',
+      limit: 4096,
+      operationTimeout: const Duration(seconds: 15),
+    );
+  } finally {
+    sftp.close();
+  }
+}
+
+Future<void> deleteMpcEntry(
+  String endpoint,
+  MpcFileEntry entry,
+) async {
+  _validateRemoteDir(entry.remotePath);
+  final segments = entry.remotePath.split('/').where((s) => s.isNotEmpty).toList();
+  if (segments.length < 2) {
+    throw const CoreError('Refusing to delete a top-level MPC mount root.');
+  }
+  final device = _requireDevice(endpoint);
+  if (entry.isDirectory) {
+    await device.runShell(
+      'rm -rf ${_quote(entry.remotePath)}',
+      limit: 4096,
+      operationTimeout: const Duration(seconds: 30),
+    );
+  } else {
+    final sftp = await device.openSftp();
+    try {
+      await sftp.remove(entry.remotePath);
+    } finally {
+      sftp.close();
+    }
+  }
+}
+
+Future<int> uploadMpcFiles({
+  required String endpoint,
+  required String targetDir,
+  required List<({String name, String localPath})> files,
+  void Function(int done, int total, String current)? onProgress,
+}) async {
+  _validateRemoteDir(targetDir);
+  if (files.isEmpty) return 0;
+  final device = _requireDevice(endpoint);
+  final sftp = await device.openSftp();
+  var uploaded = 0;
+  try {
+    for (var i = 0; i < files.length; i++) {
+      final item = files[i];
+      _validateSingleName(item.name);
+      onProgress?.call(i, files.length, item.name);
+      final bytes = await File(item.localPath).readAsBytes();
+      final destPath = p.posix.join(targetDir, item.name);
+      final tmpPath = '$destPath.tuiskindeck.tmp';
+      try {
+        final handle = await sftp.open(
+          tmpPath,
+          mode:
+              SftpFileOpenMode.create |
+              SftpFileOpenMode.write |
+              SftpFileOpenMode.truncate,
+        );
+        try {
+          await handle.writeBytes(bytes);
+        } finally {
+          await handle.close();
+        }
+        await device.runShell(
+          'mv -f ${_quote(tmpPath)} ${_quote(destPath)}',
+          limit: 4096,
+          operationTimeout: const Duration(seconds: 20),
+        );
+      } catch (_) {
+        try {
+          await sftp.remove(tmpPath);
+        } catch (_) {}
+        rethrow;
+      }
+      uploaded++;
+      onProgress?.call(i + 1, files.length, item.name);
+    }
+    return uploaded;
+  } finally {
+    sftp.close();
+  }
+}
+
+Future<int> downloadMpcFiles({
+  required String endpoint,
+  required List<MpcFileEntry> files,
+  String? destinationDir,
+  void Function(int done, int total, String current)? onProgress,
+}) async {
+  final regularFiles = files.where((f) => !f.isDirectory).toList();
+  if (regularFiles.isEmpty) return 0;
+  final device = _requireDevice(endpoint);
+  final sftp = await device.openSftp();
+  final archive = (destinationDir == null && regularFiles.length > 1) ? Archive() : null;
+  if (destinationDir != null) {
+    await Directory(destinationDir).create(recursive: true);
+  }
+  String? singleMobilePath;
+  var downloaded = 0;
+
+  try {
+    for (var i = 0; i < regularFiles.length; i++) {
+      final entry = regularFiles[i];
+      onProgress?.call(i, regularFiles.length, entry.name);
+      final handle = await sftp.open(entry.remotePath);
+      final Uint8List bytes;
+      try {
+        bytes = await handle.readBytes();
+      } finally {
+        await handle.close();
+      }
+      if (destinationDir != null) {
+        await File(p.join(destinationDir, entry.name)).writeAsBytes(bytes, flush: true);
+      } else if (archive != null) {
+        archive.add(ArchiveFile.bytes(entry.name, bytes));
+      } else {
+        final tmpDir = await getTemporaryDirectory();
+        singleMobilePath = p.join(tmpDir.path, entry.name);
+        await File(singleMobilePath).writeAsBytes(bytes, flush: true);
+      }
+      downloaded++;
+      onProgress?.call(i + 1, regularFiles.length, entry.name);
+    }
+
+    if (destinationDir == null && downloaded > 0) {
+      if (archive != null) {
+        final tmpDir = await getTemporaryDirectory();
+        final zipPath = p.join(tmpDir.path, 'mpc_files.zip');
+        await File(zipPath).writeAsBytes(ZipEncoder().encodeBytes(archive), flush: true);
+        await SharePlus.instance.share(
+          ShareParams(files: [XFile(zipPath, mimeType: 'application/zip')]),
+        );
+      } else if (singleMobilePath != null) {
+        await SharePlus.instance.share(ShareParams(files: [XFile(singleMobilePath)]));
+      }
+    }
+    return downloaded;
+  } finally {
+    sftp.close();
+  }
+}

@@ -1,12 +1,15 @@
 // Copyright (C) 2026 Safian Szabolcs
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'dart:async';
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart' show SystemChrome, SystemUiMode;
 import 'package:material_ui/material_ui.dart';
 
 import '../core/studio_log.dart';
+import '../state/ui_effect_cubit.dart';
+import 'mpc_screen_recorder.dart';
 import 'xl_screen.dart';
 import 'xl_touch_route.dart';
 
@@ -38,8 +41,9 @@ class _XlRemoteViewState extends State<XlRemoteView> {
   late final AppLifecycleListener _lifecycle;
   StreamSubscription<XlScreen>? _capture;
   ui.Image? _image;
-  Timer? _frameExpiry, _markerTimer, _resumeFramesTimer, _dragDebounceTimer;
+  Timer? _frameExpiry, _markerTimer, _resumeFramesTimer, _dragDebounceTimer, _recElapsedTimer;
   int _generation = 0;
+  int? _lastPixelHash;
   Object? _captureError, _touchError;
   (int, Offset)? _press;
   Offset? _dragCurrent;
@@ -49,6 +53,8 @@ class _XlRemoteViewState extends State<XlRemoteView> {
   bool _touchEnabled = true;
   bool _immersive = false;
   bool _loggedFirstFrame = false;
+  bool _savingCapture = false;
+  final MpcScreenRecorder _recorder = MpcScreenRecorder();
   Future<void> Function()? _pendingTouchSend;
 
   void _syncSystemUi(bool fullscreen) {
@@ -153,30 +159,130 @@ class _XlRemoteViewState extends State<XlRemoteView> {
     _scheduleResumeFrames();
   }
 
+  int _pixelSignature(Uint8List pixels) {
+    var h = pixels.length;
+    for (var i = 0; i < pixels.length; i += 64) {
+      h = (h * 0x1000193 ^ pixels[i]) & 0x7fffffff;
+    }
+    return h;
+  }
+
   Future<void> _show(XlScreen frame, int generation) async {
     final watch = Stopwatch()..start();
     try {
+      _frameExpiry?.cancel();
+      _frameExpiry = Timer(const Duration(seconds: 3), () {
+        if (mounted && generation == _generation) _lost('The XL stopped sending frames.');
+      });
+
+      final sig = _pixelSignature(frame.pixels);
+      if (_image != null && sig == _lastPixelHash) {
+        return;
+      }
+
       final image = await frame.image();
       if (!mounted || generation != _generation) {
         image.dispose();
         return;
       }
+      _lastPixelHash = sig;
       final previous = _image;
       setState(() => _image = image);
       previous?.dispose();
+      if (_recorder.isRecording) {
+        unawaited(
+          frame.png().then((png) {
+            if (_recorder.isRecording) return _recorder.addFrame(png);
+            return Future<void>.value();
+          }).catchError((Object _) {}),
+        );
+      }
       if (!_loggedFirstFrame) {
         _loggedFirstFrame = true;
         StudioLog.info('remote', 'XlRemoteView first frame rendered', durationMs: watch.elapsedMilliseconds);
       } else if (watch.elapsedMilliseconds >= 250) {
         StudioLog.warn('remote', 'XlRemoteView slow frame decode', durationMs: watch.elapsedMilliseconds);
       }
-      _frameExpiry?.cancel();
-      _frameExpiry = Timer(const Duration(seconds: 3), () {
-        if (mounted && generation == _generation) _lost('The XL stopped sending frames.');
-      });
     } catch (error) {
       if (mounted && generation == _generation) _lost(error);
     }
+  }
+
+  Future<void> _takeScreenshot() async {
+    final img = _image;
+    if (img == null || _savingCapture) return;
+    setState(() => _savingCapture = true);
+    try {
+      final byteData = await img.toByteData(format: ui.ImageByteFormat.png);
+      if (byteData == null || !mounted) return;
+      final ts = DateTime.now().toIso8601String().replaceAll(':', '-').split('.').first;
+      final saved = await MpcScreenRecorder.saveOrShareCapture(
+        bytes: byteData.buffer.asUint8List(),
+        suggestedFileName: 'mpc_screen_$ts.png',
+        mimeType: 'image/png',
+      );
+      if (saved != null && mounted) {
+        showStudioSnackBar(context, saved == 'Shared' ? 'Screenshot shared.' : 'Screenshot saved.');
+      }
+    } catch (error) {
+      if (mounted) showStudioSnackBar(context, 'Screenshot failed: $error');
+    } finally {
+      if (mounted) setState(() => _savingCapture = false);
+    }
+  }
+
+  Future<void> _toggleRecording() async {
+    if (_savingCapture) return;
+    if (_recorder.isRecording) {
+      _recElapsedTimer?.cancel();
+      _recElapsedTimer = null;
+      setState(() => _savingCapture = true);
+      try {
+        final output = await _recorder.stopAndFinalize();
+        if (!mounted) return;
+        if (output == null) {
+          showStudioSnackBar(context, 'No frames were captured.');
+          return;
+        }
+        final ts = DateTime.now().toIso8601String().replaceAll(':', '-').split('.').first;
+        final saved = await MpcScreenRecorder.saveOrShareCapture(
+          sourceFilePath: output.path,
+          suggestedFileName: 'mpc_recording_$ts.${output.extension}',
+          mimeType: output.extension == 'mp4' ? 'video/mp4' : 'video/x-msvideo',
+        );
+        if (saved != null && mounted) {
+          showStudioSnackBar(
+            context,
+            saved == 'Shared' ? 'Recording shared.' : 'Recording saved (.${output.extension}).',
+          );
+        }
+      } catch (error) {
+        if (mounted) showStudioSnackBar(context, 'Recording failed: $error');
+      } finally {
+        if (mounted) setState(() => _savingCapture = false);
+      }
+      return;
+    }
+
+    if (_image == null) return;
+    await _recorder.start();
+    try {
+      final firstPng = await _image?.toByteData(format: ui.ImageByteFormat.png);
+      if (firstPng != null) {
+        await _recorder.addFrame(firstPng.buffer.asUint8List());
+      }
+    } catch (_) {}
+    _recElapsedTimer?.cancel();
+    _recElapsedTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) setState(() {});
+    });
+    if (mounted) setState(() {});
+  }
+
+  String _formatRecElapsed(Duration d) {
+    final mins = d.inMinutes.toString().padLeft(2, '0');
+    final secs = (d.inSeconds % 60).toString().padLeft(2, '0');
+    return '$mins:$secs';
   }
 
   void _lost(Object error) {
@@ -187,6 +293,7 @@ class _XlRemoteViewState extends State<XlRemoteView> {
 
   Future<void> _stop() async {
     ++_generation;
+    _lastPixelHash = null;
     final capture = _capture;
     _capture = null;
     _frameExpiry?.cancel();
@@ -210,6 +317,8 @@ class _XlRemoteViewState extends State<XlRemoteView> {
       _immersive = false;
       unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
     }
+    _recElapsedTimer?.cancel();
+    unawaited(_recorder.dispose());
     _lifecycle.dispose();
     _markerTimer?.cancel();
     unawaited(_stop());
@@ -406,6 +515,34 @@ class _XlRemoteViewState extends State<XlRemoteView> {
                         onPressed: () => setState(() => _touchEnabled = false),
                         icon: const Icon(Icons.touch_app),
                       ),
+                      IconButton(
+                        tooltip: 'Save screenshot (PNG)',
+                        color: Colors.white70,
+                        iconSize: 20,
+                        visualDensity: VisualDensity.compact,
+                        onPressed: _image == null || _savingCapture ? null : () => unawaited(_takeScreenshot()),
+                        icon: const Icon(Icons.camera_alt_outlined),
+                      ),
+                      IconButton(
+                        tooltip: _recorder.isRecording ? 'Stop recording' : 'Record screen video',
+                        color: _recorder.isRecording ? Colors.redAccent : Colors.white70,
+                        iconSize: 20,
+                        visualDensity: VisualDensity.compact,
+                        onPressed: _image == null || _savingCapture ? null : () => unawaited(_toggleRecording()),
+                        icon: Icon(_recorder.isRecording ? Icons.stop_circle : Icons.fiber_manual_record),
+                      ),
+                      if (_recorder.isRecording)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 10),
+                          child: Text(
+                            'REC ${_formatRecElapsed(_recorder.elapsed)}',
+                            style: const TextStyle(
+                              color: Colors.redAccent,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
                     ],
                   ),
                 ),
@@ -466,6 +603,48 @@ class _XlRemoteViewState extends State<XlRemoteView> {
           ],
         ),
         actions: [
+          if (_recorder.isRecording)
+            Center(
+              child: Container(
+                margin: const EdgeInsets.only(right: 6),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: Colors.redAccent.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(color: Colors.redAccent.withValues(alpha: 0.5)),
+                ),
+                child: Text(
+                  'REC ${_formatRecElapsed(_recorder.elapsed)}',
+                  style: const TextStyle(
+                    color: Colors.redAccent,
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            )
+          else if (_savingCapture)
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 10),
+              child: SizedBox(
+                width: 16,
+                height: 16,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+            ),
+          IconButton(
+            tooltip: 'Save screenshot (PNG)',
+            onPressed: _image == null || _savingCapture ? null : () => unawaited(_takeScreenshot()),
+            icon: const Icon(Icons.camera_alt_outlined),
+          ),
+          IconButton(
+            tooltip: _recorder.isRecording ? 'Stop recording' : 'Record screen video',
+            onPressed: _image == null || _savingCapture ? null : () => unawaited(_toggleRecording()),
+            icon: Icon(
+              _recorder.isRecording ? Icons.stop_circle : Icons.fiber_manual_record,
+              color: _recorder.isRecording ? Colors.redAccent : null,
+            ),
+          ),
           IconButton(
             tooltip: _touchEnabled ? 'Touch control enabled' : 'View only (touch disabled)',
             onPressed: () => setState(() => _touchEnabled = !_touchEnabled),

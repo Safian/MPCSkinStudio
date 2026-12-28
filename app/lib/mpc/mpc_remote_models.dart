@@ -31,6 +31,32 @@ class DiscoveredMpc {
   }
 }
 
+class MpcDrive {
+  const MpcDrive({
+    required this.path,
+    required this.label,
+  });
+
+  final String path;
+  final String label;
+}
+
+class MpcFileEntry {
+  const MpcFileEntry({
+    required this.name,
+    required this.remotePath,
+    required this.isDirectory,
+    required this.sizeBytes,
+    required this.modifiedEpochSec,
+  });
+
+  final String name;
+  final String remotePath;
+  final bool isDirectory;
+  final int sizeBytes;
+  final int modifiedEpochSec;
+}
+
 class MpcRemoteProject {
   const MpcRemoteProject({
     required this.name,
