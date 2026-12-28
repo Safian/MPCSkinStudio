@@ -118,7 +118,7 @@ Json? verifyStudioPackage(Map<String, Uint8List> members) {
     throw const CoreError('Unreadable Studio package manifest');
   }
   if (manifest is! Json ||
-      manifest['format'] != 'MPCSkinStudio' ||
+      (manifest['format'] != 'TUISkinDeck' && manifest['format'] != 'MPCSkinStudio') ||
       manifest['installable'] != false ||
       manifest['files'] is! Json) {
     throw const CoreError('Invalid Studio package manifest');
@@ -214,7 +214,7 @@ Future<Json> exportPackage(
     throw const CoreError('Stale package revision');
   }
   final manifest = <String, dynamic>{
-    'format': 'MPCSkinStudio',
+    'format': 'TUISkinDeck',
     'formatVersion': 1,
     'installable': false,
     'id': id,

@@ -5,10 +5,10 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
-import 'package:synthyboy_skin_studio/core/bridge_types.dart';
-import 'package:synthyboy_skin_studio/core/native_palette.dart';
-import 'package:synthyboy_skin_studio/core/skin_files.dart';
-import 'package:synthyboy_skin_studio/core/skin_store_io.dart';
+import 'package:tuiskindeck/core/bridge_types.dart';
+import 'package:tuiskindeck/core/native_palette.dart';
+import 'package:tuiskindeck/core/skin_files.dart';
+import 'package:tuiskindeck/core/skin_store_io.dart';
 
 void main() {
   late Directory root;

@@ -3,11 +3,11 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:synthyboy_skin_studio/core/dart_bridge.dart';
-import 'package:synthyboy_skin_studio/core/desktop_ai.dart';
-import 'package:synthyboy_skin_studio/core/skin_core.dart';
-import 'package:synthyboy_skin_studio/core/skin_edit_palette.dart';
-import 'package:synthyboy_skin_studio/core/skin_document.dart' show instanceFactory;
+import 'package:tuiskindeck/core/dart_bridge.dart';
+import 'package:tuiskindeck/core/desktop_ai.dart';
+import 'package:tuiskindeck/core/skin_core.dart';
+import 'package:tuiskindeck/core/skin_edit_palette.dart';
+import 'package:tuiskindeck/core/skin_document.dart' show instanceFactory;
 
 void main() {
   test('draft keeps the base snapshot and accepts only its catalogue digest', () async {

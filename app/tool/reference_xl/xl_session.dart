@@ -6,16 +6,16 @@ import 'dart:typed_data';
 import 'package:archive/archive.dart';
 import 'package:flutter/foundation.dart' show mapEquals, ValueNotifier;
 
-import 'package:synthyboy_skin_studio/core/bridge_types.dart';
-import 'package:synthyboy_skin_studio/core/lossless_json.dart';
-import 'package:synthyboy_skin_studio/core/plugin_export_layout.dart';
-import 'package:synthyboy_skin_studio/core/skin_projects.dart';
-import 'package:synthyboy_skin_studio/core/skin_store.dart';
-import 'package:synthyboy_skin_studio/platform/skin_store_default.dart';
+import 'package:tuiskindeck/core/bridge_types.dart';
+import 'package:tuiskindeck/core/lossless_json.dart';
+import 'package:tuiskindeck/core/plugin_export_layout.dart';
+import 'package:tuiskindeck/core/skin_projects.dart';
+import 'package:tuiskindeck/core/skin_store.dart';
+import 'package:tuiskindeck/platform/skin_store_default.dart';
 
 import 'xl_device.dart';
 
-import 'package:synthyboy_skin_studio/mpc/xl_plan.dart';
+import 'package:tuiskindeck/mpc/xl_plan.dart';
 
 class XlConflict implements Exception {
   XlConflict(this.path, this.previous);

@@ -3,7 +3,7 @@
 import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:synthyboy_skin_studio/canvas.dart';
+import 'package:tuiskindeck/canvas.dart';
 
 void main() {
   const size = Size(100, 40);

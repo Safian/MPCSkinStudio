@@ -3,10 +3,10 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:synthyboy_skin_studio/core/bridge_types.dart';
-import 'package:synthyboy_skin_studio/core/parameter_catalogue.dart';
-import 'package:synthyboy_skin_studio/core/skin_core.dart';
-import 'package:synthyboy_skin_studio/mpc/readings_stub.dart';
+import 'package:tuiskindeck/core/bridge_types.dart';
+import 'package:tuiskindeck/core/parameter_catalogue.dart';
+import 'package:tuiskindeck/core/skin_core.dart';
+import 'package:tuiskindeck/mpc/readings_stub.dart';
 
 void main() {
   // ---------------------------------------------------------------------------

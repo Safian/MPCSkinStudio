@@ -3,7 +3,7 @@
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:synthyboy_skin_studio/widgets/add_project_dialog.dart';
+import 'package:tuiskindeck/widgets/add_project_dialog.dart';
 
 void main() {
   Future<Future<AddProjectChoice?>> openDialog(

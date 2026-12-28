@@ -4,11 +4,11 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:synthyboy_skin_studio/core/skin_store_io.dart';
-import 'package:synthyboy_skin_studio/core/skin_validation.dart' as structure;
+import 'package:tuiskindeck/core/skin_store_io.dart';
+import 'package:tuiskindeck/core/skin_validation.dart' as structure;
 import 'package:path/path.dart' as p;
-import 'package:synthyboy_skin_studio/core/bridge_types.dart';
-import 'package:synthyboy_skin_studio/native_reference.dart';
+import 'package:tuiskindeck/core/bridge_types.dart';
+import 'package:tuiskindeck/native_reference.dart';
 
 void main() {
   late Directory root;

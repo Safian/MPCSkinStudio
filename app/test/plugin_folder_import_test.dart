@@ -5,17 +5,17 @@ import 'dart:io';
 
 import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:synthyboy_skin_studio/core/lossless_json.dart' show CoreError;
-import 'package:synthyboy_skin_studio/core/plugin_export_layout.dart';
-import 'package:synthyboy_skin_studio/core/plugin_folder_io.dart';
-import 'package:synthyboy_skin_studio/core/skin_document.dart';
-import 'package:synthyboy_skin_studio/core/skin_edits.dart';
-import 'package:synthyboy_skin_studio/core/skin_files.dart';
-import 'package:synthyboy_skin_studio/core/skin_pages.dart';
-import 'package:synthyboy_skin_studio/core/skin_kit.dart';
-import 'package:synthyboy_skin_studio/core/skin_projects.dart';
-import 'package:synthyboy_skin_studio/core/skin_store.dart';
-import 'package:synthyboy_skin_studio/core/skin_store_io.dart';
+import 'package:tuiskindeck/core/lossless_json.dart' show CoreError;
+import 'package:tuiskindeck/core/plugin_export_layout.dart';
+import 'package:tuiskindeck/core/plugin_folder_io.dart';
+import 'package:tuiskindeck/core/skin_document.dart';
+import 'package:tuiskindeck/core/skin_edits.dart';
+import 'package:tuiskindeck/core/skin_files.dart';
+import 'package:tuiskindeck/core/skin_pages.dart';
+import 'package:tuiskindeck/core/skin_kit.dart';
+import 'package:tuiskindeck/core/skin_projects.dart';
+import 'package:tuiskindeck/core/skin_store.dart';
+import 'package:tuiskindeck/core/skin_store_io.dart';
 
 void main() {
   test(

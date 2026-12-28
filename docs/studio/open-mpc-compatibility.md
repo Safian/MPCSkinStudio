@@ -1,6 +1,6 @@
 # Open MPC Skin Studio 2 interoperability
 
-The comparison uses MPC Skin Studio `52787ac` and Open MPC Skin Studio 2 [`v0.1.0-beta.2`](https://github.com/open-mpc/skin-studio-2/releases/tag/v0.1.0-beta.2). It exercises the running web editor's API and the import, edit and build functions used by the Open MPC desktop UI. No hardware installation was part of the comparison.
+The comparison uses TUISkinDeck `52787ac` and Open MPC Skin Studio 2 [`v0.1.0-beta.2`](https://github.com/open-mpc/skin-studio-2/releases/tag/v0.1.0-beta.2). It exercises the running web editor's API and the import, edit and build functions used by the Open MPC desktop UI. No hardware installation was part of the comparison.
 
 ## SDK layout made in Open MPC
 
@@ -20,9 +20,9 @@ The regression fixture in `tests/test_skin_studio_generic_sdk.py` reconstructs t
 
 Generate a free-form Cutoff and Resonance skin with Open MPC, assign Q-Link 1 to Resonance and Q-Link 2 to Cutoff, and place a 24 × 16 PNG. In Open MPC beta.3 (`d719d86`), its editor core imports the native files, saves and reopens the project, moves Cutoff from `23 45 278 107` to `31 45 278 107` and rebuilds. All 16 slot values and the original PNG bytes survive.
 
-MPC Skin Studio opens both Open MPC outputs as generic drafts. After moving Cutoff another eight pixels and exporting the native layout, it reopens the new bounds and retains the Q-Link file and every PNG byte-for-byte. Open MPC beta.3 then reopens the MPC Skin Studio export with Cutoff at `39 45 278 107` and rebuilds it with the same Q-Link data and artwork.
+TUISkinDeck opens both Open MPC outputs as generic drafts. After moving Cutoff another eight pixels and exporting the native layout, it reopens the new bounds and retains the Q-Link file and every PNG byte-for-byte. Open MPC beta.3 then reopens the TUISkinDeck export with Cutoff at `39 45 278 107` and rebuilds it with the same Q-Link data and artwork.
 
-The separate regression fixture uses direct SDK `Slider` and `Knob` instances. Open MPC beta.3 reports both as unrecognized and leaves both controls out. The two Q-Link slots consequently have no mapped parameters in that import. MPC Skin Studio preserves both controls and their assignments.
+The separate regression fixture uses direct SDK `Slider` and `Knob` instances. Open MPC beta.3 reports both as unrecognized and leaves both controls out. The two Q-Link slots consequently have no mapped parameters in that import. TUISkinDeck preserves both controls and their assignments.
 
 ### Foreign plugin samples
 
@@ -32,7 +32,7 @@ The Open MPC fixtures for Dexed, MPC VST Acid, Cratedigger, DX7 and Welle open f
 
 The starting point is the native reference vendored in this repository ([`REFERENCE_SOURCE`](../../REFERENCE_SOURCE) names the plugin state it came from).
 
-- MPC Skin Studio Web changes the `Play Osc Select` bounds from `62 10 288 56` to `70 10 288 56` and exports a ZIP archive. All 720 PNG paths and file contents match the input. The parsed Q-Links document also matches the input.
+- TUISkinDeck Web changes the `Play Osc Select` bounds from `62 10 288 56` to `70 10 288 56` and exports a ZIP archive. All 720 PNG paths and file contents match the input. The parsed Q-Links document also matches the input.
 - Open MPC reads the 37 tab records and reports 542 import warnings. `Play Osc Select` (`playOscHeaderSelectorRoutedW288`) is among the controls it does not recognize. Rebuilding the unedited import also fails on a visibility gate whose parameter is inferred as a float (`Param 737`). The matching position edit and export are unavailable in this run.
 
 ## Native SynthyBoy follow-up

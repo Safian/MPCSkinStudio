@@ -1,8 +1,8 @@
-# MPC Skin Studio
+# TUISkinDeck
 
-> **Alpha software:** MPC Skin Studio runs and is usable, but not all features are complete yet and bugs may occur during use. Please back up your MPC skins and projects before making changes — use at your own risk.
+> **Alpha software:** TUISkinDeck runs and is usable, but not all features are complete yet and bugs may occur during use. Please back up your MPC skins and projects before making changes — use at your own risk.
 
-MPC Skin Studio is an open-source visual editor and live preview tool for Akai MPC standalone plugin skins. It opens plugin skin layouts, lets you edit screens, controls, artwork, and Q-Links, preview and control them live over LAN, and export ready-to-use skin packages.
+TUISkinDeck is an open-source visual editor and live preview tool for Akai MPC standalone plugin skins. It opens plugin skin layouts, lets you edit screens, controls, artwork, and Q-Links, preview and control them live over LAN, and export ready-to-use skin packages.
 
 ## Downloads (`v0.1.0` Alpha)
 
@@ -10,14 +10,14 @@ Available on **macOS, Windows, Linux, iOS, Android, and Web** (all built from on
 
 | Platform | Download / Availability | Notes |
 |---|---|---|
-| **macOS** (Apple Silicon / Intel) | [MPC-Skin-Studio-macos.zip](https://github.com/Safian/MPCSkinStudio/releases/download/v0.1.0/MPC-Skin-Studio-macos.zip) | Portable `.app` bundle (alpha, ad-hoc signed) |
-| **Windows** (x64) | [MPC-Skin-Studio-windows.zip](https://github.com/Safian/MPCSkinStudio/releases/download/v0.1.0/MPC-Skin-Studio-windows.zip) | Portable desktop bundle |
-| **Linux** (x64) | [MPC-Skin-Studio-linux.tar.gz](https://github.com/Safian/MPCSkinStudio/releases/download/v0.1.0/MPC-Skin-Studio-linux.tar.gz) | Portable desktop bundle (GTK 3 / libsecret) |
-| **Android** | [MPC-Skin-Studio-android.apk](https://github.com/Safian/MPCSkinStudio/releases/download/v0.1.0/MPC-Skin-Studio-android.apk) | Direct APK download · Google Play submission pending |
+| **macOS** (Apple Silicon / Intel) | [TUISkinDeck-macos.zip](https://github.com/Safian/TUISkinDeck/releases/download/v0.1.0/TUISkinDeck-macos.zip) | Portable `.app` bundle (alpha, ad-hoc signed) |
+| **Windows** (x64) | [TUISkinDeck-windows.zip](https://github.com/Safian/TUISkinDeck/releases/download/v0.1.0/TUISkinDeck-windows.zip) | Portable desktop bundle |
+| **Linux** (x64) | [TUISkinDeck-linux.tar.gz](https://github.com/Safian/TUISkinDeck/releases/download/v0.1.0/TUISkinDeck-linux.tar.gz) | Portable desktop bundle (GTK 3 / libsecret) |
+| **Android** | [TUISkinDeck-android.apk](https://github.com/Safian/TUISkinDeck/releases/download/v0.1.0/TUISkinDeck-android.apk) | Direct APK download · Google Play submission pending |
 | **iOS** | [TestFlight (Public Alpha)](https://testflight.apple.com/join/h7N7kfDt) | Submitted for TestFlight Beta Review (`v0.1.0 (2)`) · or build from source with Xcode |
 | **Web** | Run from source (`python3 run.py web`) | Browser-based editor with local browser storage |
 
-All release files and SHA-256 checksums are published on the [**v0.1.0 Alpha Release page**](https://github.com/Safian/MPCSkinStudio/releases/tag/v0.1.0).
+All release files and SHA-256 checksums are published on the [**v0.1.0 Alpha Release page**](https://github.com/Safian/TUISkinDeck/releases/tag/v0.1.0).
 
 ### What you can do
 - **Visual skin & Q-Link editor:** Edit tabs, screens, layers, reusable components, colours, fonts, and physical 1–16 Q-Link assignments.
@@ -65,4 +65,4 @@ Use the corresponding Flutter target on Windows or Linux. Run `build/mpcskin --h
 
 ## License
 
-MPC Skin Studio is licensed under [AGPL-3.0-or-later](LICENSE). The pinned SynthyBoy reference includes its own third-party notices and font license.
+TUISkinDeck is licensed under [AGPL-3.0-or-later](LICENSE). The pinned SynthyBoy reference includes its own third-party notices and font license.

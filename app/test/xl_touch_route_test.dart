@@ -5,11 +5,11 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
-import 'package:synthyboy_skin_studio/core/dart_bridge.dart';
-import 'package:synthyboy_skin_studio/core/skin_kit.dart';
-import 'package:synthyboy_skin_studio/core/skin_store.dart';
-import 'package:synthyboy_skin_studio/document.dart';
-import 'package:synthyboy_skin_studio/mpc/xl_touch_route.dart';
+import 'package:tuiskindeck/core/dart_bridge.dart';
+import 'package:tuiskindeck/core/skin_kit.dart';
+import 'package:tuiskindeck/core/skin_store.dart';
+import 'package:tuiskindeck/document.dart';
+import 'package:tuiskindeck/mpc/xl_touch_route.dart';
 
 void main() {
   test('XL Cutoff resolves only to the native Filter 1 knob in the shipped geometry', () async {

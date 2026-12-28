@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:synthyboy_skin_studio/core/mpc_tab_nav.dart';
+import 'package:tuiskindeck/core/mpc_tab_nav.dart';
 
 void main() {
   final synthyBoyScreens = <Map<String, dynamic>>[

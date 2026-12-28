@@ -1,4 +1,4 @@
-# Skin Studio workflows
+# TUISkinDeck workflows
 
 ## Generic inspection and editing
 

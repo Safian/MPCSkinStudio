@@ -3,8 +3,8 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:synthyboy_skin_studio/core/lossless_json.dart';
-import 'package:synthyboy_skin_studio/core/skin_kit.dart';
+import 'package:tuiskindeck/core/lossless_json.dart';
+import 'package:tuiskindeck/core/skin_kit.dart';
 
 void main() {
   test('nested arrays preserve escaped keys, duplicate members and number tokens', () {

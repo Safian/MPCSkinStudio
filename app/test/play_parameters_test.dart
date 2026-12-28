@@ -1,13 +1,13 @@
 // Copyright (C) 2026 Safian Szabolcs
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'package:flutter_test/flutter_test.dart';
-import 'package:synthyboy_skin_studio/parameter_settings.dart';
+import 'package:tuiskindeck/parameter_settings.dart';
 
 import 'dart:math';
 
-import 'package:synthyboy_skin_studio/catalogue_preview.dart';
-import 'package:synthyboy_skin_studio/core/parameter_catalogue.dart';
-import 'package:synthyboy_skin_studio/preview_state.dart';
+import 'package:tuiskindeck/catalogue_preview.dart';
+import 'package:tuiskindeck/core/parameter_catalogue.dart';
+import 'package:tuiskindeck/preview_state.dart';
 import 'dart:convert';
 import 'dart:typed_data';
 

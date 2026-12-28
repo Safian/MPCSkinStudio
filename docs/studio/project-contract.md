@@ -1,4 +1,4 @@
-# Skin Studio document contract
+# TUISkinDeck document contract
 
 ## Ownership and dependency direction
 

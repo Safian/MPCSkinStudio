@@ -1,4 +1,4 @@
-# MPC Skin Studio
+# TUISkinDeck
 
 The editor lives in `app`. The desktop build and release entry points are in `README.md` and `RELEASING.md`.
 

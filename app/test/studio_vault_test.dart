@@ -6,7 +6,7 @@ import 'dart:io';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
-import 'package:synthyboy_skin_studio/studio_vault.dart';
+import 'package:tuiskindeck/studio_vault.dart';
 
 void main() {
   late Directory tempDir;

@@ -58,6 +58,6 @@ class NativeDocumentBridge extends DartToolBridge {
   static Future<dynamic> _dispatch(String root, SdkKit kit, String method, Json args) =>
       Isolate.run(
         () => DartToolBridge(IoSkinStore(root), kit).call(method, args),
-        debugName: 'Skin Studio $method',
+        debugName: 'TUISkinDeck $method',
       );
 }

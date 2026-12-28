@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1,viewport-fit=cover"><title>MPC Skin Studio · Workbench concept</title>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1,viewport-fit=cover"><title>TUISkinDeck · Workbench concept</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#e8ebf0;color:#192132;font:15px Arial,sans-serif}main{display:grid;min-height:100vh;place-items:center}svg{display:block;width:100%;height:auto;user-select:none;touch-action:none}g[data-act]{cursor:pointer}g[data-act]:hover>rect:first-of-type{stroke:#456cfa;stroke-width:2}g[data-act]:focus-visible{outline:2px solid #456cfa}dialog{border:1px solid #d5dae3;border-radius:16px;padding:26px;width:min(460px,95vw);box-shadow:0 20px 70px #16213438}dialog::backdrop{background:#121c3359}h2{font-size:21px;margin:0 0 16px}button,select,input{font:inherit;border:1px solid #d5dae3;background:white;color:#182133;padding:11px 15px;border-radius:8px;cursor:pointer}button:hover{background:#eff4ff}select,input{width:100%;margin:12px 0}p{line-height:1.55;color:#576279}footer{display:flex;justify-content:flex-end;gap:8px;margin-top:22px}.primary,.primary:hover{color:white;background:#2959de}.choices{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.choices button{padding:10px 0}button.active{background:#e8efff;color:#244ede;border-color:#2959de}body.play{background:#12151a}body.mobile{background:#11161d}body.mobile main{min-height:100dvh;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}body.mobile svg{max-height:100dvh}body.mobile dialog{max-height:92dvh;overflow:auto}body.mobile button,body.mobile select{min-height:44px}@media(orientation:portrait){body.mobile main:before{content:"Rotate your phone to edit in landscape";color:white;position:absolute;top:14vh;font-weight:600}}
 </style>
@@ -72,7 +72,7 @@ function instrument(){
 function header(){
  let s=r(0,0,W,74,paper)+line(0,73,W,73);
  for(let i=0;i<9;i++)s+=r(24+i%3*10,24+Math.floor(i/3)*10,8,8,[2,4,6].includes(i)?blue:ink,2);
- s+=t(67,43,'MPC Skin Studio',18,ink,700)+line(244,20,244,54)+t(270,43,'Cinder',17,ink,600)+icon('right',337,29,muted,.65)+t(365,43,groupNames[page][0],16,muted)+t(785,42,'DESIGN CONCEPT',12,muted,700,'middle',1.6);
+ s+=t(67,43,'TUISkinDeck',18,ink,700)+line(244,20,244,54)+t(270,43,'Cinder',17,ink,600)+icon('right',337,29,muted,.65)+t(365,43,groupNames[page][0],16,muted)+t(785,42,'DESIGN CONCEPT',12,muted,700,'middle',1.6);
  for(let [i,id] of ['undo','redo'].entries())s+=act(id,r(1164+i*43,17,38,38,'transparent',6)+icon(id,1172+i*43,26,(i?forward:back).length?ink:'#b7bfcc',.9),id);
  return s+line(1262,20,1262,54)+btn('play',1285,18,151,'Play screen','play')+btn('export',1450,18,126,'Export','out',true)
 }

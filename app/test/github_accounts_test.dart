@@ -6,9 +6,9 @@ import 'dart:typed_data';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:synthyboy_skin_studio/core/github_device_auth.dart';
-import 'package:synthyboy_skin_studio/core/github_exchange.dart';
-import 'package:synthyboy_skin_studio/github_accounts.dart';
+import 'package:tuiskindeck/core/github_device_auth.dart';
+import 'package:tuiskindeck/core/github_exchange.dart';
+import 'package:tuiskindeck/github_accounts.dart';
 
 void main() {
   test('SavedGitHubRepo stores repos separately from tokens with MRU order', () async {

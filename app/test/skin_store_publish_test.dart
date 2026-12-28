@@ -5,11 +5,11 @@ import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:synthyboy_skin_studio/core/lossless_json.dart' show CoreError;
-import 'package:synthyboy_skin_studio/core/skin_projects.dart' show importSkin, saveProject;
-import 'package:synthyboy_skin_studio/core/skin_files.dart' show revision, copyResources;
-import 'package:synthyboy_skin_studio/core/skin_store.dart';
-import 'package:synthyboy_skin_studio/core/skin_store_io.dart';
+import 'package:tuiskindeck/core/lossless_json.dart' show CoreError;
+import 'package:tuiskindeck/core/skin_projects.dart' show importSkin, saveProject;
+import 'package:tuiskindeck/core/skin_files.dart' show revision, copyResources;
+import 'package:tuiskindeck/core/skin_store.dart';
+import 'package:tuiskindeck/core/skin_store_io.dart';
 
 class _InterruptedStore extends IoSkinStore {
   _InterruptedStore(super.root);

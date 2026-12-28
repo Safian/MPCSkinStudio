@@ -30,7 +30,7 @@ See the [Selector reference](selector.md) for the Filter chain button and the Os
 
 Run `python3 scripts/render-component-images.py` to compare the committed catalogue pictures with the component recipes. Use `--write` to update changed images. The report lists any images without a renderer.
 
-Every approved component describes the reference pictures in its `img/` folder through `components/native/<name>/catalog.json`. Skin Studio reads this metadata for its [component library](https://github.com/Safian/MPCSkinStudio/blob/main/docs/studio/preview.md#catalogue).
+Every approved component describes the reference pictures in its `img/` folder through `components/native/<name>/catalog.json`. TUISkinDeck reads this metadata for its [component library](https://github.com/Safian/TUISkinDeck/blob/main/docs/studio/preview.md#catalogue).
 
 The metadata has the fields `version: 1`, `approved: true`, a whole `order`, `title` and `sections`. A section takes an optional `heading` and an `images` list. A picture needs `file` (the path relative to `img/`) and `alt`; `caption` and `presentation` (`sample` or `hero`) are optional. A `sample` is a natural-size sample, a `hero` is an overview picture. `display_size: "size.token.name"` shrinks an oversampled picture to its native size: it names the `[width, height]` pair of the shared size file and keeps the aspect ratio. Rejected comparisons and filmstrips are not listed in the metadata. `scripts/tests/test_native_component_isolation.py` and the component catalogue tests check that the picture files and the metadata are in order.
 

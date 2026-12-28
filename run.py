@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Usage: run.py [TARGET] [--build] [--release] [--device ID] [--flutter PATH] [-- FLUTTER_ARGS...]
 
-Runs MPC Skin Studio from this checkout. TARGET defaults to this computer's desktop:
+Runs TUISkinDeck from this checkout. TARGET defaults to this computer's desktop:
   macos | windows | linux   the desktop app (the runner is generated on first use)
   android                   Android phone or emulator; --build creates an APK without a device
   iphone                    the iOS app in the first booted iOS simulator (else the connected iPhone); needs macOS and Xcode

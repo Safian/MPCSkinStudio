@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Safian Szabolcs
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'package:flutter_test/flutter_test.dart';
-import 'package:synthyboy_skin_studio/core/studio_log.dart';
+import 'package:tuiskindeck/core/studio_log.dart';
 
 void main() {
   setUp(StudioLog.clear);

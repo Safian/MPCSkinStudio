@@ -1,8 +1,8 @@
 // Copyright (C) 2026 Safian Szabolcs
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'package:flutter_test/flutter_test.dart';
-import 'package:synthyboy_skin_studio/core/skin_store.dart';
-import 'package:synthyboy_skin_studio/platform/temp_space.dart';
+import 'package:tuiskindeck/core/skin_store.dart';
+import 'package:tuiskindeck/platform/temp_space.dart';
 
 class _RetryStore extends MemorySkinStore {
   int attempts = 0;

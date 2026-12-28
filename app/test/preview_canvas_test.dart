@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:synthyboy_skin_studio/canvas.dart';
-import 'package:synthyboy_skin_studio/document.dart';
-import 'package:synthyboy_skin_studio/tool_bridge.dart';
+import 'package:tuiskindeck/canvas.dart';
+import 'package:tuiskindeck/document.dart';
+import 'package:tuiskindeck/tool_bridge.dart';
 
 import 'document_test.dart' show FakeBridge;
 

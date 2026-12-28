@@ -1,4 +1,4 @@
-# Skin Studio design system
+# TUISkinDeck design system
 
 Desktop chrome and instrument artwork are separate. Use the [native component library](../../docs/ui-components/README.md), [shared tokens](../../components/AGENTS.md) and [palette](preview.md#palette) for SynthyBoy. Keep captions legible, enabled/focused/disabled states distinct, and touch geometry intact. Generate shared artwork through its owning recipe; do not paint live parameter text, simulated controls or graph state into decorative assets. See [image generation](ai-architecture.md#image-pipeline) and [repair](workflows.md#workflow-c--skin--ui-variations).
 

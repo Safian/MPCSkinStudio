@@ -1,6 +1,6 @@
-# MPC Skin Studio repository layout
+# TUISkinDeck repository layout
 
-Skin Studio is a standalone Flutter product. Its repository root should make
+TUISkinDeck is a standalone Flutter product. Its repository root should make
 the app, documentation, build tools and imported SynthyBoy reference easy to find.
 
 ```text

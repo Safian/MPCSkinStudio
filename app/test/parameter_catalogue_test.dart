@@ -1,14 +1,14 @@
 // Copyright (C) 2026 Safian Szabolcs
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import 'package:synthyboy_skin_studio/catalogue_preview.dart';
+import 'package:tuiskindeck/catalogue_preview.dart';
 
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:synthyboy_skin_studio/core/parameter_catalogue.dart';
-import 'package:synthyboy_skin_studio/core/skin_core.dart';
-import 'package:synthyboy_skin_studio/core/studio_log.dart';
-import 'package:synthyboy_skin_studio/parameter_settings.dart';
+import 'package:tuiskindeck/core/parameter_catalogue.dart';
+import 'package:tuiskindeck/core/skin_core.dart';
+import 'package:tuiskindeck/core/studio_log.dart';
+import 'package:tuiskindeck/parameter_settings.dart';
 
 void main() {
   test('host preview applies sparse defaults to overlays and preserves other values', () {

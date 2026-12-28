@@ -6,9 +6,9 @@ import 'package:archive/archive.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
-import 'package:synthyboy_skin_studio/core/skin_core.dart';
-import 'package:synthyboy_skin_studio/core/skin_store_io.dart';
-import 'package:synthyboy_skin_studio/platform/bridge_factory_io.dart';
+import 'package:tuiskindeck/core/skin_core.dart';
+import 'package:tuiskindeck/core/skin_store_io.dart';
+import 'package:tuiskindeck/platform/bridge_factory_io.dart';
 
 void main() {
   test('desktop offers the native scene kinds to the preview picker', () async {

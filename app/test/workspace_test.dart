@@ -2,18 +2,18 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/gestures.dart';
-import 'package:synthyboy_skin_studio/generic_dashboard.dart';
+import 'package:tuiskindeck/generic_dashboard.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
-import 'package:synthyboy_skin_studio/ai_connection.dart';
-import 'package:synthyboy_skin_studio/ai_settings.dart';
-import 'package:synthyboy_skin_studio/document.dart';
-import 'package:synthyboy_skin_studio/main.dart';
+import 'package:tuiskindeck/ai_connection.dart';
+import 'package:tuiskindeck/ai_settings.dart';
+import 'package:tuiskindeck/document.dart';
+import 'package:tuiskindeck/main.dart';
 
 import 'document_test.dart' show FakeBridge, GpuBridge;
 
-import 'package:synthyboy_skin_studio/canvas.dart';
+import 'package:tuiskindeck/canvas.dart';
 
 void main() {
   testWidgets('startup shows projects and opens the Add project menu', (tester) async {

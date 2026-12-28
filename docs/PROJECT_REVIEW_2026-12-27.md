@@ -1,4 +1,4 @@
-# MPC Skin Studio — Projekt Review (2026-12-27)
+# TUISkinDeck — Projekt Review (2026-12-27)
 
 ## 1. Összefoglaló & Metrikák
 

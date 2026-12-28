@@ -30,7 +30,7 @@ recipe; the host's rotating pointer and the original control geometry stay
 unchanged. The meter recipe uses Studio phosphor colours.
 
 The reference generator prepares five ZIP palettes: Neon, Neon Light, Studio,
-Ebony and Porcelain. Skin Studio bundles the prepared Studio reference so the
+Ebony and Porcelain. TUISkinDeck bundles the prepared Studio reference so the
 editor can load it directly.
 
 Generate all archives into a new output directory:

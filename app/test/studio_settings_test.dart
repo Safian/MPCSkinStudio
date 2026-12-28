@@ -4,9 +4,9 @@
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:synthyboy_skin_studio/github_accounts.dart';
-import 'package:synthyboy_skin_studio/mpc/saved_mpcs.dart';
-import 'package:synthyboy_skin_studio/widgets/studio_settings_dialog.dart';
+import 'package:tuiskindeck/github_accounts.dart';
+import 'package:tuiskindeck/mpc/saved_mpcs.dart';
+import 'package:tuiskindeck/widgets/studio_settings_dialog.dart';
 
 void main() {
   testWidgets('StudioSettings manages General, AI Agent, MPC, and GitHub connections', (

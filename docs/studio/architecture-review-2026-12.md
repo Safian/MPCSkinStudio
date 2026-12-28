@@ -1,4 +1,4 @@
-# MPC Skin Studio — Architectural Review & MVVM/BLoC/Provider Redesign (2026-12)
+# TUISkinDeck — Architectural Review & MVVM/BLoC/Provider Redesign (2026-12)
 
 ## 1. Executive Summary
 

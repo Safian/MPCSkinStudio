@@ -50,7 +50,7 @@ const _oauthJsonLimit = 1024 * 1024;
 const _oauthHeaders = {
   'Accept': 'application/json',
   'Content-Type': 'application/x-www-form-urlencoded',
-  'User-Agent': 'MPC-Skin-Studio',
+  'User-Agent': 'TUISkinDeck',
 };
 
 Map<String, dynamic>? _decodeJsonObject(GitHubResponse response) {

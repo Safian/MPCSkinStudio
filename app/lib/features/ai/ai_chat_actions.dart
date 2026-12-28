@@ -72,7 +72,7 @@ extension _AiChatActions on _AiAssistantState {
         try {
           final result = await _chat(provider, [
             scopedRole(
-              'Summarize only the reported Skin Studio bug. Return JSON with string fields "title" and "details". Include steps, expected and actual behavior when the user gave them. Do not invent hardware details or claim any issue was submitted. Do not echo credentials.',
+              'Summarize only the reported TUISkinDeck bug. Return JSON with string fields "title" and "details". Include steps, expected and actual behavior when the user gave them. Do not invent hardware details or claim any issue was submitted. Do not echo credentials.',
             ),
             {'role': 'user', 'content': input},
           ], maxTokens: 1024);

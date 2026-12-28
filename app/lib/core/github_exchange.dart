@@ -94,7 +94,7 @@ class GitHubExchange {
   Map<String, String> get _headers => {
     'Accept': 'application/vnd.github+json',
     'X-GitHub-Api-Version': '2022-11-28',
-    'User-Agent': 'MPC-Skin-Studio',
+    'User-Agent': 'TUISkinDeck',
     if (_token.isNotEmpty) 'Authorization': 'Bearer $_token',
   };
 
@@ -149,7 +149,7 @@ class GitHubExchange {
     final zip = await _request(
       'GET',
       location,
-      {'User-Agent': 'MPC-Skin-Studio'},
+      {'User-Agent': 'TUISkinDeck'},
       null,
       _archiveLimit,
     );

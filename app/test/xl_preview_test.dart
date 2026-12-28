@@ -5,12 +5,12 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:synthyboy_skin_studio/core/lossless_json.dart';
+import 'package:tuiskindeck/core/lossless_json.dart';
 
 import '../tool/reference_xl/xl_device.dart';
 
-import 'package:synthyboy_skin_studio/mpc/xl_plan.dart';
-import 'package:synthyboy_skin_studio/mpc/xl_screen.dart';
+import 'package:tuiskindeck/mpc/xl_plan.dart';
+import 'package:tuiskindeck/mpc/xl_screen.dart';
 
 import '../tool/reference_xl/xl_session.dart';
 

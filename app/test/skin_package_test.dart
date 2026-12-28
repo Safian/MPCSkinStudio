@@ -5,8 +5,8 @@ import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:synthyboy_skin_studio/core/skin_core.dart';
-import 'package:synthyboy_skin_studio/core/skin_projects.dart';
+import 'package:tuiskindeck/core/skin_core.dart';
+import 'package:tuiskindeck/core/skin_projects.dart';
 
 class _ConcurrentImport extends MemorySkinStore {
   @override

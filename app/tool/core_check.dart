@@ -7,9 +7,9 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:synthyboy_skin_studio/core/dart_bridge.dart';
-import 'package:synthyboy_skin_studio/core/skin_core.dart';
-import 'package:synthyboy_skin_studio/core/skin_store_io.dart';
+import 'package:tuiskindeck/core/dart_bridge.dart';
+import 'package:tuiskindeck/core/skin_core.dart';
+import 'package:tuiskindeck/core/skin_store_io.dart';
 
 Future<void> main(List<String> args) async {
   if (args.length != 2 || args.contains('--help')) {

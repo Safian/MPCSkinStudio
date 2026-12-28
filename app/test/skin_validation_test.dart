@@ -4,9 +4,9 @@ import 'dart:convert';
 
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:synthyboy_skin_studio/core/lossless_json.dart' show dumpsBytes, fromPlain;
-import 'package:synthyboy_skin_studio/core/dart_bridge.dart';
-import 'package:synthyboy_skin_studio/core/skin_core.dart';
+import 'package:tuiskindeck/core/lossless_json.dart' show dumpsBytes, fromPlain;
+import 'package:tuiskindeck/core/dart_bridge.dart';
+import 'package:tuiskindeck/core/skin_core.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();

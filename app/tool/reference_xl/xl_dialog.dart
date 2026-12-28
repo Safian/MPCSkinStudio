@@ -7,21 +7,21 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:material_ui/material_ui.dart';
 
-import 'package:synthyboy_skin_studio/core/lossless_json.dart';
-import 'package:synthyboy_skin_studio/core/plugin_export.dart';
-import 'package:synthyboy_skin_studio/core/plugin_export_layout.dart';
+import 'package:tuiskindeck/core/lossless_json.dart';
+import 'package:tuiskindeck/core/plugin_export.dart';
+import 'package:tuiskindeck/core/plugin_export_layout.dart';
 
 import 'xl_device.dart';
 
-import 'package:synthyboy_skin_studio/mpc/xl_plan.dart' show digest;
+import 'package:tuiskindeck/mpc/xl_plan.dart' show digest;
 
 import 'xl_session.dart';
 
-import 'package:synthyboy_skin_studio/core/bridge_types.dart';
+import 'package:tuiskindeck/core/bridge_types.dart';
 
 export 'xl_session.dart' show xlLinked;
 
-import 'package:synthyboy_skin_studio/mpc/xl_screen.dart';
+import 'package:tuiskindeck/mpc/xl_screen.dart';
 
 bool get xlAvailable => Platform.isMacOS || Platform.isLinux;
 Directory? _lastTools;

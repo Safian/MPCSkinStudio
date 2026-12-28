@@ -4,9 +4,9 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:synthyboy_skin_studio/foreign_gpu.dart';
-import 'package:synthyboy_skin_studio/artwork_repair.dart';
-import 'package:synthyboy_skin_studio/tool_bridge.dart';
+import 'package:tuiskindeck/foreign_gpu.dart';
+import 'package:tuiskindeck/artwork_repair.dart';
+import 'package:tuiskindeck/tool_bridge.dart';
 
 class RenderBridge implements ToolBridge {
   final requests = <Json>[];

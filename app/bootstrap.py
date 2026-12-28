@@ -136,9 +136,9 @@ def main():
     if not flutter:
         parser.error("Flutter SDK not found; pass --flutter /path/to/flutter")
     with tempfile.TemporaryDirectory() as directory:
-        generated = Path(directory) / "synthyboy_skin_studio"
+        generated = Path(directory) / "tuiskindeck"
         subprocess.run([flutter, "create", "--platforms=" + ",".join(PLATFORMS),
-                        "--project-name=synthyboy_skin_studio", "--org=org.synthyboy",
+                        "--project-name=tuiskindeck", "--org=hu.safian",
                         "--no-pub", str(generated)], check=True)
         for platform in PLATFORMS:
             source, target = generated / platform, root / platform
@@ -148,7 +148,7 @@ def main():
             if platform == "ios":
                 info = source / "Runner/Info.plist"
                 data = plistlib.loads(info.read_bytes())
-                data["CFBundleDisplayName"] = "MPC Editor"
+                data["CFBundleDisplayName"] = "TUISkinDeck"
                 info.write_bytes(plistlib.dumps(data, sort_keys=False))
                 # file_picker is only used for documents, never photos or audio.
                 podfile = Path(flutter).resolve().parents[1] / "packages/flutter_tools/templates/cocoapods/Podfile-ios"
@@ -161,8 +161,8 @@ def main():
             if platform == "android":
                 manifest = source / "app/src/main/AndroidManifest.xml"
                 text = manifest.read_text(encoding="utf-8")
-                manifest.write_text(text.replace('android:label="synthyboy_skin_studio"',
-                                                 'android:label="MPC Skin Studio"', 1), encoding="utf-8")
+                manifest.write_text(text.replace('android:label="tuiskindeck"',
+                                                 'android:label="TUISkinDeck"', 1), encoding="utf-8")
             shutil.copytree(source, target)
         if (root / "ios/Runner/Info.plist").is_file():
             info = root / "ios/Runner/Info.plist"

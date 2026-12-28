@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Safian Szabolcs
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'package:flutter_test/flutter_test.dart';
-import 'package:synthyboy_skin_studio/preview_state.dart';
+import 'package:tuiskindeck/preview_state.dart';
 
 void main() {
   test('unset gates use step zero, then follow defaults and explicit values', () {

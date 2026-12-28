@@ -1,6 +1,6 @@
-# MPC Skin Studio — User Manual
+# TUISkinDeck — User Manual
 
-> **Alpha notice:** MPC Skin Studio is currently in **alpha**. It runs and is usable, but not all features are complete yet and bugs may occur during use. Always back up your skins and projects before making changes — use at your own risk.
+> **Alpha notice:** TUISkinDeck is currently in **alpha**. It runs and is usable, but not all features are complete yet and bugs may occur during use. Always back up your skins and projects before making changes — use at your own risk.
 
 ---
 

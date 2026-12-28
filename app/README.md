@@ -1,4 +1,4 @@
-# Skin Studio developer checkout
+# TUISkinDeck developer checkout
 
 Install a stable Flutter SDK, the target desktop toolchain and Python with Pillow and jsonschema. From this folder:
 

@@ -93,7 +93,7 @@ class StudioVault {
         if (_isStudioKey(entry.key)) entry.key: entry.value,
     };
     return const JsonEncoder.withIndent('  ').convert({
-      'format': 'mpc-skin-studio-vault',
+      'format': 'tuiskindeck-vault',
       'version': 1,
       'exportedAt': DateTime.now().toUtc().toIso8601String(),
       'entries': entries,
@@ -102,7 +102,9 @@ class StudioVault {
 
   static Future<int> importBackupJson(String raw) => _synchronized(() async {
     final decoded = jsonDecode(raw);
-    if (decoded is! Map || decoded['format'] != 'mpc-skin-studio-vault') {
+    if (decoded is! Map ||
+        (decoded['format'] != 'tuiskindeck-vault' &&
+            decoded['format'] != 'mpc-skin-studio-vault')) {
       throw const FormatException('Not a TUISkinDeck backup file.');
     }
     final rawEntries = decoded['entries'];

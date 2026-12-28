@@ -3,7 +3,7 @@
 import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:synthyboy_skin_studio/canvas/smart_guides.dart';
+import 'package:tuiskindeck/canvas/smart_guides.dart';
 
 void main() {
   const artboard = Rect.fromLTWH(0, 0, 800, 600);

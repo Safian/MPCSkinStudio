@@ -159,7 +159,7 @@ class _StudioSettingsDialogState extends State<_StudioSettingsDialog> {
       final bytes = Uint8List.fromList(utf8.encode(json));
       final path = await FilePicker.platform.saveFile(
         dialogTitle: 'Export settings & keys backup',
-        fileName: 'mpc-skin-studio-backup.json',
+        fileName: 'tuiskindeck-backup.json',
         bytes: bytes,
       );
       if (!mounted) return;

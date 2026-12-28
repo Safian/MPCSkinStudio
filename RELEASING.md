@@ -1,11 +1,11 @@
 # Community release
 
-MPC Skin Studio is delivered as a desktop app through GitHub Releases. The editor exports native skin files in a standard ZIP.
+TUISkinDeck is delivered as a desktop app through GitHub Releases. The editor exports native skin files in a standard ZIP.
 
 ## Candidate build
 
 1. Set the version in `app/pubspec.yaml` and name the supported SynthyBoy reference state (the vendored files) in the release notes. Describe compatible plugin versions and import limitations in the release notes.
-   Run `python3 tools/release/check-public-links.py --root . --self Safian/MPCSkinStudio --exclude "^app/test/"` (`release.py` runs it too); add `--extra NOTES.md` for the release notes.
+   Run `python3 tools/release/check-public-links.py --root . --self Safian/TUISkinDeck --exclude "^app/test/"` (`release.py` runs it too); add `--extra NOTES.md` for the release notes.
 2. On release verification (when requested per `AGENTS.md`), run the [local checks](docs/studio/delivery.md#tests-and-acceptance) and package on each supported desktop OS. Record OS versions and architectures alongside each archive and its SHA-256 file. GitHub CI is disabled.
 3. Extract each archive on a clean target machine without a developer checkout or system Python. Launch the editor, open a reference skin, edit a control, preview it, save and reopen the project, and export a skin. Test activation on a compatible MPC separately before claiming hardware compatibility. Check the [editing and deployment scope](docs/studio/delivery.md).
 4. Review the packaged licenses and dependency notices, including Flutter and the native libraries. Release notes should explain how to report bugs and that sending document context to an AI provider requires user approval.
@@ -40,18 +40,18 @@ The current archive names can be matched with these rules. Update labels to the 
 
 ```json
 {
-  "id": "mpc-skin-studio",
-  "title": "MPC Skin Studio",
+  "id": "tuiskindeck",
+  "title": "TUISkinDeck",
   "summary": "Desktop editor for previewing, editing and exporting MPC plugin skins.",
   "author": "Safian Szabolcs",
   "license": "AGPL-3.0-or-later",
-  "repo": "Safian/MPCSkinStudio",
-  "release": "https://github.com/Safian/MPCSkinStudio/releases/latest",
+  "repo": "Safian/TUISkinDeck",
+  "release": "https://github.com/Safian/TUISkinDeck/releases/latest",
   "platforms": ["macos", "windows", "linux"],
   "assets": [
-    {"platform": "macos", "label": "macOS (ZIP)", "pattern": "MPC-Skin-Studio-macos.zip"},
-    {"platform": "windows", "label": "Windows (ZIP)", "pattern": "MPC-Skin-Studio-windows.zip"},
-    {"platform": "linux", "label": "Linux (tar.gz)", "pattern": "MPC-Skin-Studio-linux.tar.gz"}
+    {"platform": "macos", "label": "macOS (ZIP)", "pattern": "TUISkinDeck-macos.zip"},
+    {"platform": "windows", "label": "Windows (ZIP)", "pattern": "TUISkinDeck-windows.zip"},
+    {"platform": "linux", "label": "Linux (tar.gz)", "pattern": "TUISkinDeck-linux.tar.gz"}
   ]
 }
 ```

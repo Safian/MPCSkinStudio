@@ -4,10 +4,10 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:synthyboy_skin_studio/core/lossless_json.dart' show CoreError;
-import 'package:synthyboy_skin_studio/core/plugin_export_layout.dart' show PluginFiles;
-import 'package:synthyboy_skin_studio/core/skin_connection.dart';
-import 'package:synthyboy_skin_studio/core/skin_store.dart';
+import 'package:tuiskindeck/core/lossless_json.dart' show CoreError;
+import 'package:tuiskindeck/core/plugin_export_layout.dart' show PluginFiles;
+import 'package:tuiskindeck/core/skin_connection.dart';
+import 'package:tuiskindeck/core/skin_store.dart';
 
 Uint8List _bytes(String text) => Uint8List.fromList(utf8.encode(text));
 

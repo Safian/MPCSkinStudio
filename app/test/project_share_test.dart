@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:synthyboy_skin_studio/platform/project_share.dart';
+import 'package:tuiskindeck/platform/project_share.dart';
 
 void main() {
   test('the sharing helper accepts only project archive basenames', () {

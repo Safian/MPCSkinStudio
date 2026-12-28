@@ -5,8 +5,8 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:synthyboy_skin_studio/document.dart';
-import 'package:synthyboy_skin_studio/tool_bridge.dart';
+import 'package:tuiskindeck/document.dart';
+import 'package:tuiskindeck/tool_bridge.dart';
 
 class FakeBridge implements ToolBridge {
   final revisions = <String, String>{'factory': 'r1'};

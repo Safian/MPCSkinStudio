@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:synthyboy_skin_studio/label_layout.dart';
-import 'package:synthyboy_skin_studio/tool_bridge.dart';
+import 'package:tuiskindeck/label_layout.dart';
+import 'package:tuiskindeck/tool_bridge.dart';
 
 Json _label(String type, {String? text}) => {
   'type': 'Label',

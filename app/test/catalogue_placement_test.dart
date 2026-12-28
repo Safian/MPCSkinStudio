@@ -5,12 +5,12 @@ import 'dart:io';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:synthyboy_skin_studio/canvas.dart';
-import 'package:synthyboy_skin_studio/catalogue_panel.dart';
-import 'package:synthyboy_skin_studio/core/skin_kit.dart';
-import 'package:synthyboy_skin_studio/document.dart';
-import 'package:synthyboy_skin_studio/place_panel.dart';
-import 'package:synthyboy_skin_studio/tool_bridge.dart';
+import 'package:tuiskindeck/canvas.dart';
+import 'package:tuiskindeck/catalogue_panel.dart';
+import 'package:tuiskindeck/core/skin_kit.dart';
+import 'package:tuiskindeck/document.dart';
+import 'package:tuiskindeck/place_panel.dart';
+import 'package:tuiskindeck/tool_bridge.dart';
 
 import 'document_test.dart' show FakeBridge;
 

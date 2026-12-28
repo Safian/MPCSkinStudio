@@ -3,11 +3,11 @@
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:synthyboy_skin_studio/ai_connection.dart';
-import 'package:synthyboy_skin_studio/ai_provider.dart';
-import 'package:synthyboy_skin_studio/ai_settings.dart';
-import 'package:synthyboy_skin_studio/platform/ai_http.dart';
-import 'package:synthyboy_skin_studio/tool_bridge.dart';
+import 'package:tuiskindeck/ai_connection.dart';
+import 'package:tuiskindeck/ai_provider.dart';
+import 'package:tuiskindeck/ai_settings.dart';
+import 'package:tuiskindeck/platform/ai_http.dart';
+import 'package:tuiskindeck/tool_bridge.dart';
 
 void main() {
   test('AI connection is enabled on web and desktop', () {

@@ -4,10 +4,10 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:synthyboy_skin_studio/agent_chat_action.dart';
-import 'package:synthyboy_skin_studio/document.dart';
-import 'package:synthyboy_skin_studio/image_candidate.dart';
-import 'package:synthyboy_skin_studio/tool_bridge.dart';
+import 'package:tuiskindeck/agent_chat_action.dart';
+import 'package:tuiskindeck/document.dart';
+import 'package:tuiskindeck/image_candidate.dart';
+import 'package:tuiskindeck/tool_bridge.dart';
 
 class _PlanDocument extends StudioDocument {
   _PlanDocument() : super(_UnusedBridge()) {

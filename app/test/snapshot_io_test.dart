@@ -3,11 +3,11 @@
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:synthyboy_skin_studio/core/lossless_json.dart';
-import 'package:synthyboy_skin_studio/core/skin_document.dart';
-import 'package:synthyboy_skin_studio/core/skin_files.dart';
-import 'package:synthyboy_skin_studio/core/skin_kit.dart';
-import 'package:synthyboy_skin_studio/core/skin_store.dart';
+import 'package:tuiskindeck/core/lossless_json.dart';
+import 'package:tuiskindeck/core/skin_document.dart';
+import 'package:tuiskindeck/core/skin_files.dart';
+import 'package:tuiskindeck/core/skin_kit.dart';
+import 'package:tuiskindeck/core/skin_store.dart';
 
 class _ObservedStore extends MemorySkinStore {
   final reads = <String, int>{};

@@ -68,7 +68,7 @@ Future<void> showIssueReporter(
 }
 
 Uri skinStudioIssueUrl(String title, String body) =>
-    Uri.https('github.com', '/Safian/MPCSkinStudio/issues/new', {'title': title, 'body': body});
+    Uri.https('github.com', '/Safian/TUISkinDeck/issues/new', {'title': title, 'body': body});
 
 class _IssueReporter extends StatefulWidget {
   const _IssueReporter(this.initialTitle, this.initialDetails, this.screenshot);

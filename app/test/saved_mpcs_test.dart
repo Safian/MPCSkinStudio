@@ -4,8 +4,8 @@ import 'dart:convert';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:synthyboy_skin_studio/mpc/lan_sessions.dart';
-import 'package:synthyboy_skin_studio/mpc/saved_mpcs.dart';
+import 'package:tuiskindeck/mpc/lan_sessions.dart';
+import 'package:tuiskindeck/mpc/saved_mpcs.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();

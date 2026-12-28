@@ -5,10 +5,10 @@ import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:synthyboy_skin_studio/core/github_exchange.dart';
-import 'package:synthyboy_skin_studio/core/skin_projects.dart';
-import 'package:synthyboy_skin_studio/core/dart_bridge.dart';
-import 'package:synthyboy_skin_studio/core/skin_core.dart';
+import 'package:tuiskindeck/core/github_exchange.dart';
+import 'package:tuiskindeck/core/skin_projects.dart';
+import 'package:tuiskindeck/core/dart_bridge.dart';
+import 'package:tuiskindeck/core/skin_core.dart';
 
 GitHubResponse response(Object? body, {int status = 200, Map<String, String> headers = const {}}) =>
     (status: status, headers: headers, body: Uint8List.fromList(utf8.encode(jsonEncode(body))));

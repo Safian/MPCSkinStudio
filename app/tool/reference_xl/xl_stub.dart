@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'package:material_ui/material_ui.dart';
 
-import 'package:synthyboy_skin_studio/core/plugin_export.dart';
+import 'package:tuiskindeck/core/plugin_export.dart';
 
 const xlAvailable = false;
 Future<String?> applyToXl(

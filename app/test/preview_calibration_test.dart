@@ -4,14 +4,14 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:synthyboy_skin_studio/catalogue_preview.dart';
-import 'package:synthyboy_skin_studio/core/parameter_catalogue.dart';
-import 'package:synthyboy_skin_studio/label_layout.dart';
-import 'package:synthyboy_skin_studio/parameter_settings.dart';
-import 'package:synthyboy_skin_studio/play_display.dart';
-import 'package:synthyboy_skin_studio/preview_state.dart';
-import 'package:synthyboy_skin_studio/studio_curves.dart';
-import 'package:synthyboy_skin_studio/synthyboy_offline.dart';
+import 'package:tuiskindeck/catalogue_preview.dart';
+import 'package:tuiskindeck/core/parameter_catalogue.dart';
+import 'package:tuiskindeck/label_layout.dart';
+import 'package:tuiskindeck/parameter_settings.dart';
+import 'package:tuiskindeck/play_display.dart';
+import 'package:tuiskindeck/preview_state.dart';
+import 'package:tuiskindeck/studio_curves.dart';
+import 'package:tuiskindeck/synthyboy_offline.dart';
 
 Map<String, dynamic> _labelNode(
   String name, {

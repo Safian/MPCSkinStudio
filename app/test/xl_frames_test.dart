@@ -6,7 +6,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:synthyboy_skin_studio/mpc/xl_frames.dart';
+import 'package:tuiskindeck/mpc/xl_frames.dart';
 
 Uint8List plane(String fourcc, List<int> pixel) {
   final header = ascii.encode('800 1280 3200 $fourcc 0\n');

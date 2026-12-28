@@ -10,11 +10,11 @@ import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 
-import 'package:synthyboy_skin_studio/core/lossless_json.dart';
-import 'package:synthyboy_skin_studio/core/plugin_export_layout.dart';
-import 'package:synthyboy_skin_studio/image_candidate.dart';
-import 'package:synthyboy_skin_studio/mpc/xl_plan.dart';
-import 'package:synthyboy_skin_studio/mpc/xl_screen.dart';
+import 'package:tuiskindeck/core/lossless_json.dart';
+import 'package:tuiskindeck/core/plugin_export_layout.dart';
+import 'package:tuiskindeck/image_candidate.dart';
+import 'package:tuiskindeck/mpc/xl_plan.dart';
+import 'package:tuiskindeck/mpc/xl_screen.dart';
 
 Directory? toolsDirectory() {
   final env = Platform.environment['MPC_TOOLS'];

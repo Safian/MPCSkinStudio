@@ -3,7 +3,7 @@
 import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:synthyboy_skin_studio/geometry.dart';
+import 'package:tuiskindeck/geometry.dart';
 
 void main() {
   const a = Rect.fromLTWH(3, 5, 20, 10);

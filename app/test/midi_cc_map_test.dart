@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:synthyboy_skin_studio/core/midi_cc_map.dart';
+import 'package:tuiskindeck/core/midi_cc_map.dart';
 
 void main() {
   group('MidiCcBinding', () {

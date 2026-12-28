@@ -4,12 +4,12 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
-import 'package:synthyboy_skin_studio/core/dart_bridge.dart';
-import 'package:synthyboy_skin_studio/core/skin_core.dart';
-import 'package:synthyboy_skin_studio/core/skin_store_io.dart';
-import 'package:synthyboy_skin_studio/plugin_preview_provider.dart';
-import 'package:synthyboy_skin_studio/routing_bridge.dart';
-import 'package:synthyboy_skin_studio/studio_runtime.dart';
+import 'package:tuiskindeck/core/dart_bridge.dart';
+import 'package:tuiskindeck/core/skin_core.dart';
+import 'package:tuiskindeck/core/skin_store_io.dart';
+import 'package:tuiskindeck/plugin_preview_provider.dart';
+import 'package:tuiskindeck/routing_bridge.dart';
+import 'package:tuiskindeck/studio_runtime.dart';
 
 class _CustomPluginPreviewProvider implements PluginPreviewProvider {
   _CustomPluginPreviewProvider({required this.id, required this.regions, this.palette});

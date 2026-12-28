@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 250" role="img" aria-label="SynthyBoy Skin Studio — design for your workflow">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 250" role="img" aria-label="TUISkinDeck — design for your workflow">
   <defs>
     <linearGradient id="ground" x2="1" y2="1"><stop stop-color="#11142a"/><stop offset="1" stop-color="#080b13"/></linearGradient>
     <linearGradient id="accent"><stop stop-color="#65d6c0"/><stop offset="1" stop-color="#a995f5"/></linearGradient>
@@ -6,7 +6,7 @@
   <rect width="1280" height="250" rx="14" fill="url(#ground)"/>
   <g font-family="'Titillium Web', 'Helvetica Neue', Arial, sans-serif">
     <text x="55" y="52" font-size="20" font-weight="600" letter-spacing="3" fill="#aab2d8">SYNTHYBOY</text>
-    <text x="52" y="122" font-size="70" font-weight="600" fill="#eef1ff">Skin Studio</text>
+    <text x="52" y="122" font-size="70" font-weight="600" fill="#eef1ff">TUISkinDeck</text>
     <rect x="55" y="143" width="405" height="3" fill="url(#accent)"/>
     <text x="55" y="184" font-size="24" fill="#c4c9da">Design for your workflow</text>
     <text x="55" y="218" font-size="15" letter-spacing="2" fill="#8ebdb8">MANUAL SKINS · EDITOR COMING SOON</text>

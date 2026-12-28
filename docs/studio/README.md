@@ -1,4 +1,4 @@
-# Skin Studio architecture
+# TUISkinDeck architecture
 
 Start with the [user manual](usermanual/README.md) or [development checkout](../../app/README.md).
 

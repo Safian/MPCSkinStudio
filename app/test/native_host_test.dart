@@ -1,9 +1,9 @@
 // Copyright (C) 2026 Safian Szabolcs
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'package:flutter_test/flutter_test.dart';
-import 'package:synthyboy_skin_studio/core/bridge_types.dart';
-import 'package:synthyboy_skin_studio/core/parameter_catalogue.dart';
-import 'package:synthyboy_skin_studio/native_host.dart';
+import 'package:tuiskindeck/core/bridge_types.dart';
+import 'package:tuiskindeck/core/parameter_catalogue.dart';
+import 'package:tuiskindeck/native_host.dart';
 
 void main() {
   test('host slots keep reserved entries and proxies in the original order', () {
