@@ -48,6 +48,7 @@ def _install_inbox(path, text, *, ios=False):
     content = text.split(marker, 1)[0].rstrip()
     new = content + '\n\n' + marker + '\n' + (SOURCE / 'ios.swift').read_text(encoding='utf-8')
     new += '\n' + (SOURCE / 'issue_screenshot.swift').read_text(encoding='utf-8')
+    new += '\n' + (SOURCE / 'commander.swift').read_text(encoding='utf-8')
     if ios:
         for extension in ('apple_image.swift', 'apple_agent.swift', 'ios_folder_import.swift'):
             new += '\n' + (SOURCE / extension).read_text(encoding='utf-8')
@@ -73,7 +74,8 @@ def _ios(root):
     screenshot = f'    StudioIssueScreenshot.configure({messenger})'
     if screenshot not in text:
         text = text.replace(inbox, inbox + '\n' + screenshot)
-    for service in ('StudioAppleImage', 'StudioAppleAgent', 'StudioProjectFolderPicker'):
+    for service in ('StudioAppleImage', 'StudioAppleAgent', 'StudioProjectFolderPicker',
+                    'StudioCommanderBridge'):
         registration = f'    {service}.shared.configure({messenger})'
         if registration not in text:
             text = text.replace(inbox, inbox + '\n' + registration)
@@ -136,6 +138,9 @@ def _macos(root):
     screenshot = '    StudioIssueScreenshot.configure(flutterViewController.engine.binaryMessenger)'
     if screenshot not in text:
         text = text.replace(inbox, inbox + '\n' + screenshot)
+    commander = '    StudioCommanderBridge.shared.configure(flutterViewController.engine.binaryMessenger)'
+    if commander not in text:
+        text = text.replace(screenshot, screenshot + '\n' + commander)
     if text != window.read_text(encoding='utf-8'):
         window.write_text(text, encoding='utf-8')
 

@@ -35,10 +35,69 @@ class MpcDrive {
   const MpcDrive({
     required this.path,
     required this.label,
+    this.totalBytes,
+    this.freeBytes,
+    this.fsType,
   });
 
   final String path;
   final String label;
+  final int? totalBytes;
+  final int? freeBytes;
+  final String? fsType;
+}
+
+enum MpcTransportMode { unknown, sftp, sshFallback }
+
+class MpcTransferProgress {
+  const MpcTransferProgress({
+    required this.bytesDone,
+    required this.bytesTotal,
+    required this.filesDone,
+    required this.filesTotal,
+    required this.currentName,
+    required this.bytesPerSecond,
+  });
+
+  final int bytesDone;
+  final int bytesTotal;
+  final int filesDone;
+  final int filesTotal;
+  final String currentName;
+  final double bytesPerSecond;
+
+  double? get fraction => bytesTotal > 0 ? (bytesDone / bytesTotal).clamp(0.0, 1.0) : null;
+}
+
+class MpcEditorApp {
+  const MpcEditorApp({
+    required this.name,
+    this.path,
+    this.subtitle,
+    this.isDefault = false,
+    this.isAkaiMpc = false,
+    this.isBuiltInTrimmer = false,
+  });
+
+  final String name;
+
+  /// `null` means the system default application for the file type.
+  final String? path;
+  final String? subtitle;
+  final bool isDefault;
+  final bool isAkaiMpc;
+  final bool isBuiltInTrimmer;
+}
+
+enum MpcEditSessionStatus {
+  downloading,
+  watching,
+  uploading,
+  synced,
+  modifiedPending,
+  conflict,
+  offlinePending,
+  error,
 }
 
 class MpcFileEntry {
@@ -135,4 +194,10 @@ class BatchCancelToken {
   void cancel() {
     _cancelled = true;
   }
+}
+
+class MpcTransferCancelled implements Exception {
+  const MpcTransferCancelled();
+  @override
+  String toString() => 'Transfer cancelled.';
 }

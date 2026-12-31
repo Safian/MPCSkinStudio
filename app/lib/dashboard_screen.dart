@@ -369,8 +369,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             SizedBox(height: tokens.spaceSm),
             _DeviceActionTile(
               icon: Icons.folder_outlined,
-              title: 'File Browser',
-              subtitle: 'Browse drives, upload, download, rename & delete files',
+              title: 'File Commander',
+              subtitle: 'Move loops and samples, edit files with auto-save to the MPC',
               onTap: () {
                 Navigator.of(dialogContext).pop();
                 Navigator.of(context).push(

@@ -3,6 +3,7 @@
 
 import 'package:material_ui/material_ui.dart';
 
+import '../core/lossless_json.dart' show CoreError;
 import '../core/wav_processor.dart';
 import 'mpc_remote_models.dart';
 
@@ -38,38 +39,98 @@ Future<BatchRunProgress> exportProjectSamples({
   void Function(BatchRunProgress)? onProgress,
 }) async => throw UnsupportedError('MPC Remote requires desktop or mobile.');
 
+const _unsupported = 'MPC Remote requires desktop or mobile.';
+
+typedef MpcProgressCallback = void Function(MpcTransferProgress progress);
+
+CoreError formatMpcRemoteError(Object error, {String? action, String? target, String? host}) =>
+    CoreError(error.toString());
+
+void validateMpcName(String name) {}
+
+MpcTransportMode getMpcTransportMode(String endpoint) => MpcTransportMode.unknown;
+
+Future<MpcTransportMode> probeMpcTransport(String endpoint) async => MpcTransportMode.unknown;
+
 Future<List<MpcDrive>> listMpcDrives(String endpoint) async => const [];
 
-Future<List<MpcFileEntry>> listMpcDirectory(String endpoint, String directoryPath) async =>
-    const [];
+Future<List<MpcFileEntry>> listMpcDirectory(String endpoint, String directoryPath) async => const [];
 
-Future<void> createMpcDirectory(
-  String endpoint,
-  String parentDir,
-  String folderName,
-) async => throw UnsupportedError('MPC Remote requires desktop or mobile.');
+Future<MpcFileEntry?> statMpcEntry(String endpoint, String remotePath) async => null;
+
+Future<bool> checkMpcOpenFile(String endpoint, String remotePath) async => false;
+
+Future<void> createMpcDirectory(String endpoint, String parentDir, String folderName) async =>
+    throw UnsupportedError(_unsupported);
 
 Future<void> renameMpcEntry(
   String endpoint,
   String remotePath,
-  String newName,
-) async => throw UnsupportedError('MPC Remote requires desktop or mobile.');
+  String newName, {
+  bool includeProjectData = false,
+}) async => throw UnsupportedError(_unsupported);
 
-Future<void> deleteMpcEntry(
+Future<void> moveMpcEntries(
   String endpoint,
-  MpcFileEntry entry,
-) async => throw UnsupportedError('MPC Remote requires desktop or mobile.');
+  List<MpcFileEntry> entries,
+  String destinationDir, {
+  bool includeProjectData = false,
+}) async => throw UnsupportedError(_unsupported);
 
-Future<int> uploadMpcFiles({
+Future<void> copyMpcEntries(
+  String endpoint,
+  List<MpcFileEntry> entries,
+  String destinationDir,
+) async => throw UnsupportedError(_unsupported);
+
+Future<void> deleteMpcEntries(
+  String endpoint,
+  List<MpcFileEntry> entries, {
+  bool includeProjectData = false,
+}) async => throw UnsupportedError(_unsupported);
+
+Future<int> uploadLocalPathsToMpc({
   required String endpoint,
   required String targetDir,
-  required List<({String name, String localPath})> files,
-  void Function(int done, int total, String current)? onProgress,
-}) async => throw UnsupportedError('MPC Remote requires desktop or mobile.');
+  required List<String> localPaths,
+  MpcProgressCallback? onProgress,
+  BatchCancelToken? cancelToken,
+}) async => throw UnsupportedError(_unsupported);
 
-Future<int> downloadMpcFiles({
+Future<void> uploadLocalFileToMpc({
   required String endpoint,
-  required List<MpcFileEntry> files,
-  String? destinationDir,
-  void Function(int done, int total, String current)? onProgress,
-}) async => throw UnsupportedError('MPC Remote requires desktop or mobile.');
+  required String localPath,
+  required String remotePath,
+  MpcProgressCallback? onProgress,
+  BatchCancelToken? cancelToken,
+}) async => throw UnsupportedError(_unsupported);
+
+Future<void> downloadMpcFileToLocal({
+  required String endpoint,
+  required MpcFileEntry entry,
+  required String localPath,
+  MpcProgressCallback? onProgress,
+  BatchCancelToken? cancelToken,
+}) async => throw UnsupportedError(_unsupported);
+
+Future<int> downloadMpcEntriesToLocal({
+  required String endpoint,
+  required List<MpcFileEntry> entries,
+  required String destinationDir,
+  MpcProgressCallback? onProgress,
+  BatchCancelToken? cancelToken,
+}) async => throw UnsupportedError(_unsupported);
+
+Future<int> downloadMpcEntriesForSharing({
+  required String endpoint,
+  required List<MpcFileEntry> entries,
+  void Function(MpcTransferProgress progress)? onProgress,
+  BatchCancelToken? cancelToken,
+}) async => throw UnsupportedError(_unsupported);
+
+Future<String> prepareMpcPreviewFile({
+  required String endpoint,
+  required MpcFileEntry entry,
+  void Function(MpcTransferProgress progress)? onProgress,
+  BatchCancelToken? cancelToken,
+}) async => throw UnsupportedError(_unsupported);

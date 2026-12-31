@@ -1,0 +1,940 @@
+// Copyright (C) 2026 Safian Szabolcs
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:dartssh2/dartssh2.dart';
+import 'package:path/path.dart' as p;
+
+import '../core/lossless_json.dart' show CoreError;
+import '../core/studio_log.dart';
+import 'lan_device.dart';
+import 'lan_sessions.dart';
+import 'mpc_remote_models.dart';
+
+// ---------------------------------------------------------------------------
+// Device lookup, transport mode and error formatting
+// ---------------------------------------------------------------------------
+
+MpcLanDevice requireMpcDevice(String endpoint) {
+  final target = endpoint.trim().toLowerCase();
+  for (final session in sessions) {
+    if (session.address.endpoint == target && !session.device.isClosed) {
+      return session.device;
+    }
+  }
+  final active = activeSession;
+  if (active != null && active.address.endpoint == target && !active.device.isClosed) {
+    return active.device;
+  }
+  throw const CoreError('MPC is not connected. Connect to the device first.');
+}
+
+class _TransportState {
+  MpcTransportMode mode = MpcTransportMode.unknown;
+  SftpClient? sftp;
+}
+
+final Expando<_TransportState> _states = Expando<_TransportState>('mpc-transport');
+
+_TransportState _stateOf(MpcLanDevice device) => _states[device] ??= _TransportState();
+
+/// Returns a cached SFTP client, or `null` when this MPC has no SFTP
+/// subsystem (Dropbear without `sftp-server`). The first failure switches the
+/// device to the plain SSH shell transport for the rest of the session.
+Future<SftpClient?> _sftpFor(MpcLanDevice device) async {
+  final state = _stateOf(device);
+  if (state.mode == MpcTransportMode.sshFallback) return null;
+  final cached = state.sftp;
+  if (cached != null && !device.isClosed) return cached;
+  try {
+    final client = await device.openSftp();
+    state.sftp = client;
+    state.mode = MpcTransportMode.sftp;
+    return client;
+  } catch (error) {
+    state.sftp = null;
+    state.mode = MpcTransportMode.sshFallback;
+    StudioLog.warn('remote', 'SFTP unavailable, using SSH shell transport: $error');
+    return null;
+  }
+}
+
+void _dropSftp(MpcLanDevice device) {
+  final state = _stateOf(device);
+  state.sftp = null;
+}
+
+MpcTransportMode getMpcTransportMode(String endpoint) {
+  try {
+    return _stateOf(requireMpcDevice(endpoint)).mode;
+  } catch (_) {
+    return MpcTransportMode.unknown;
+  }
+}
+
+Future<MpcTransportMode> probeMpcTransport(String endpoint) async {
+  final device = requireMpcDevice(endpoint);
+  await _sftpFor(device);
+  return _stateOf(device).mode;
+}
+
+final RegExp _badNameChars = RegExp(r'[\\:*?"<>|]');
+
+/// Turns low-level failures into actionable English messages.
+CoreError formatMpcRemoteError(Object error, {String? action, String? target, String? host}) {
+  final what = action ?? 'The operation';
+  final where = target == null ? '' : ' ("$target")';
+  final raw = error is CoreError ? error.message : error.toString();
+  final lower = raw.toLowerCase();
+
+  String done(String cause, [String? hint]) =>
+      '$what$where failed: $cause${hint == null ? '' : ' $hint'}';
+
+  if (lower.contains('no space left') || lower.contains('enospc') || lower.contains('disk full')) {
+    return CoreError(
+      done(
+        'the MPC drive is full.',
+        'Free up space on that drive (delete unused samples or projects) or choose another drive.',
+      ),
+    );
+  }
+  if (lower.contains('read-only file system') || lower.contains('erofs')) {
+    return CoreError(
+      done(
+        'the drive is read-only.',
+        'If this is an SD card, check its physical write-protect switch. Otherwise try another drive.',
+      ),
+    );
+  }
+  if (lower.contains('permission denied') ||
+      lower.contains('eacces') ||
+      lower.contains('operation not permitted')) {
+    return CoreError(
+      done(
+        'permission denied.',
+        'Work inside the user drives (NVMe, SD Card, USB, Internal) and make sure the file is not locked by the MPC app.',
+      ),
+    );
+  }
+  if (lower.contains('no such file') || lower.contains('enoent')) {
+    return CoreError(
+      done(
+        'the file or folder no longer exists on the MPC.',
+        'Refresh the folder; it may have been moved or deleted on the device.',
+      ),
+    );
+  }
+  if (lower.contains('file exists') || lower.contains('already exists')) {
+    return CoreError(
+      done('an item with that name already exists.', 'Choose another name or delete the existing item first.'),
+    );
+  }
+  if (error is SSHAuthError || lower.contains('authentication') || lower.contains('auth fail')) {
+    return CoreError(
+      done(
+        'SSH sign-in was rejected.',
+        'Check the SSH user (normally "root") and the password or key saved for this MPC.',
+      ),
+    );
+  }
+  if (error is SocketException ||
+      error is TimeoutException ||
+      lower.contains('connection refused') ||
+      lower.contains('connection reset') ||
+      lower.contains('broken pipe') ||
+      lower.contains('connection closed') ||
+      lower.contains('connection lost') ||
+      lower.contains('host is unreachable') ||
+      lower.contains('network is unreachable') ||
+      lower.contains('timed out') ||
+      lower.contains('timeout')) {
+    return CoreError(
+      done(
+        'the MPC is not reachable.',
+        'Make sure it is awake in Standalone mode, on the same Wi-Fi/Ethernet network as this device, '
+        'and that Developer Mode (SSH) is enabled in the MPC Preferences. Then reconnect.',
+      ),
+    );
+  }
+  if (error is CoreError) return error;
+  if (error is SftpError || error is SSHError) {
+    return CoreError(done(raw.trim()));
+  }
+  return CoreError(done(raw.trim()));
+}
+
+Future<T> _guard<T>(String action, String endpoint, Future<T> Function() body, {String? target}) async {
+  try {
+    return await body();
+  } on MpcTransferCancelled {
+    rethrow;
+  } catch (error) {
+    if (error is CoreError && error.message == 'Transfer cancelled.') {
+      throw const MpcTransferCancelled();
+    }
+    throw formatMpcRemoteError(error, action: action, target: target, host: endpoint);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Path and name safety
+// ---------------------------------------------------------------------------
+
+String _q(String text) => "'${text.replaceAll("'", "'\"'\"'")}'";
+
+bool _isAllowedUserPath(String path) {
+  if (!path.startsWith('/') || path.contains('\x00')) return false;
+  final parts = path.split('/').where((s) => s.isNotEmpty).toList();
+  if (parts.isEmpty || parts.contains('..') || parts.contains('.')) return false;
+  const single = {'sdcard', 'nvme', 'internal'};
+  const multi = {'media', 'mnt'};
+  if (single.contains(parts.first)) return true;
+  return multi.contains(parts.first) && parts.length >= 2;
+}
+
+bool _isMountRoot(String path) {
+  final parts = path.split('/').where((s) => s.isNotEmpty).toList();
+  if (parts.isEmpty) return true;
+  if (const {'sdcard', 'nvme', 'internal'}.contains(parts.first)) return parts.length < 2;
+  return parts.length < 3;
+}
+
+String _requirePath(String path) {
+  if (!_isAllowedUserPath(path)) {
+    throw const CoreError(
+      'That location is outside the MPC user drives. Only NVMe, SD Card, USB and Internal storage can be used.',
+    );
+  }
+  return path;
+}
+
+String _requireEditable(String path) {
+  _requirePath(path);
+  if (_isMountRoot(path)) {
+    throw const CoreError('A whole drive cannot be changed. Open the drive and choose a file or folder inside it.');
+  }
+  return path;
+}
+
+void validateMpcName(String name) {
+  final trimmed = name.trim();
+  if (trimmed.isEmpty || trimmed == '.' || trimmed == '..' || trimmed.contains('/') || trimmed.contains('\x00')) {
+    throw const CoreError('Enter a valid file or folder name without slashes.');
+  }
+  final bad = _badNameChars.firstMatch(trimmed);
+  if (bad != null) {
+    throw CoreError(
+      'The name "$trimmed" contains "${bad.group(0)}", which MPC drives (exFAT/FAT) do not allow. Remove or replace that character.',
+    );
+  }
+}
+
+String mpcDriveLabel(String path) {
+  final parts = path.split('/').where((s) => s.isNotEmpty).toList();
+  if (parts.isEmpty) return 'MPC';
+  return switch (parts.first) {
+    'sdcard' => 'SD Card',
+    'nvme' => 'NVMe',
+    'internal' => 'Internal',
+    'media' || 'mnt' when parts.length >= 2 => parts[1],
+    _ => parts.first,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Shell scripts
+// ---------------------------------------------------------------------------
+
+const String _shHeader = r'''
+fail() { printf 'Studio: %s\n' "$*" >&2; exit 1; }
+run() { out=$("$@" </dev/null 2>&1) || { out=$(printf '%s' "$out" | tr '\n' ' '); fail "$out"; }; }
+''';
+
+Future<Uint8List> _shell(
+  MpcLanDevice device,
+  String body, {
+  Duration timeout = const Duration(minutes: 2),
+  int limit = 64 * 1024,
+}) => device.runShell(
+  'sh -s',
+  input: Uint8List.fromList(utf8.encode('$_shHeader\n$body\n')),
+  limit: limit,
+  operationTimeout: timeout,
+);
+
+Future<String> _shellText(
+  MpcLanDevice device,
+  String body, {
+  Duration timeout = const Duration(seconds: 30),
+  int limit = 8 * 1024 * 1024,
+}) async => utf8.decode(await _shell(device, body, timeout: timeout, limit: limit), allowMalformed: true);
+
+// ---------------------------------------------------------------------------
+// Browsing
+// ---------------------------------------------------------------------------
+
+Future<List<MpcDrive>> listMpcDrives(String endpoint) => _guard('Listing MPC drives', endpoint, () async {
+  final device = requireMpcDevice(endpoint);
+  final raw = await _shellText(device, r'''
+seen=' '
+for drive in /sdcard /nvme /internal /media/* /media/*/* /mnt/* /mnt/*/*; do
+  [ -d "$drive" ] && [ ! -L "$drive" ] || continue
+  entry=$(stat -c '%d:%i' "$drive" 2>/dev/null) || entry=
+  if [ -n "$entry" ]; then
+    case "$seen" in *" $entry "*) continue ;; esac
+    seen="$seen$entry "
+  fi
+  total=$(df -Pk "$drive" 2>/dev/null | awk 'NR==2{print $2}')
+  free=$(df -Pk "$drive" 2>/dev/null | awk 'NR==2{print $4}')
+  fs=$(df -T "$drive" 2>/dev/null | awk 'NR==2{print $2}')
+  printf '%s\t%s\t%s\t%s\n' "$drive" "${total:-0}" "${free:-0}" "$fs"
+done
+''', timeout: const Duration(seconds: 15));
+  final drives = <MpcDrive>[];
+  for (final line in const LineSplitter().convert(raw)) {
+    if (line.trim().isEmpty) continue;
+    final cols = line.split('\t');
+    final path = cols[0].trim();
+    if (!_isAllowedUserPath(path)) continue;
+    final total = cols.length > 1 ? int.tryParse(cols[1]) : null;
+    final free = cols.length > 2 ? int.tryParse(cols[2]) : null;
+    final fs = cols.length > 3 && cols[3].trim().isNotEmpty ? cols[3].trim() : null;
+    drives.add(
+      MpcDrive(
+        path: path,
+        label: mpcDriveLabel(path),
+        totalBytes: total != null && total > 0 ? total * 1024 : null,
+        freeBytes: free != null && total != null && total > 0 ? free * 1024 : null,
+        fsType: fs,
+      ),
+    );
+  }
+  return drives;
+});
+
+int _compareEntries(MpcFileEntry a, MpcFileEntry b) {
+  if (a.isDirectory != b.isDirectory) return a.isDirectory ? -1 : 1;
+  return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+}
+
+MpcFileEntry? _parseStatLine(String dir, String line) {
+  final tab = line.indexOf('\t');
+  if (tab <= 0) return null;
+  final name = line.substring(tab + 1);
+  if (name.isEmpty) return null;
+  final head = line.substring(0, tab).trim().split(RegExp(r'\s+'));
+  if (head.length < 3) return null;
+  final mtime = int.tryParse(head.last) ?? 0;
+  final size = int.tryParse(head[head.length - 2]) ?? 0;
+  final type = head.sublist(0, head.length - 2).join(' ');
+  return MpcFileEntry(
+    name: name,
+    remotePath: dir == '/' ? '/$name' : p.posix.join(dir, name),
+    isDirectory: type.contains('directory'),
+    sizeBytes: size,
+    modifiedEpochSec: mtime,
+  );
+}
+
+Future<List<MpcFileEntry>> listMpcDirectory(String endpoint, String directoryPath) =>
+    _guard('Opening the folder', endpoint, () async {
+      _requirePath(directoryPath);
+      final device = requireMpcDevice(endpoint);
+      final sftp = await _sftpFor(device);
+      if (sftp != null) {
+        try {
+          final items = await sftp.listdir(directoryPath);
+          final entries = <MpcFileEntry>[];
+          for (final item in items) {
+            final name = item.filename;
+            if (name == '.' || name == '..') continue;
+            entries.add(
+              MpcFileEntry(
+                name: name,
+                remotePath: p.posix.join(directoryPath, name),
+                isDirectory: item.attr.isDirectory,
+                sizeBytes: item.attr.size ?? 0,
+                modifiedEpochSec: item.attr.modifyTime ?? 0,
+              ),
+            );
+          }
+          return entries..sort(_compareEntries);
+        } catch (error) {
+          if (error is SftpStatusError && error.code == SftpStatusCode.noSuchFile) rethrow;
+          _dropSftp(device);
+          StudioLog.warn('remote', 'SFTP listing failed, retrying over SSH: $error');
+        }
+      }
+      final raw = await _shellText(device, '''
+cd ${_q(directoryPath)} 2>/dev/null || fail 'No such file or directory'
+for f in * .[!.]* ..?*; do
+  [ -e "\$f" ] || continue
+  t=\$(stat -L -c '%F %s %Y' -- "\$f" 2>/dev/null) || continue
+  printf '%s\\t%s\\n' "\$t" "\$f"
+done
+''', limit: 16 * 1024 * 1024);
+      final entries = <MpcFileEntry>[
+        for (final line in const LineSplitter().convert(raw))
+          if (_parseStatLine(directoryPath, line) case final entry?) entry,
+      ];
+      return entries..sort(_compareEntries);
+    }, target: p.posix.basename(directoryPath));
+
+Future<MpcFileEntry?> statMpcEntry(String endpoint, String remotePath) =>
+    _guard('Checking the file', endpoint, () async {
+      _requirePath(remotePath);
+      final device = requireMpcDevice(endpoint);
+      final sftp = await _sftpFor(device);
+      if (sftp != null) {
+        try {
+          final attr = await sftp.stat(remotePath);
+          return MpcFileEntry(
+            name: p.posix.basename(remotePath),
+            remotePath: remotePath,
+            isDirectory: attr.isDirectory,
+            sizeBytes: attr.size ?? 0,
+            modifiedEpochSec: attr.modifyTime ?? 0,
+          );
+        } catch (error) {
+          if (error is SftpStatusError && error.code == SftpStatusCode.noSuchFile) return null;
+          _dropSftp(device);
+        }
+      }
+      final raw = await _shellText(device, '''
+t=\$(stat -L -c '%F %s %Y' -- ${_q(remotePath)} 2>/dev/null) || exit 0
+printf '%s\\t%s\\n' "\$t" ${_q(p.posix.basename(remotePath))}
+''', limit: 4096);
+      final line = const LineSplitter().convert(raw).firstOrNull;
+      if (line == null) return null;
+      final parsed = _parseStatLine(p.posix.dirname(remotePath), line);
+      return parsed == null
+          ? null
+          : MpcFileEntry(
+              name: parsed.name,
+              remotePath: remotePath,
+              isDirectory: parsed.isDirectory,
+              sizeBytes: parsed.sizeBytes,
+              modifiedEpochSec: parsed.modifiedEpochSec,
+            );
+    });
+
+/// Best effort: does the running MPC application hold this file open?
+Future<bool> checkMpcOpenFile(String endpoint, String remotePath) async {
+  try {
+    _requirePath(remotePath);
+    final device = requireMpcDevice(endpoint);
+    final out = await _shellText(device, '''
+pid=\$(pidof MPC 2>/dev/null | cut -d' ' -f1)
+[ -n "\$pid" ] || exit 0
+ls -l /proc/\$pid/fd 2>/dev/null | grep -F -- ${_q(remotePath)} | head -n 1
+''', timeout: const Duration(seconds: 3), limit: 8192);
+    return out.trim().isNotEmpty;
+  } catch (_) {
+    return false;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Structure changes (all through the shell so errors stay readable)
+// ---------------------------------------------------------------------------
+
+String _projectDataSibling(String xpjPath) {
+  final dir = p.posix.dirname(xpjPath);
+  final base = p.posix.basenameWithoutExtension(xpjPath);
+  return p.posix.join(dir, '${base}_[ProjectData]');
+}
+
+bool _isXpj(String path) => path.toLowerCase().endsWith('.xpj');
+
+Future<void> createMpcDirectory(String endpoint, String parentDir, String folderName) =>
+    _guard('Creating the folder', endpoint, () async {
+      _requirePath(parentDir);
+      validateMpcName(folderName);
+      final device = requireMpcDevice(endpoint);
+      final path = p.posix.join(parentDir, folderName.trim());
+      await _shell(device, '''
+[ -e ${_q(path)} ] && fail 'File exists'
+run mkdir -- ${_q(path)}
+sync
+''', timeout: const Duration(seconds: 20));
+    }, target: folderName.trim());
+
+Future<void> renameMpcEntry(
+  String endpoint,
+  String remotePath,
+  String newName, {
+  bool includeProjectData = false,
+}) => _guard('Renaming', endpoint, () async {
+  _requireEditable(remotePath);
+  validateMpcName(newName);
+  final name = newName.trim();
+  final parent = p.posix.dirname(remotePath);
+  final target = p.posix.join(parent, name);
+  if (target == remotePath) return;
+  final device = requireMpcDevice(endpoint);
+  final buffer = StringBuffer('''
+rn() {
+  s="\$1"; d="\$2"
+  if [ -e "\$d" ]; then
+    if [ "\$(stat -c %d:%i -- "\$s")" = "\$(stat -c %d:%i -- "\$d")" ]; then
+      t="\$(dirname "\$s")/.tuiskindeck_rn_\$\$"
+      run mv -- "\$s" "\$t"
+      run mv -- "\$t" "\$d"
+    else
+      fail 'File exists'
+    fi
+  else
+    run mv -- "\$s" "\$d"
+  fi
+}
+[ -e ${_q(remotePath)} ] || fail 'No such file or directory'
+rn ${_q(remotePath)} ${_q(target)}
+''');
+  if (includeProjectData && _isXpj(remotePath)) {
+    final oldData = _projectDataSibling(remotePath);
+    final newData = _projectDataSibling(target);
+    buffer.writeln('[ -d ${_q(oldData)} ] && rn ${_q(oldData)} ${_q(newData)}');
+  }
+  buffer.writeln('sync');
+  await _shell(device, buffer.toString(), timeout: const Duration(minutes: 1));
+}, target: p.posix.basename(remotePath));
+
+List<String> _expandWithProjectData(List<MpcFileEntry> entries, bool include) {
+  final paths = <String>[];
+  for (final entry in entries) {
+    _requireEditable(entry.remotePath);
+    paths.add(entry.remotePath);
+  }
+  if (include) {
+    for (final entry in entries) {
+      if (!entry.isDirectory && _isXpj(entry.remotePath)) {
+        final data = _projectDataSibling(entry.remotePath);
+        if (!paths.contains(data)) paths.add(data);
+      }
+    }
+  }
+  return paths;
+}
+
+Future<void> moveMpcEntries(
+  String endpoint,
+  List<MpcFileEntry> entries,
+  String destinationDir, {
+  bool includeProjectData = false,
+}) => _guard('Moving', endpoint, () async {
+  _requirePath(destinationDir);
+  if (entries.isEmpty) return;
+  final paths = _expandWithProjectData(entries, includeProjectData);
+  final mainCount = entries.length;
+  final device = requireMpcDevice(endpoint);
+  final script = StringBuffer();
+  for (var i = 0; i < paths.length; i++) {
+    final src = paths[i];
+    final dst = p.posix.join(destinationDir, p.posix.basename(src));
+    if (dst == src) continue;
+    if (destinationDir == src || destinationDir.startsWith('$src/')) {
+      throw CoreError('A folder cannot be moved into itself ("${p.posix.basename(src)}").');
+    }
+    final optional = i >= mainCount;
+    final exists = _q('"${p.posix.basename(dst).replaceAll('"', '')}" already exists in the destination (File exists)');
+    if (optional) {
+      script.writeln('if [ -e ${_q(src)} ]; then [ -e ${_q(dst)} ] && fail $exists; run mv -- ${_q(src)} ${_q(dst)}; fi');
+    } else {
+      script.writeln("[ -e ${_q(src)} ] || fail 'No such file or directory'");
+      script.writeln('[ -e ${_q(dst)} ] && fail $exists');
+      script.writeln('run mv -- ${_q(src)} ${_q(dst)}');
+    }
+  }
+  script.writeln('sync');
+  await _shell(device, script.toString(), timeout: const Duration(minutes: 10));
+});
+
+Future<void> copyMpcEntries(String endpoint, List<MpcFileEntry> entries, String destinationDir) =>
+    _guard('Copying', endpoint, () async {
+      _requirePath(destinationDir);
+      if (entries.isEmpty) return;
+      final device = requireMpcDevice(endpoint);
+      final script = StringBuffer();
+      for (final entry in entries) {
+        _requirePath(entry.remotePath);
+        final src = entry.remotePath;
+        var name = p.posix.basename(src);
+        if (p.posix.dirname(src) == destinationDir) {
+          final ext = p.posix.extension(name);
+          final stem = ext.isEmpty ? name : name.substring(0, name.length - ext.length);
+          name = '$stem copy$ext';
+        }
+        if (entry.isDirectory && (destinationDir == src || destinationDir.startsWith('$src/'))) {
+          throw CoreError('A folder cannot be copied into itself ("${entry.name}").');
+        }
+        final dst = p.posix.join(destinationDir, name);
+        script.writeln('[ -e ${_q(src)} ] || fail \'No such file or directory\'');
+        script.writeln('[ -e ${_q(dst)} ] && fail \'File exists\'');
+        script.writeln('run cp -R -- ${_q(src)} ${_q(dst)}');
+      }
+      script.writeln('sync');
+      await _shell(device, script.toString(), timeout: const Duration(minutes: 20));
+    });
+
+Future<void> deleteMpcEntries(
+  String endpoint,
+  List<MpcFileEntry> entries, {
+  bool includeProjectData = false,
+}) => _guard('Deleting', endpoint, () async {
+  if (entries.isEmpty) return;
+  final paths = _expandWithProjectData(entries, includeProjectData);
+  final device = requireMpcDevice(endpoint);
+  final script = StringBuffer();
+  for (final path in paths) {
+    script.writeln('run rm -rf -- ${_q(path)}');
+  }
+  script.writeln('sync');
+  await _shell(device, script.toString(), timeout: const Duration(minutes: 10));
+});
+
+// ---------------------------------------------------------------------------
+// Streaming transfers
+// ---------------------------------------------------------------------------
+
+typedef MpcProgressCallback = void Function(MpcTransferProgress progress);
+
+class _Meter {
+  _Meter({required this.bytesTotal, required this.filesTotal, this.onProgress});
+
+  final int bytesTotal;
+  final int filesTotal;
+  final MpcProgressCallback? onProgress;
+  final Stopwatch _clock = Stopwatch()..start();
+  int bytesDone = 0;
+  int filesDone = 0;
+  String current = '';
+  int _lastEmit = -1000;
+
+  void add(int bytes) {
+    bytesDone += bytes;
+    _emit(false);
+  }
+
+  void file(String name) {
+    current = name;
+    _emit(true);
+  }
+
+  void fileDone() {
+    filesDone++;
+    _emit(true);
+  }
+
+  void finish() => _emit(true);
+
+  void _emit(bool force) {
+    final cb = onProgress;
+    if (cb == null) return;
+    final now = _clock.elapsedMilliseconds;
+    if (!force && now - _lastEmit < 100) return;
+    _lastEmit = now;
+    final seconds = now / 1000.0;
+    cb(
+      MpcTransferProgress(
+        bytesDone: bytesDone,
+        bytesTotal: bytesTotal,
+        filesDone: filesDone,
+        filesTotal: filesTotal,
+        currentName: current,
+        bytesPerSecond: seconds > 0.2 ? bytesDone / seconds : 0,
+      ),
+    );
+  }
+}
+
+void _checkCancel(BatchCancelToken? token) {
+  if (token?.isCancelled ?? false) throw const MpcTransferCancelled();
+}
+
+class _LocalItem {
+  const _LocalItem(this.localPath, this.relativePath, this.size, {this.isDirectory = false});
+  final String localPath;
+  final String relativePath;
+  final int size;
+  final bool isDirectory;
+}
+
+bool _skipLocalName(String name) => name == '.DS_Store' || name.startsWith('._') || name == 'Thumbs.db';
+
+Future<List<_LocalItem>> _walkLocal(List<String> localPaths) async {
+  final items = <_LocalItem>[];
+  for (final path in localPaths) {
+    final name = p.basename(path);
+    if (_skipLocalName(name)) continue;
+    validateMpcName(name);
+    final type = await FileSystemEntity.type(path);
+    if (type == FileSystemEntityType.directory) {
+      items.add(_LocalItem(path, name, 0, isDirectory: true));
+      await for (final entity in Directory(path).list(recursive: true, followLinks: false)) {
+        final rel = p.relative(entity.path, from: p.dirname(path));
+        final segments = p.split(rel);
+        if (segments.any(_skipLocalName)) continue;
+        for (final segment in segments) {
+          validateMpcName(segment);
+        }
+        if (entity is Directory) {
+          items.add(_LocalItem(entity.path, p.posix.joinAll(segments), 0, isDirectory: true));
+        } else if (entity is File) {
+          items.add(_LocalItem(entity.path, p.posix.joinAll(segments), await entity.length()));
+        }
+      }
+    } else if (type == FileSystemEntityType.file) {
+      items.add(_LocalItem(path, name, await File(path).length()));
+    } else {
+      throw CoreError('Could not read "$name" on this computer.');
+    }
+  }
+  return items;
+}
+
+Stream<Uint8List> _localChunks(String path, BatchCancelToken? token, _Meter meter) async* {
+  await for (final chunk in File(path).openRead()) {
+    _checkCancel(token);
+    yield chunk is Uint8List ? chunk : Uint8List.fromList(chunk);
+  }
+}
+
+Future<void> _uploadOne(
+  MpcLanDevice device,
+  String localPath,
+  String remotePath,
+  BatchCancelToken? token,
+  _Meter meter,
+) async {
+  final tmp = '$remotePath.tuiskindeck.tmp';
+  final sftp = await _sftpFor(device);
+  meter.file(p.posix.basename(remotePath));
+  try {
+    if (sftp != null) {
+      final handle = await sftp.open(
+        tmp,
+        mode: SftpFileOpenMode.create | SftpFileOpenMode.write | SftpFileOpenMode.truncate,
+      );
+      try {
+        var last = 0;
+        final writer = handle.write(
+          _localChunks(localPath, token, meter),
+          onProgress: (total) {
+            meter.add(total - last);
+            last = total;
+          },
+        );
+        await writer.done;
+      } finally {
+        await handle.close();
+      }
+      await _shell(device, 'run mv -f -- ${_q(tmp)} ${_q(remotePath)}', timeout: const Duration(seconds: 30));
+    } else {
+      final counted = _localChunks(localPath, token, meter).map((chunk) {
+        meter.add(chunk.length);
+        return chunk;
+      });
+      await device.streamToRemote(
+        'cat > ${_q(tmp)} && mv -f -- ${_q(tmp)} ${_q(remotePath)}',
+        counted,
+        finishTimeout: const Duration(minutes: 10),
+      );
+    }
+  } catch (_) {
+    try {
+      await _shell(device, 'rm -f -- ${_q(tmp)}', timeout: const Duration(seconds: 10));
+    } catch (_) {}
+    rethrow;
+  }
+}
+
+/// Uploads files and whole folders into [targetDir]. Existing items with the
+/// same name are replaced atomically.
+Future<int> uploadLocalPathsToMpc({
+  required String endpoint,
+  required String targetDir,
+  required List<String> localPaths,
+  MpcProgressCallback? onProgress,
+  BatchCancelToken? cancelToken,
+}) => _guard('Uploading', endpoint, () async {
+  _requirePath(targetDir);
+  final items = await _walkLocal(localPaths);
+  if (items.isEmpty) return 0;
+  final device = requireMpcDevice(endpoint);
+  final files = items.where((i) => !i.isDirectory).toList();
+  final meter = _Meter(
+    bytesTotal: files.fold<int>(0, (sum, i) => sum + i.size),
+    filesTotal: files.length,
+    onProgress: onProgress,
+  );
+  var uploaded = 0;
+  try {
+    for (final item in items) {
+      _checkCancel(cancelToken);
+      final remote = p.posix.join(targetDir, item.relativePath);
+      if (item.isDirectory) {
+        await _shell(device, 'mkdir -p -- ${_q(remote)}', timeout: const Duration(seconds: 20));
+        continue;
+      }
+      await _uploadOne(device, item.localPath, remote, cancelToken, meter);
+      uploaded++;
+      meter.fileDone();
+    }
+  } finally {
+    try {
+      await _shell(device, 'sync', timeout: const Duration(seconds: 30));
+    } catch (_) {}
+  }
+  meter.finish();
+  return uploaded;
+});
+
+/// Uploads one local file to an exact remote path (used by edit sessions).
+Future<void> uploadLocalFileToMpc({
+  required String endpoint,
+  required String localPath,
+  required String remotePath,
+  MpcProgressCallback? onProgress,
+  BatchCancelToken? cancelToken,
+}) => _guard('Saving to the MPC', endpoint, () async {
+  _requireEditable(remotePath);
+  validateMpcName(p.posix.basename(remotePath));
+  final device = requireMpcDevice(endpoint);
+  final size = await File(localPath).length();
+  final meter = _Meter(bytesTotal: size, filesTotal: 1, onProgress: onProgress);
+  await _uploadOne(device, localPath, remotePath, cancelToken, meter);
+  meter.fileDone();
+  await _shell(device, 'sync', timeout: const Duration(seconds: 30));
+}, target: p.posix.basename(remotePath));
+
+Future<void> _downloadOne(
+  MpcLanDevice device,
+  String remotePath,
+  String localPath,
+  BatchCancelToken? token,
+  _Meter meter,
+) async {
+  final part = File('$localPath.tuiskindeck.part');
+  await part.parent.create(recursive: true);
+  final sink = part.openWrite();
+  var closed = false;
+  meter.file(p.posix.basename(remotePath));
+  try {
+    final sftp = await _sftpFor(device);
+    if (sftp != null) {
+      final handle = await sftp.open(remotePath);
+      try {
+        await for (final chunk in handle.read()) {
+          _checkCancel(token);
+          sink.add(chunk);
+          meter.add(chunk.length);
+        }
+      } finally {
+        await handle.close();
+      }
+    } else {
+      await device.streamFromRemote(
+        'cat -- ${_q(remotePath)}',
+        sink,
+        isCancelled: () => token?.isCancelled ?? false,
+        onBytes: meter.add,
+      );
+    }
+    await sink.flush();
+    await sink.close();
+    closed = true;
+    final target = File(localPath);
+    if (await target.exists()) await target.delete();
+    await part.rename(localPath);
+  } catch (_) {
+    if (!closed) {
+      try {
+        await sink.close();
+      } catch (_) {}
+    }
+    try {
+      if (await part.exists()) await part.delete();
+    } catch (_) {}
+    rethrow;
+  }
+}
+
+/// Downloads one remote file to the exact [localPath].
+Future<void> downloadMpcFileToLocal({
+  required String endpoint,
+  required MpcFileEntry entry,
+  required String localPath,
+  MpcProgressCallback? onProgress,
+  BatchCancelToken? cancelToken,
+}) => _guard('Downloading', endpoint, () async {
+  _requirePath(entry.remotePath);
+  final device = requireMpcDevice(endpoint);
+  final meter = _Meter(bytesTotal: entry.sizeBytes, filesTotal: 1, onProgress: onProgress);
+  await _downloadOne(device, entry.remotePath, localPath, cancelToken, meter);
+  meter.fileDone();
+}, target: entry.name);
+
+/// Downloads files and whole folders into [destinationDir].
+Future<int> downloadMpcEntriesToLocal({
+  required String endpoint,
+  required List<MpcFileEntry> entries,
+  required String destinationDir,
+  MpcProgressCallback? onProgress,
+  BatchCancelToken? cancelToken,
+}) => _guard('Downloading', endpoint, () async {
+  if (entries.isEmpty) return 0;
+  final device = requireMpcDevice(endpoint);
+  final plan = <({String remote, String relative, int size})>[];
+  final dirs = <String>[];
+  for (final entry in entries) {
+    _requirePath(entry.remotePath);
+    if (!entry.isDirectory) {
+      plan.add((remote: entry.remotePath, relative: entry.name, size: entry.sizeBytes));
+      continue;
+    }
+    final raw = await _shellText(device, '''
+find ${_q(entry.remotePath)} -type d | while IFS= read -r d; do printf 'D\\t%s\\n' "\$d"; done
+find ${_q(entry.remotePath)} -type f | while IFS= read -r f; do
+  s=\$(stat -c %s -- "\$f" 2>/dev/null) || s=0
+  printf 'F\\t%s\\t%s\\n' "\$s" "\$f"
+done
+''', timeout: const Duration(minutes: 2), limit: 32 * 1024 * 1024);
+    final base = p.posix.dirname(entry.remotePath);
+    for (final line in const LineSplitter().convert(raw)) {
+      final cols = line.split('\t');
+      if (cols.length >= 2 && cols[0] == 'D') {
+        dirs.add(p.posix.relative(cols.sublist(1).join('\t'), from: base));
+      } else if (cols.length >= 3 && cols[0] == 'F') {
+        final path = cols.sublist(2).join('\t');
+        plan.add((
+          remote: path,
+          relative: p.posix.relative(path, from: base),
+          size: int.tryParse(cols[1]) ?? 0,
+        ));
+      }
+    }
+  }
+  await Directory(destinationDir).create(recursive: true);
+  for (final dir in dirs) {
+    await Directory(p.joinAll([destinationDir, ...p.posix.split(dir)])).create(recursive: true);
+  }
+  final meter = _Meter(
+    bytesTotal: plan.fold<int>(0, (sum, i) => sum + i.size),
+    filesTotal: plan.length,
+    onProgress: onProgress,
+  );
+  var count = 0;
+  for (final item in plan) {
+    _checkCancel(cancelToken);
+    final local = p.joinAll([destinationDir, ...p.posix.split(item.relative)]);
+    await _downloadOne(device, item.remote, local, cancelToken, meter);
+    count++;
+    meter.fileDone();
+  }
+  meter.finish();
+  return count;
+});

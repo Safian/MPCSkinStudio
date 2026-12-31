@@ -23,6 +23,7 @@ import '../widgets/studio_chrome.dart';
 import 'lan_backup.dart';
 import 'lan_device.dart';
 import 'lan_sessions.dart';
+import '../remote/mpc_file_browser_screen.dart';
 import 'project_link.dart';
 import 'xl_remote_view.dart';
 import 'xl_screen.dart';
@@ -1103,6 +1104,28 @@ class _LanDialogState extends State<_LanDialog> {
                               },
                         icon: const Icon(Icons.bolt, size: 18),
                         label: const Text('Live Play · fast skin UI'),
+                      ),
+                    ],
+                    if (_device != null && activeSession != null) ...[
+                      SizedBox(height: tokens.spaceSm),
+                      OutlinedButton.icon(
+                        onPressed: _busy
+                            ? null
+                            : () {
+                                final session = activeSession!;
+                                final navigator = Navigator.of(context);
+                                navigator.pop();
+                                navigator.push(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) => MpcFileBrowserScreen(
+                                      endpoint: session.address.endpoint,
+                                      deviceTitle: session.displayName,
+                                    ),
+                                  ),
+                                );
+                              },
+                        icon: const Icon(Icons.folder_outlined, size: 18),
+                        label: const Text('File Commander'),
                       ),
                     ],
                     if (_target case final target?) ...[

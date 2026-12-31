@@ -435,6 +435,63 @@ if test -r /proc/asound/seq/clients; then head -n 40 /proc/asound/seq/clients; f
 
   Future<SftpClient> openSftp() => _client.sftp().timeout(const Duration(seconds: 15));
 
+  /// Streams [data] into the stdin of [command] without buffering the whole
+  /// payload. Completes when the remote command exits with status 0.
+  Future<void> streamToRemote(
+    String command,
+    Stream<List<int>> data, {
+    Duration finishTimeout = const Duration(minutes: 2),
+  }) async {
+    final session = await _client.execute(command).timeout(const Duration(seconds: 15));
+    final errors = BytesBuilder(copy: false);
+    final errSub = session.stderr.listen((chunk) {
+      if (errors.length + chunk.length <= 2048) errors.add(chunk);
+    });
+    unawaited(session.stdout.drain<void>());
+    try {
+      await session.stdin.addStream(data.map(Uint8List.fromList));
+      await session.stdin.close();
+      await session.done.timeout(finishTimeout);
+      if (session.exitCode != 0) {
+        final text = utf8.decode(errors.takeBytes(), allowMalformed: true).trim();
+        throw CoreError(text.isEmpty ? 'The MPC refused the write.' : text);
+      }
+    } finally {
+      session.close();
+      await errSub.cancel();
+    }
+  }
+
+  /// Streams the stdout of [command] into [sink]. [isCancelled] is polled for
+  /// every chunk; [onBytes] receives the size of each chunk.
+  Future<void> streamFromRemote(
+    String command,
+    StreamSink<List<int>> sink, {
+    bool Function()? isCancelled,
+    void Function(int bytes)? onBytes,
+  }) async {
+    final session = await _client.execute(command).timeout(const Duration(seconds: 15));
+    final errors = BytesBuilder(copy: false);
+    final errSub = session.stderr.listen((chunk) {
+      if (errors.length + chunk.length <= 2048) errors.add(chunk);
+    });
+    try {
+      await for (final chunk in session.stdout) {
+        if (isCancelled?.call() ?? false) throw const CoreError('Transfer cancelled.');
+        sink.add(chunk);
+        onBytes?.call(chunk.length);
+      }
+      await session.done;
+      if (session.exitCode != 0) {
+        final text = utf8.decode(errors.takeBytes(), allowMalformed: true).trim();
+        throw CoreError(text.isEmpty ? 'The MPC could not read the file.' : text);
+      }
+    } finally {
+      session.close();
+      await errSub.cancel();
+    }
+  }
+
   Future<Uint8List> runShell(
     String command, {
     Uint8List? input,
