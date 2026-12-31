@@ -166,6 +166,14 @@ class _OnboardingDialogState extends State<_OnboardingDialog> {
     }
   }
 
+  /// Once a hardware MPC has been added, the setup is done: close the wizard
+  /// so the user lands on the main screen instead of back on this step.
+  Future<void> _addMpc() async {
+    final before = _mpcCount;
+    await _runAction(widget.onAddMpc!);
+    if (mounted && _mpcCount > before) Navigator.of(context).pop();
+  }
+
   String get _stepTitle => switch (_step) {
     0 => 'Connect MPC & GitHub (Optional)',
     1 => 'Connect an AI Agent (Optional)',
@@ -241,7 +249,7 @@ class _OnboardingDialogState extends State<_OnboardingDialog> {
             mpcCount: _mpcCount,
             gitHubCount: _gitHubCount,
             busy: _busyAction,
-            onAddMpc: widget.onAddMpc == null ? null : () => _runAction(widget.onAddMpc!),
+            onAddMpc: widget.onAddMpc == null ? null : _addMpc,
             onAddGitHub: widget.onAddGitHub == null
                 ? null
                 : () => _runAction(widget.onAddGitHub!),
