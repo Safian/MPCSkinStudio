@@ -58,4 +58,6 @@ The kit has one look per control kind so far.
 
 ## In the app
 
+Parts are also added by hand: `Add element` and `Library` in the scene editor use [scene_insert.dart](../../app/lib/core/scene/scene_insert.dart). The new element gets the next free `<kind>-<n>` id, a control is bound to the chosen parameter, and the addition is a scene version like any other edit.
+
 A picked proposal becomes a normal project: the rendered files in `<id>/skin/`, and beside it `scene.json` (the source) and `scene-studio.json` (versions, conversation and the revision of the last render). The skin files are rewritten when the scene editor is left or exports. If they were changed elsewhere, such as in the classic editor, opening the project asks which one to keep. The screens are in [app/lib/features/skin_studio](../../app/lib/features/skin_studio); they draw with [scene_layers.dart](../../app/lib/scene/scene_layers.dart), one cached picture per element.

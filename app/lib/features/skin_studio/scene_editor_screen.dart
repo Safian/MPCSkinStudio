@@ -16,6 +16,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../ai_provider.dart';
 import '../../core/parameter_catalogue.dart';
 import '../../core/scene/scene.dart';
+import '../../core/scene/scene_insert.dart';
 import '../../document.dart';
 import '../../parameter_settings.dart';
 import '../../platform/platform_info.dart';
@@ -27,6 +28,7 @@ import '../../tool_bridge.dart';
 import '../../widgets/app_menu.dart';
 import '../../widgets/page_header.dart' show StatusChip;
 
+import 'scene_library.dart';
 import 'scene_project.dart';
 import 'scene_view.dart';
 import 'studio_parts.dart';
@@ -156,6 +158,37 @@ class _SceneEditorScreenState extends ConsumerState<SceneEditorScreen> {
     if (_lookFields.contains(field) && mounted) {
       setState(() => _spread = (id: e.id, look: {field: value}));
     }
+  }
+
+  /// Adds a part of the kit to the shown screen; a control asks for its parameter first.
+  Future<void> _add(String kind, {String material = 'paint.black'}) async {
+    if (_busy != null || _saving) return;
+    SceneParameter? parameter;
+    if (sceneKindNeedsParameter(kind)) {
+      if (scene.parameters.isEmpty) {
+        setState(() => _error = 'This skin has no plugin parameters, so it cannot take controls.');
+        return;
+      }
+      parameter = await showSceneParameterPicker(context, scene, {
+        for (final e in scene.pages[_page].elements)
+          if (e.data['param'] case final String id) id,
+      });
+      if (parameter == null || !mounted) return;
+    }
+    String? id;
+    await _change('Add ${sceneKindName(kind)}', (source) {
+      id = insertElement(source, _page, kind, parameter: parameter, material: material);
+    });
+    // Adjust is the mode that moves the new part to its place.
+    if (mounted && _element(id) != null) {
+      _setMode(_Mode.adjust);
+      setState(() => _selectedId = id);
+    }
+  }
+
+  Future<void> _library() async {
+    final part = await showSceneLibrary(context, scene, project.schema);
+    if (part != null && mounted) await _add(part.kind, material: part.material);
   }
 
   Future<void> _setQLink(SceneElement e, int? slot) async {
@@ -353,6 +386,7 @@ class _SceneEditorScreenState extends ConsumerState<SceneEditorScreen> {
   );
 
   List<(String, VoidCallback)> get _moreActions => [
+    ('Library…', () => unawaited(_library())),
     ('Open in classic editor', () => unawaited(_leave(SceneEditorExit.classic))),
     ('Review layout', () => unawaited(_showReview())),
   ];
@@ -757,15 +791,7 @@ class _SceneEditorScreenState extends ConsumerState<SceneEditorScreen> {
         _field(e, 'Colour', 'color', e.data['color'] as String? ?? r'$ink', (t) => t),
       if (e.kind == 'plate')
         _choice('Material', e.string('material'), {
-          for (final m in const [
-            'wood.walnut',
-            'paint.olive-hammer',
-            'paint.black',
-            'metal.champagne',
-            'metal.gunmetal',
-            'solid.dark',
-          ])
-            m: m,
+          for (final m in sceneMaterials) m: m,
         }, (value) => unawaited(_set(e, 'material', value))),
       if (parameter != null)
         _choice('Parameter', parameter.id, {
@@ -822,7 +848,44 @@ class _SceneEditorScreenState extends ConsumerState<SceneEditorScreen> {
     ];
   }
 
-  Widget _inspector() {
+  Widget _inspector() => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Expanded(child: _propertyList()),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(14, 8, 14, 14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            MenuAnchor(
+              builder: (_, controller, _) => OutlinedButton.icon(
+                onPressed: _busy == null && !_saving
+                    ? () => controller.isOpen ? controller.close() : controller.open()
+                    : null,
+                icon: const Icon(Icons.add, size: 16),
+                label: const Text('Add element'),
+              ),
+              menuChildren: [
+                for (final kind in sceneKinds)
+                  MenuItemButton(
+                    onPressed: () => unawaited(_add(kind)),
+                    child: Text(sceneKindName(kind)),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              onPressed: _busy == null && !_saving ? () => unawaited(_library()) : null,
+              icon: const Icon(Icons.widgets_outlined, size: 16),
+              label: const Text('Library'),
+            ),
+          ],
+        ),
+      ),
+    ],
+  );
+
+  Widget _propertyList() {
     final tokens = context.studio;
     return ListView(
       padding: const EdgeInsets.all(14),
