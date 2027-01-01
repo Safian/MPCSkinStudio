@@ -73,6 +73,7 @@ class _SceneEditorScreenState extends ConsumerState<SceneEditorScreen> {
   Scene get scene => project.scene;
 
   final _input = TextEditingController();
+  final _chatScroll = ScrollController();
   _Mode _mode = _Mode.point;
   int _page = 0;
   String? _selectedId;
@@ -116,6 +117,7 @@ class _SceneEditorScreenState extends ConsumerState<SceneEditorScreen> {
   void dispose() {
     _provider?.cancel();
     _input.dispose();
+    _chatScroll.dispose();
     _changes.dispose();
     super.dispose();
   }
@@ -262,6 +264,8 @@ class _SceneEditorScreenState extends ConsumerState<SceneEditorScreen> {
       );
       _input.clear();
     });
+    // Back to the newest words, when an earlier part of the conversation was shown.
+    if (_chatScroll.hasClients) _chatScroll.jumpTo(0);
     try {
       final provider = await sceneDesigner(ref.read(documentProvider).aiBudget);
       if (!live()) return;
@@ -689,6 +693,18 @@ class _SceneEditorScreenState extends ConsumerState<SceneEditorScreen> {
     ];
   }
 
+  /// Starts at the top of its space and, once longer than it, stays with the newest message.
+  Widget _chat(EdgeInsets padding) => Align(
+    alignment: Alignment.topCenter,
+    child: ListView(
+      controller: _chatScroll,
+      reverse: true,
+      shrinkWrap: true,
+      padding: padding,
+      children: _conversation().reversed.toList(),
+    ),
+  );
+
   Widget _prompt() {
     final target = _element(_selectedId);
     return Column(
@@ -1043,13 +1059,7 @@ class _SceneEditorScreenState extends ConsumerState<SceneEditorScreen> {
             textAlign: TextAlign.center,
             style: tokens.caption,
           ),
-          Expanded(
-            child: ListView(
-              reverse: true,
-              padding: const EdgeInsets.all(12),
-              children: _conversation().reversed.toList(),
-            ),
-          ),
+          Expanded(child: _chat(const EdgeInsets.all(12))),
           Padding(padding: const EdgeInsets.all(12), child: _prompt()),
         ],
       );
@@ -1062,13 +1072,7 @@ class _SceneEditorScreenState extends ConsumerState<SceneEditorScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Expanded(
-                child: ListView(
-                  reverse: true,
-                  padding: const EdgeInsets.all(14),
-                  children: _conversation().reversed.toList(),
-                ),
-              ),
+              Expanded(child: _chat(const EdgeInsets.all(14))),
               Padding(padding: const EdgeInsets.all(12), child: _prompt()),
             ],
           ),

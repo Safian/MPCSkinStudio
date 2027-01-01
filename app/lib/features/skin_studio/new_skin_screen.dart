@@ -53,6 +53,7 @@ class _NewSkinScreenState extends ConsumerState<NewSkinScreen> {
   late ParameterCatalogue? _catalogue = _catalogues.firstOrNull;
   final _request = TextEditingController();
   final _more = TextEditingController();
+  final _chatScroll = ScrollController();
 
   _Step _step = _Step.request;
   SceneDecisions? _decisions;
@@ -91,6 +92,7 @@ class _NewSkinScreenState extends ConsumerState<NewSkinScreen> {
     _provider?.cancel();
     _request.dispose();
     _more.dispose();
+    _chatScroll.dispose();
     super.dispose();
   }
 
@@ -194,6 +196,13 @@ class _NewSkinScreenState extends ConsumerState<NewSkinScreen> {
     });
   }
 
+  /// The conversation starts at the top; once it is longer than the column, the newest words stay in view.
+  void _showNewest() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (mounted && _chatScroll.hasClients) {
+      _chatScroll.jumpTo(_chatScroll.position.maxScrollExtent);
+    }
+  });
+
   /// "B, with the knobs from A": the first named variant changes and borrows from the second.
   Future<void> _mix() async {
     final text = _more.text.trim();
@@ -210,6 +219,7 @@ class _NewSkinScreenState extends ConsumerState<NewSkinScreen> {
       _said.add((mine: true, text: text));
       _more.clear();
     });
+    _showNewest();
     await _ask('Mixing…', (agent, live) async {
       final proposal = await agent.refine(
         _brief,
@@ -226,6 +236,7 @@ class _NewSkinScreenState extends ConsumerState<NewSkinScreen> {
         _selected = _variants.length - 1;
       });
     });
+    if (mounted) _showNewest();
   }
 
   Future<void> _use(int index) async {
@@ -589,6 +600,7 @@ class _NewSkinScreenState extends ConsumerState<NewSkinScreen> {
       children: [
         Expanded(
           child: ListView(
+            controller: _chatScroll,
             padding: const EdgeInsets.all(16),
             children: [
               ...content,
@@ -658,6 +670,7 @@ class _NewSkinScreenState extends ConsumerState<NewSkinScreen> {
               setState(() {
                 _answers[_ownWords] = [?_answers[_ownWords], text].join('\n');
                 _more.clear();
+                _showNewest();
               });
             },
           ),
