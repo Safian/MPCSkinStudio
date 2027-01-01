@@ -21,6 +21,7 @@ void main() {
 
   tearDown(() {
     StudioVault.vaultFileOverride = null;
+    StudioVault.secureStoreOverride = null;
     if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
   });
 
@@ -86,5 +87,22 @@ void main() {
       () => StudioVault.importBackupJson('{"format":"wrong","entries":{}}'),
       throwsFormatException,
     );
+  });
+
+  test('secrets move from the file to the secure store and settings stay', () async {
+    const password = 'studio.mpc-credentials.10.0.0.2:22.root';
+    await StudioVault.write(password, 'secret');
+    await StudioVault.write('studio.onboarding.v1', 'true');
+    expect(File(vaultPath).readAsStringSync(), contains('secret'));
+
+    StudioVault.secureStoreOverride = true;
+    expect(await StudioVault.read(password), 'secret');
+    expect(File(vaultPath).readAsStringSync(), isNot(contains('secret')));
+    expect(File(vaultPath).readAsStringSync(), contains('studio.onboarding.v1'));
+    expect(await const FlutterSecureStorage().read(key: password), 'secret');
+    expect(await StudioVault.readAll(), containsPair(password, 'secret'));
+
+    await StudioVault.delete(password);
+    expect(await StudioVault.read(password), isNull);
   });
 }

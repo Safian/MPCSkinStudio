@@ -76,7 +76,7 @@ Future<List<MpcFileEntry>> searchMpcDirectory(
 
 Future<MpcFileEntry?> statMpcEntry(String endpoint, String remotePath) async => null;
 
-Future<bool> checkMpcOpenFile(String endpoint, String remotePath) async => false;
+Future<Set<String>> checkMpcOpenFiles(String endpoint, List<String> paths) async => const {};
 
 Future<void> createMpcDirectory(String endpoint, String parentDir, String folderName) async =>
     throw UnsupportedError(_unsupported);
@@ -111,6 +111,7 @@ Future<int> uploadLocalPathsToMpc({
   required String endpoint,
   required String targetDir,
   required List<String> localPaths,
+  Future<void> Function(String source)? checkSource,
   MpcProgressCallback? onProgress,
   BatchCancelToken? cancelToken,
 }) async => throw UnsupportedError(_unsupported);
@@ -135,8 +136,10 @@ Future<int> downloadMpcEntriesToLocal({
   required String endpoint,
   required List<MpcFileEntry> entries,
   required String destinationDir,
+  Future<void> Function(String target)? checkTarget,
   MpcProgressCallback? onProgress,
   BatchCancelToken? cancelToken,
+  bool requireComplete = false,
 }) async => throw UnsupportedError(_unsupported);
 
 Future<int> downloadMpcEntriesForSharing({

@@ -16,7 +16,7 @@ import 'document_test.dart' show FakeBridge, GpuBridge;
 import 'package:tuiskindeck/canvas.dart';
 
 void main() {
-  testWidgets('startup shows projects and opens the Add project menu', (tester) async {
+  testWidgets('startup opens the shell and Skins offers the Add project menu', (tester) async {
     FlutterSecureStorage.setMockInitialValues({});
     await tester.pumpWidget(
       ProviderScope(
@@ -24,17 +24,25 @@ void main() {
         child: const StudioApp(),
       ),
     );
-    await tester.pumpAndSettle();
-    expect(find.text('TUISkinDeck'), findsOneWidget);
-    expect(find.text('Projects'), findsOneWidget);
+    // The Devices tab scans the LAN with a spinner, so the tree never settles there.
+    Future<void> frames() async {
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    await frames();
+    expect(find.text('TUISkinDeck'), findsWidgets);
     expect(find.byTooltip('Dismiss'), findsNothing);
     await tester.tap(find.byTooltip('Close'));
-    await tester.pumpAndSettle();
+    await frames();
+    await tester.tap(find.text('Skins').first);
+    await frames();
     await tester.runAsync(() async {
       await tester.tap(find.text('New / Import'));
       await Future<void>.delayed(const Duration(milliseconds: 50));
     });
-    await tester.pumpAndSettle();
+    await frames();
     expect(find.text('New empty skin'), findsOneWidget);
     expect(find.text('ZIP'), findsOneWidget);
   });

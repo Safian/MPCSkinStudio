@@ -115,7 +115,7 @@ def check_online(url: str, timeout: float):
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--root", default=str(Path(__file__).resolve().parent.parent))
+    ap.add_argument("--root", default=str(Path(__file__).resolve().parents[2]))
     ap.add_argument("--self", dest="own", help="OWNER/REPO that DIR is published as")
     ap.add_argument("--pending-tag", help="release tag of --self being prepared; its download and tag links do not exist yet")
     ap.add_argument("--private", action="append", default=[], help="OWNER/REPO that must not be linked")

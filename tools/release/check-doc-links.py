@@ -7,7 +7,7 @@ Lists the relative links and image references of the tracked *.md files (inline 
 Checks for raw HTML tags and comments in docs/usermanual Markdown.
 Absolute URLs and `mailto:` are skipped; a `#fragment` that points into a Markdown file (the same file for a pure `#anchor`) must be an `<a id>` of it or the anchor of one of its
 headings (a `#L12` line anchor is not checked; the GitHub rule: lower case, punctuation dropped, spaces to hyphens, a repeated heading numbered); a `?query` is ignored; links inside code fences and
-inline code are skipped. DIR is the repository root (default: the parent of scripts/); only files `git ls-files` tracks are read.
+inline code are skipped. DIR is the repository root (default: the repository root); only files `git ls-files` tracks are read.
 Prints the file and line for each issue and exits 1 if it finds any.
 """
 import argparse
@@ -90,7 +90,7 @@ def markdown_issues(root: Path):
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Check relative Markdown links and raw HTML in the user manual.")
-    parser.add_argument("--root", default=str(Path(__file__).resolve().parent.parent), help="repository root (default: the parent of scripts/)")
+    parser.add_argument("--root", default=str(Path(__file__).resolve().parents[2]), help="repository root (default: the repository root)")
     args = parser.parse_args()
     broken, raw_html = markdown_issues(Path(args.root).resolve())
     for entry in broken + raw_html:

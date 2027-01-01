@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Safian Szabolcs
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'dart:async' show unawaited;
-import 'dart:math' show Random, max;
+import 'dart:math' show Random, max, min;
 
 import 'mpc/lan_stub.dart' if (dart.library.io) 'mpc/lan_dialog.dart' as lan;
 import 'mpc/mpc_tab_sync_stub.dart' if (dart.library.io) 'mpc/mpc_tab_sync.dart';
@@ -207,6 +207,26 @@ class StudioDocument extends ChangeNotifier {
 
   /// Editor-only: locked layers are skipped by canvas clicks, so they cannot be dragged by accident.
   Set<String> get lockedLayers => _locked.putIfAbsent(_page, () => <String>{});
+  _LayerState _layerState() => (
+    hidden: {for (final e in _hidden.entries) e.key: Set.of(e.value)},
+    locked: {for (final e in _locked.entries) e.key: Set.of(e.value)},
+  );
+
+  void _useLayerState(_LayerState state) {
+    _hidden
+      ..clear()
+      ..addAll({for (final e in state.hidden.entries) e.key: Set.of(e.value)});
+    _locked
+      ..clear()
+      ..addAll({for (final e in state.locked.entries) e.key: Set.of(e.value)});
+  }
+
+  void _forgetLayers() {
+    _hidden.clear();
+    _locked.clear();
+    _timeline.forgetLayerMoves();
+  }
+
   void setLayersHidden(Iterable<String> ids, bool hidden) {
     final set = hiddenLayers;
     var changed = false;
@@ -320,6 +340,9 @@ class StudioDocument extends ChangeNotifier {
       ),
   ];
   Future<void> jumpToHistory(int index) => _timeline.jumpTo(index);
+
+  @visibleForTesting
+  Future<void> limitHistory(int steps) => _timeline.prune(limit: steps);
   List<Json> get screens => (inspection?['screens'] as List? ?? []).cast<Json>();
   List<Json> get nodes => (projection?['nodes'] as List? ?? []).cast<Json>();
   Json? get selected {
@@ -337,6 +360,16 @@ class StudioDocument extends ChangeNotifier {
   bool get allSelectedEditable =>
       selectedIds.isNotEmpty && editableSelection.length == selectedIds.length;
 
+  Future<void> _noteUnsaved() async {
+    final project = activeProject, current = source;
+    if (project == null || current == null || !needsSave) return;
+    try {
+      await _undoFolders.noteUnsaved(current, (project['name'] as String?) ?? 'Skin');
+    } catch (e) {
+      StudioLog.warn('error', 'Could not record the unsaved edits: $e');
+    }
+  }
+
   Future<void> _run(Future<void> Function() action, {String? label, bool blocking = false}) async {
     if (busy || _disposed) return;
     busy = true;
@@ -349,6 +382,7 @@ class StudioDocument extends ChangeNotifier {
     try {
       if (activeProject != null) _undoFolders.markSaved(false);
       await action();
+      if (_timeline.entries.isNotEmpty) await _timeline.prune();
       if (_timeline.workspace != null) await _timeline.checkpoint();
       final savedBefore = _timeline.savedSource;
       await _timeline.autosave();
@@ -364,6 +398,7 @@ class StudioDocument extends ChangeNotifier {
         error: e,
       );
     } finally {
+      await _noteUnsaved();
       if (taskId != null) {
         studioOrchestrator.observer?.onTaskFinished(taskId);
       }
@@ -462,8 +497,7 @@ class StudioDocument extends ChangeNotifier {
     _timeline.savedSource = null;
     _timeline.savedRevision = null;
     _timeline.labels.clear();
-    _hidden.clear();
-    _locked.clear();
+    _forgetLayers();
   }
 
   final _feed = PluginFeed();

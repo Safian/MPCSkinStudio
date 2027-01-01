@@ -6,7 +6,6 @@ import 'dart:io';
 
 import 'package:archive/archive.dart';
 import 'package:archive/archive_io.dart' show ZipFileEncoder;
-import 'package:dartssh2/dartssh2.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart' show compute, Uint8List;
 import 'package:material_ui/material_ui.dart';
@@ -26,7 +25,7 @@ import 'xl_remote_view.dart';
 
 export 'mpc_file_transport.dart'
     show
-        checkMpcOpenFile,
+        checkMpcOpenFiles,
         copyMpcEntries,
         createMpcDirectory,
         deleteMpcEntries,
@@ -254,8 +253,7 @@ Future<BatchRunProgress> batchProcessSamples({
   required BatchCancelToken cancelToken,
   void Function(BatchRunProgress)? onProgress,
 }) async {
-  final device = _requireDevice(endpoint);
-  final sftp = await device.openSftp();
+  _requireDevice(endpoint);
   final outcomes = <String, BatchItemOutcome>{};
   var completed = 0;
   var succeeded = 0;
@@ -273,6 +271,8 @@ Future<BatchRunProgress> batchProcessSamples({
     cancelled: cancelled,
   );
 
+  final work = await Directory.systemTemp.createTemp('tuiskindeck_batch_');
+  final workFile = p.join(work.path, 'sample.wav');
   try {
     for (final sample in samples) {
       if (cancelToken.isCancelled) {
@@ -289,13 +289,7 @@ Future<BatchRunProgress> batchProcessSamples({
       onProgress?.call(snapshot(sample.name));
 
       try {
-        final Uint8List originalBytes;
-        final readHandle = await sftp.open(sample.remotePath);
-        try {
-          originalBytes = await readHandle.readBytes();
-        } finally {
-          await readHandle.close();
-        }
+        final originalBytes = await _readSample(endpoint, sample, workFile);
 
         final result = await compute(_runWavOpsIsolate, (originalBytes, ops));
         if (!result.modified) {
@@ -310,31 +304,12 @@ Future<BatchRunProgress> batchProcessSamples({
           continue;
         }
 
-        final tmpPath = '${sample.remotePath}.tuiskindeck.tmp';
-        try {
-          final writeHandle = await sftp.open(
-            tmpPath,
-            mode:
-                SftpFileOpenMode.create |
-                SftpFileOpenMode.write |
-                SftpFileOpenMode.truncate,
-          );
-          try {
-            await writeHandle.writeBytes(result.bytes);
-          } finally {
-            await writeHandle.close();
-          }
-          await device.runShell(
-            'mv -f ${_quote(tmpPath)} ${_quote(sample.remotePath)}',
-            limit: 4096,
-            operationTimeout: const Duration(seconds: 20),
-          );
-        } catch (error) {
-          try {
-            await sftp.remove(tmpPath);
-          } catch (_) {}
-          rethrow;
-        }
+        await File(workFile).writeAsBytes(result.bytes, flush: true);
+        await transport.uploadLocalFileToMpc(
+          endpoint: endpoint,
+          localPath: workFile,
+          remotePath: sample.remotePath,
+        );
 
         succeeded++;
         completed++;
@@ -359,7 +334,7 @@ Future<BatchRunProgress> batchProcessSamples({
     onProgress?.call(finalProgress);
     return finalProgress;
   } finally {
-    sftp.close();
+    await _deleteQuietly(work);
   }
 }
 
@@ -371,8 +346,7 @@ Future<BatchRunProgress> exportProjectSamples({
   required BatchCancelToken cancelToken,
   void Function(BatchRunProgress)? onProgress,
 }) async {
-  final device = _requireDevice(endpoint);
-  final sftp = await device.openSftp();
+  _requireDevice(endpoint);
   final outcomes = <String, BatchItemOutcome>{};
   var completed = 0;
   var succeeded = 0;
@@ -407,6 +381,8 @@ Future<BatchRunProgress> exportProjectSamples({
     return '${stem}_$n$ext';
   }
 
+  final work = await Directory.systemTemp.createTemp('tuiskindeck_export_');
+  final workFile = p.join(work.path, 'sample.wav');
   try {
     for (final sample in samples) {
       if (cancelToken.isCancelled) {
@@ -417,13 +393,7 @@ Future<BatchRunProgress> exportProjectSamples({
 
       onProgress?.call(snapshot(sample.name));
       try {
-        final Uint8List bytes;
-        final handle = await sftp.open(sample.remotePath);
-        try {
-          bytes = await handle.readBytes();
-        } finally {
-          await handle.close();
-        }
+        final bytes = await _readSample(endpoint, sample, workFile);
 
         final outName = uniqueName(sample.relativePath);
         if (destinationDir != null) {
@@ -466,7 +436,30 @@ Future<BatchRunProgress> exportProjectSamples({
     onProgress?.call(finalProgress);
     return finalProgress;
   } finally {
-    sftp.close();
+    await _deleteQuietly(work);
+  }
+}
+
+Future<Uint8List> _readSample(String endpoint, MpcRemoteSample sample, String workFile) async {
+  await transport.downloadMpcFileToLocal(
+    endpoint: endpoint,
+    entry: MpcFileEntry(
+      name: sample.name,
+      remotePath: sample.remotePath,
+      isDirectory: false,
+      sizeBytes: sample.sizeBytes,
+      modifiedEpochSec: sample.modifiedEpochSec,
+    ),
+    localPath: workFile,
+  );
+  return File(workFile).readAsBytes();
+}
+
+Future<void> _deleteQuietly(Directory directory) async {
+  try {
+    await directory.delete(recursive: true);
+  } catch (_) {
+    // Best-effort temporary file cleanup.
   }
 }
 
