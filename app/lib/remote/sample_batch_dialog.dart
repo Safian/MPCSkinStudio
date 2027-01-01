@@ -61,6 +61,10 @@ class _SampleBatchDialogState extends State<_SampleBatchDialog> {
   int _noteOctave = 3; // C3
   String _keyScale = ''; // '', 'major', or 'minor'
 
+  // Existing metadata from the sample (pre-filled like on MPC)
+  bool _loadingInfo = false;
+  WavFormatInfo? _existingInfo;
+
   // Execution state
   bool _running = false;
   bool _finished = false;
@@ -70,6 +74,42 @@ class _SampleBatchDialogState extends State<_SampleBatchDialog> {
 
   static const _gainQuickPills = [-6.0, -3.0, 3.0, 6.0];
   static const _noteNames = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+
+  @override
+  void initState() {
+    super.initState();
+    if (_isSingleSample) {
+      unawaited(_loadExistingMetadata());
+    }
+  }
+
+  Future<void> _loadExistingMetadata() async {
+    setState(() => _loadingInfo = true);
+    final info = await remote_mpc.inspectMpcWavInfo(widget.endpoint, widget.samples.first);
+    if (!mounted) return;
+    setState(() {
+      _loadingInfo = false;
+      _existingInfo = info;
+      if (info != null) {
+        if (info.bpm != null && info.bpm! > 0) {
+          _bpmController.text = info.bpm!.toStringAsFixed(1);
+          _autoDetectBpm = false;
+        }
+        if (info.rootNote != null) {
+          final clamped = info.rootNote!.clamp(0, 127);
+          _notePitchClass = clamped % 12;
+          _noteOctave = ((clamped ~/ 12) - 2).clamp(-2, 8);
+          final lowerKey = (info.keyLabel ?? '').toLowerCase();
+          if (lowerKey.contains('minor') || RegExp(r'\bm\b').hasMatch(lowerKey)) {
+            _keyScale = 'minor';
+          } else if (lowerKey.contains('major') || lowerKey.contains('maj')) {
+            _keyScale = 'major';
+          }
+          _autoDetectKey = false;
+        }
+      }
+    });
+  }
 
   @override
   void dispose() {
@@ -253,6 +293,10 @@ class _SampleBatchDialogState extends State<_SampleBatchDialog> {
             ],
           ),
           SizedBox(height: tokens.spaceMd),
+          if (_isSingleSample && (_loadingInfo || _existingInfo != null)) ...[
+            _buildExistingInfoStrip(tokens),
+            SizedBox(height: tokens.spaceMd),
+          ],
           _buildFunctionGrid(tokens),
           SizedBox(height: tokens.spaceMd),
           Container(
@@ -266,6 +310,71 @@ class _SampleBatchDialogState extends State<_SampleBatchDialog> {
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildExistingInfoStrip(StudioTokens tokens) {
+    if (_loadingInfo) {
+      return Row(
+        children: [
+          const SizedBox(
+            width: 12,
+            height: 12,
+            child: CircularProgressIndicator(strokeWidth: 1.8),
+          ),
+          SizedBox(width: tokens.spaceSm),
+          Text(
+            'Reading sample info…',
+            style: tokens.caption.copyWith(color: tokens.textMuted),
+          ),
+        ],
+      );
+    }
+    final info = _existingInfo;
+    if (info == null) return const SizedBox.shrink();
+    final chips = <String>[];
+    if (info.bpm != null && info.bpm! > 0) {
+      chips.add('${info.bpm!.toStringAsFixed(1)} BPM');
+    }
+    if (info.rootNote != null) {
+      final note = info.rootNote!.clamp(0, 127);
+      final name = '${_noteNames[note % 12]}${(note ~/ 12) - 2}';
+      final lowerKey = (info.keyLabel ?? '').toLowerCase();
+      final scale = lowerKey.contains('minor')
+          ? ' Minor'
+          : (lowerKey.contains('major') ? ' Major' : '');
+      chips.add('$name$scale');
+    }
+    if (info.sampleRate > 0) {
+      final khz = (info.sampleRate / 1000.0);
+      final khzStr = khz == khz.roundToDouble()
+          ? '${khz.toInt()} kHz'
+          : '${khz.toStringAsFixed(1)} kHz';
+      chips.add('$khzStr · ${info.bitsPerSample}-bit');
+    }
+    if (chips.isEmpty) return const SizedBox.shrink();
+    return Wrap(
+      spacing: tokens.spaceXs,
+      runSpacing: tokens.spaceXs,
+      children: [
+        for (final label in chips)
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+            decoration: BoxDecoration(
+              color: tokens.surface2,
+              borderRadius: BorderRadius.circular(tokens.radiusPill),
+              border: Border.all(color: tokens.borderSubtle),
+            ),
+            child: Text(
+              label,
+              style: tokens.caption.copyWith(
+                color: tokens.textSecondary,
+                fontWeight: FontWeight.w600,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ),
+      ],
     );
   }
 

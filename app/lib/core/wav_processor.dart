@@ -14,6 +14,7 @@ class WavFormatInfo {
     required this.frameCount,
     this.bpm,
     this.rootNote,
+    this.keyLabel,
   });
 
   /// 1 = PCM, 3 = IEEE Float.
@@ -24,6 +25,7 @@ class WavFormatInfo {
   final int frameCount;
   final double? bpm;
   final int? rootNote;
+  final String? keyLabel;
 
   double get durationSeconds => sampleRate > 0 ? frameCount / sampleRate : 0.0;
 }
@@ -57,6 +59,7 @@ class WavFile {
     int? dataByteLength;
     double? bpm;
     int? rootNote;
+    String? keyLabel;
 
     var offset = 12;
     final view = ByteData.sublistView(bytes);
@@ -115,9 +118,15 @@ class WavFile {
           }
         }
         final ikeyBytes = infoSubchunks['IKEY'];
-        if (rootNote == null && ikeyBytes != null) {
-          final parsed = parseMusicalKeyToMidiNote(_decodeCString(ikeyBytes));
-          if (parsed != null) rootNote = parsed;
+        if (ikeyBytes != null) {
+          final decodedKey = _decodeCString(ikeyBytes).trim();
+          if (decodedKey.isNotEmpty) {
+            keyLabel ??= decodedKey;
+            if (rootNote == null) {
+              final parsed = parseMusicalKeyToMidiNote(decodedKey);
+              if (parsed != null) rootNote = parsed;
+            }
+          }
         }
       }
 
@@ -157,6 +166,7 @@ class WavFile {
         frameCount: frameCount,
         bpm: bpm,
         rootNote: rootNote,
+        keyLabel: keyLabel,
       ),
       chunks: chunks,
     );

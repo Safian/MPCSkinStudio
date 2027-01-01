@@ -572,3 +572,27 @@ Future<String> prepareMpcPreviewFile({
   );
   return path;
 }
+
+/// Best-effort read of an existing MPC WAV file's format, BPM, and Root Note
+/// metadata (reusing the preview cache so repeated opens are instant).
+Future<WavFormatInfo?> inspectMpcWavInfo(String endpoint, MpcRemoteSample sample) async {
+  const maxInspectBytes = 32 * 1024 * 1024;
+  if (sample.sizeBytes > maxInspectBytes) return null;
+  try {
+    final stat = await transport.statMpcEntry(endpoint, sample.remotePath);
+    if (stat != null && stat.sizeBytes > maxInspectBytes) return null;
+    final entry = stat ??
+        MpcFileEntry(
+          name: sample.name,
+          remotePath: sample.remotePath,
+          isDirectory: false,
+          sizeBytes: sample.sizeBytes,
+          modifiedEpochSec: DateTime.now().millisecondsSinceEpoch ~/ 1000,
+        );
+    final localPath = await prepareMpcPreviewFile(endpoint: endpoint, entry: entry);
+    final bytes = await File(localPath).readAsBytes();
+    return WavFile.parse(bytes).info;
+  } catch (_) {
+    return null;
+  }
+}
