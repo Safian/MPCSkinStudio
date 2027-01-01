@@ -43,4 +43,15 @@ final files = await renderScene(scene);           // TUI.json, Q-Links.json, PNG
 final image = await composePreview(scene, files); // one page with preview values
 ```
 
-The kit has one look per control kind so far. The agent flow and the editor screens are not part of this format.
+## Agent
+
+[`SceneAgent`](../../app/lib/core/scene/scene_agent.dart) runs the prompt-to-skin flow without a UI; `sceneAgent(provider)` in [scene_agent_provider.dart](../../app/lib/scene/scene_agent_provider.dart) connects it to the configured provider, budget and cancel.
+
+1. The app asks `SceneDecisions`: the user decides everything, or leaves unknowns to the agent.
+2. `interview(brief)` returns question cards (at most 3, or 10 when the user decides everything). No answer means "You decide".
+3. `variants(brief.answered(…))` streams three proposals; `first: 3` asks for three more.
+4. `refine(brief, scene, instruction, elementId:, other:)` changes a picked scene. The editor keeps earlier texts for undo and versions.
+
+Each reply is parsed, reviewed and sent back for repair, at most twice. One of those rounds shows the model its rendered screen. Parameters always come from the plugin and user fixed Q-Links override the model. A `note` tells the user when a request was advised against.
+
+The kit has one look per control kind so far. The editor screens are not part of this format.
