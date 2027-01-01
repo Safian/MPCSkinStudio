@@ -70,6 +70,50 @@ class StudioTopBar extends StatelessWidget {
   }
 }
 
+/// A toolbar button that shows an icon only, named by its tooltip. [small] is the form for a narrow window.
+class StudioIconButton extends StatelessWidget {
+  const StudioIconButton({
+    super.key,
+    required this.tooltip,
+    required this.icon,
+    required this.onPressed,
+    this.selected = false,
+    this.small = false,
+  });
+
+  final String tooltip;
+  final IconData icon;
+  final VoidCallback? onPressed;
+  final bool selected, small;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.studio;
+    final size = small ? 30.0 : 32.0;
+    return IconButton(
+      tooltip: tooltip,
+      onPressed: onPressed,
+      isSelected: selected,
+      visualDensity: VisualDensity.standard,
+      padding: EdgeInsets.zero,
+      constraints: BoxConstraints.tightFor(width: size, height: size),
+      style: IconButton.styleFrom(
+        minimumSize: Size.square(size),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        foregroundColor: tokens.textPrimary,
+        backgroundColor: selected
+            ? tokens.accentSoft
+            : small
+            ? null
+            : tokens.surface4,
+        side: small ? null : BorderSide(color: tokens.borderSubtle),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(tokens.radiusSm)),
+      ),
+      icon: Icon(icon, size: 18),
+    );
+  }
+}
+
 /// The message field with dictation and Send.
 class StudioPromptField extends StatelessWidget {
   const StudioPromptField({

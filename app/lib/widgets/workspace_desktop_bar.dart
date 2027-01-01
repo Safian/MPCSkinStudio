@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../document.dart';
+import '../features/skin_studio/studio_parts.dart';
 import '../state/document_providers.dart';
 import '../state/workspace_layout_cubit.dart';
 
@@ -67,138 +68,93 @@ class WorkspaceDesktopBar extends ConsumerWidget {
         );
 
     final colours = Theme.of(context).colorScheme;
-    // Text buttons need the room of a desktop window.
-    final icons = MediaQuery.sizeOf(context).width < 1300;
+    final width = MediaQuery.sizeOf(context).width;
+    // Below this the three modes are icons and everything sits closer together.
+    final small = width < 1000;
     Widget icon(String text, IconData shape, VoidCallback? action, {bool selected = false}) =>
-        IconButton(
+        StudioIconButton(
           tooltip: text,
+          icon: shape,
           onPressed: action,
-          isSelected: selected,
-          visualDensity: VisualDensity.compact,
-          constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
-          padding: const EdgeInsets.all(5),
-          icon: Icon(shape, size: 18),
+          selected: selected,
+          small: small,
         );
     Widget tab(String id, IconData symbol) =>
         icon(id, symbol, () => layoutCubit.togglePane(id), selected: layout.pane == id);
-    Widget sep() => Container(
-      width: 1,
-      height: 18,
-      margin: const EdgeInsets.symmetric(horizontal: 6),
-      color: colours.outlineVariant,
-    );
-    Widget mode(String text, IconData shape, VoidCallback? action, {bool selected = false}) {
-      if (icons) return icon(text, shape, action, selected: selected);
-      final style = ButtonStyle(
-        minimumSize: const WidgetStatePropertyAll(Size(0, 30)),
-        padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 10)),
-      );
-      return Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 2),
-        child: selected
-            ? FilledButton(onPressed: action, style: style, child: Text(text))
-            : TextButton(onPressed: action, style: style, child: Text(text)),
-      );
+    Widget mode(
+      String text,
+      String label,
+      IconData shape,
+      VoidCallback? action, {
+      bool selected = false,
+    }) {
+      if (small) return icon(text, shape, action, selected: selected);
+      return selected
+          ? FilledButton(onPressed: action, child: Text(label))
+          : OutlinedButton(onPressed: action, child: Text(label));
     }
 
     final play = busy || projection == null ? null : onPlay;
     final export = busy || source == null ? null : onExport;
-
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: colours.surface,
-        border: Border(bottom: BorderSide(color: colours.outlineVariant)),
-      ),
-      child: SizedBox(
-        height: 46,
-        child: Row(
-          children: [
-            const SizedBox(width: 6),
-            icon('Skins', Icons.arrow_back, busy ? null : onCloseEditor),
-            if (tablet)
-              tab('Screens and library', Icons.view_sidebar_outlined)
-            else ...[
-              if (!layout.sidebarVisible)
-                icon(
-                  'Show navigation',
-                  Icons.view_sidebar_outlined,
-                  () => layoutCubit.setSidebarVisible(true),
-                ),
-              const SizedBox(width: 8),
-            ],
-            Expanded(
-              child: Text(
-                activeProject?['name']?.toString() ?? 'Skin editor',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: colours.onSurface,
-                ),
-              ),
-            ),
-            if (activeProject != null && (tablet || status.needsSave))
-              icon(
-                status.needsSave ? 'Retry save' : 'Saved locally',
-                status.needsSave ? Icons.save_outlined : Icons.check_circle_outline,
-                busy ? null : onSave,
-              )
-            else if (status.needsSave)
-              Tooltip(
-                message: 'Unsaved changes',
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 6),
-                  child: Icon(Icons.circle, size: 8, color: colours.primary),
-                ),
-              ),
-            mode(
-              'Point and comment',
-              Icons.mode_comment_outlined,
-              onPoint,
-              selected: layout.asking,
-            ),
-            mode('Adjust', Icons.open_with, onAdjust, selected: !layout.asking),
-            mode('Play', Icons.play_arrow, play),
-            sep(),
-            if (!generic && projection != null)
-              icon(
-                'Place element',
-                Icons.add_box_outlined,
-                () => layoutCubit.togglePlacing(tablet: tablet),
-              ),
-            icon('Undo', Icons.undo, busy || !status.canUndo ? null : doc.undo),
-            icon('Redo', Icons.redo, busy || !status.canRedo ? null : doc.redo),
-            WorkspaceHistoryButton(compact: icons),
-            if (tablet) ...[
-              sep(),
-              tab('Properties', Icons.tune),
-            ] else if (!layout.inspectorVisible) ...[
-              sep(),
-              icon('Show properties', Icons.tune, () => layoutCubit.setInspectorVisible(true)),
-            ],
-            sep(),
-            syncControls,
-            const SizedBox(width: 4),
-            WorkspaceMpcStatusBadge(compact: tablet, phone: false),
-            menu,
-            const SizedBox(width: 6),
-            if (compactActions)
-              icon('Export', Icons.ios_share, export)
-            else
-              FilledButton.icon(
-                onPressed: export,
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size(0, 30),
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                ),
-                icon: const Icon(Icons.ios_share, size: 16),
-                label: const Text('Export', style: TextStyle(fontSize: 12.5)),
-              ),
-            const SizedBox(width: 10),
-          ],
+    final actions = <Widget>[
+      if (activeProject != null && (tablet || status.needsSave))
+        icon(
+          status.needsSave ? 'Retry save' : 'Saved locally',
+          status.needsSave ? Icons.save_outlined : Icons.check_circle_outline,
+          busy ? null : onSave,
+        )
+      else if (status.needsSave)
+        Tooltip(
+          message: 'Unsaved changes',
+          child: Icon(Icons.circle, size: 8, color: colours.primary),
         ),
-      ),
+      if (tablet)
+        tab('Screens and library', Icons.view_sidebar_outlined)
+      else if (!layout.sidebarVisible)
+        icon(
+          'Show navigation',
+          Icons.view_sidebar_outlined,
+          () => layoutCubit.setSidebarVisible(true),
+        ),
+      if (tablet)
+        tab('Properties', Icons.tune)
+      else if (!layout.inspectorVisible)
+        icon('Show properties', Icons.tune, () => layoutCubit.setInspectorVisible(true)),
+      if (!generic && projection != null)
+        icon(
+          'Place element',
+          Icons.add_box_outlined,
+          () => layoutCubit.togglePlacing(tablet: tablet),
+        ),
+      icon('Undo', Icons.undo, busy || !status.canUndo ? null : doc.undo),
+      icon('Redo', Icons.redo, busy || !status.canRedo ? null : doc.redo),
+      WorkspaceHistoryButton(compact: tablet),
+      syncControls,
+      WorkspaceMpcStatusBadge(compact: tablet, phone: false),
+      menu,
+      if (compactActions)
+        icon('Export', Icons.ios_share, export)
+      else
+        FilledButton(onPressed: export, child: const Text('Export')),
+    ];
+
+    return StudioTopBar(
+      title: activeProject?['name']?.toString() ?? 'Skin editor',
+      onBack: busy ? null : onCloseEditor,
+      center: [
+        mode(
+          'Point and comment',
+          tablet ? 'Point' : 'Point and comment',
+          Icons.mode_comment_outlined,
+          onPoint,
+          selected: layout.asking,
+        ),
+        mode('Adjust', 'Adjust', Icons.open_with, onAdjust, selected: !layout.asking),
+        mode('Play', 'Play', Icons.play_arrow, play),
+      ],
+      actions: [
+        Row(mainAxisSize: MainAxisSize.min, spacing: small ? 0 : 6, children: actions),
+      ],
     );
   }
 }

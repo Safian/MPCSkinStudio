@@ -26,7 +26,6 @@ import 'qlink_selection.dart';
 import 'studio_theme.dart';
 import 'tool_bridge.dart';
 import 'widgets/dropdown_list_panel.dart';
-import 'widgets/studio_chrome.dart';
 
 export 'canvas/canvas_face.dart' show assetImage, canvasPreviewColour, nodeFace;
 export 'canvas/host_widget_painter.dart' show HostWidgetPainter, MeterClip, SpanClip, skinColor;
@@ -247,8 +246,9 @@ class _SkinCanvasState extends State<SkinCanvas> {
     Widget Function(Widget board, Widget? modes, Widget? viewOptions)? phoneChrome,
   ) {
     final darkCanvas = full || Theme.of(context).brightness == Brightness.dark;
-    final board = StudioDotGrid(
-      dark: darkCanvas,
+    final board = ColoredBox(
+      // Graphite beside the side columns, black around a skin that fills the window.
+      color: full ? StudioTokens.darkTokens.canvasBg : context.studio.sidebar,
       child: Column(
         children: [
           if (!full) _header(doc, projection),

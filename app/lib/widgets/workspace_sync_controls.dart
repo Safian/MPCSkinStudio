@@ -292,7 +292,7 @@ class _WorkspaceSyncControlsState extends State<WorkspaceSyncControls> {
       final tip = currentDefault == null
           ? '$dir… (long-press to set default)'
           : '$dir: ${currentDefault.label} (long-press to change)';
-      final showLabel = !widget.compact && currentDefault != null;
+      final showLabel = !widget.compact;
 
       return Tooltip(
         message: tip,
@@ -303,16 +303,13 @@ class _WorkspaceSyncControlsState extends State<WorkspaceSyncControls> {
             borderRadius: BorderRadius.circular(6),
             onTap: busy ? null : () => _handleAction(isPull: isPull, forcePicker: false),
             child: Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: showLabel ? 7 : 6,
-                vertical: widget.compact ? 8 : 5,
-              ),
+              padding: EdgeInsets.symmetric(horizontal: showLabel ? 8 : 5, vertical: 7),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Icon(
                     icon,
-                    size: widget.compact ? 19 : 16,
+                    size: 16,
                     color: busy
                         ? colours.onSurface.withValues(alpha: 0.38)
                         : currentDefault != null
@@ -322,10 +319,10 @@ class _WorkspaceSyncControlsState extends State<WorkspaceSyncControls> {
                   if (showLabel) ...[
                     const SizedBox(width: 4),
                     Text(
-                      currentDefault.label,
+                      currentDefault?.label ?? dir,
                       style: TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w500,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
                         color: colours.onSurface,
                       ),
                     ),
@@ -340,8 +337,8 @@ class _WorkspaceSyncControlsState extends State<WorkspaceSyncControls> {
 
     return Container(
       decoration: BoxDecoration(
-        color: colours.surfaceContainer,
-        borderRadius: BorderRadius.circular(7),
+        color: colours.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(context.studio.radiusSm),
         border: Border.all(color: colours.outlineVariant),
       ),
       child: Row(

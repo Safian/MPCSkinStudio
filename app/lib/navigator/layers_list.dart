@@ -185,7 +185,7 @@ class _LayersListState extends State<LayersList> {
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
       child: Material(
         color: selected ? colours.primaryContainer : Colors.transparent,
-        borderRadius: BorderRadius.circular(7),
+        borderRadius: BorderRadius.circular(8),
         child: Row(
           children: [
             if (reorderable)
@@ -339,7 +339,7 @@ class _LayersListState extends State<LayersList> {
                       icon: const Icon(Icons.close, size: 15),
                     ),
               suffixIconConstraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(7)),
+
             ),
           ),
         ),
@@ -359,6 +359,9 @@ class _LayersListState extends State<LayersList> {
                     showCheckmark: false,
                     visualDensity: VisualDensity.compact,
                     materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    shape: const StadiumBorder(),
+                    side: BorderSide.none,
+                    backgroundColor: colours.surfaceContainerHigh,
                     selected: activeFilter == option,
                     onSelected: (_) => setState(() => _filter = option),
                   ),

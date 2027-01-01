@@ -507,6 +507,11 @@ void main() {
       current = 'classic editor';
       await tap(find.text('Classic deck'), 40);
       await shot('classic-editor');
+      // A control picked in the layer list, then the Library tab.
+      await tap(find.text('Knob-input'), 30);
+      await shot('classic-selected');
+      await tap(find.text('Library'), 40);
+      await shot('classic-library');
 
       await start();
       current = 'settings';

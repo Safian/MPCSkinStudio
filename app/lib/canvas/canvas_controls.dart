@@ -14,26 +14,31 @@ extension _SkinCanvasChrome on _SkinCanvasState {
           selected: active,
           button: true,
           child: InkWell(
-            borderRadius: BorderRadius.circular(7),
+            borderRadius: BorderRadius.circular(6),
             onTap: () => _update(() {
               clearGesture();
               editMode = edit;
             }),
             child: Container(
-              height: inRail ? 36 : (floating ? 36 : 34),
-              padding: EdgeInsets.symmetric(horizontal: iconOnly ? 9 : 9),
+              height: iconOnly ? 36 : 26,
+              padding: const EdgeInsets.symmetric(horizontal: 9),
               decoration: BoxDecoration(
-                color: active ? colours.primary : Colors.transparent,
-                borderRadius: BorderRadius.circular(7),
+                // In the editor's toolbar the amber fill belongs to the mode in the top bar.
+                color: !active
+                    ? Colors.transparent
+                    : iconOnly
+                    ? colours.primary
+                    : colours.primaryContainer,
+                borderRadius: BorderRadius.circular(6),
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Icon(
                     icon,
-                    size: inRail ? 16 : 18,
+                    size: 16,
                     color: active
-                        ? colours.onPrimary
+                        ? (iconOnly ? colours.onPrimary : colours.onPrimaryContainer)
                         : floating
                         ? Colors.white70
                         : colours.onSurface,
@@ -43,8 +48,8 @@ extension _SkinCanvasChrome on _SkinCanvasState {
                     Text(
                       name,
                       style: TextStyle(
-                        color: active ? colours.onPrimary : colours.onSurface,
-                        fontSize: 13,
+                        color: active ? colours.onPrimaryContainer : colours.onSurface,
+                        fontSize: 12.5,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -302,10 +307,10 @@ extension _SkinCanvasChrome on _SkinCanvasState {
         final zoom = matrix.getMaxScaleOnAxis();
         final pct = (zoom * 100).round();
         return Material(
-          color: colours.surface,
+          color: colours.surfaceContainerHigh,
           borderRadius: BorderRadius.circular(8),
           child: Container(
-            height: 36,
+            height: 32,
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(8),
               border: Border.all(color: colours.outlineVariant.withValues(alpha: 0.6)),
@@ -319,8 +324,8 @@ extension _SkinCanvasChrome on _SkinCanvasState {
                     borderRadius: const BorderRadius.horizontal(left: Radius.circular(8)),
                     onTap: zoom > 0.405 ? () => _zoomBy(0.8) : null,
                     child: SizedBox(
-                      width: 30,
-                      height: 36,
+                      width: 28,
+                      height: 30,
                       child: Icon(
                         Icons.remove,
                         size: 16,
@@ -368,8 +373,8 @@ extension _SkinCanvasChrome on _SkinCanvasState {
                     borderRadius: const BorderRadius.horizontal(right: Radius.circular(8)),
                     onTap: zoom < 4.995 ? () => _zoomBy(1.25) : null,
                     child: SizedBox(
-                      width: 30,
-                      height: 36,
+                      width: 28,
+                      height: 30,
                       child: Icon(
                         Icons.add,
                         size: 16,
@@ -389,37 +394,34 @@ extension _SkinCanvasChrome on _SkinCanvasState {
   }
 
   Widget _header(StudioDocument doc, Json page) => Padding(
-    padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+    padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
     child: Row(
       children: [
         Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                page['name'].toString(),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
-              ),
-            ],
+          child: Text(
+            page['name'].toString(),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: context.studio.heading,
           ),
         ),
         _zoomPill(),
         const SizedBox(width: 8),
-        _mode(),
+        Container(
+          height: 32,
+          padding: const EdgeInsets.all(2),
+          decoration: BoxDecoration(
+            color: context.studio.surface4,
+            borderRadius: BorderRadius.circular(context.studio.radiusSm),
+            border: Border.all(color: context.studio.borderSubtle),
+          ),
+          child: _mode(),
+        ),
         _viewMenu(doc, page),
         if (widget.onFocus != null)
           OutlinedButton.icon(
-            style: OutlinedButton.styleFrom(
-              backgroundColor: Theme.of(context).colorScheme.surface,
-              foregroundColor: Theme.of(context).colorScheme.onSurface,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-            ),
             onPressed: widget.onFocus,
-            icon: const Icon(Icons.fit_screen, size: 18),
+            icon: const Icon(Icons.fit_screen, size: 16),
             label: const Text('Focus'),
           ),
       ],

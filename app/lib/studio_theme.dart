@@ -15,7 +15,7 @@ class StudioTokens extends ThemeExtension<StudioTokens> {
   const StudioTokens({
     required this.dark,
     required this.canvasBg,
-    required this.canvasDot,
+
     required this.glassSurface,
     required this.glassBorder,
     required this.surface0,
@@ -46,7 +46,7 @@ class StudioTokens extends ThemeExtension<StudioTokens> {
 
   final bool dark;
   final Color canvasBg;
-  final Color canvasDot;
+
   final Color glassSurface;
   final Color glassBorder;
   final Color surface0;
@@ -101,7 +101,7 @@ class StudioTokens extends ThemeExtension<StudioTokens> {
   static const darkTokens = StudioTokens(
     dark: true,
     canvasBg: Color(0xff0a0b0d),
-    canvasDot: Color(0x11ffffff),
+
     glassSurface: Color(0xdb1b1e23),
     glassBorder: Color(0x1affffff),
     surface0: Color(0xff101114),
@@ -154,7 +154,7 @@ class StudioTokens extends ThemeExtension<StudioTokens> {
   static const lightTokens = StudioTokens(
     dark: false,
     canvasBg: Color(0xffe9e7e3),
-    canvasDot: Color(0x14000000),
+
     glassSurface: Color(0xe6ffffff),
     glassBorder: Color(0x14000000),
     surface0: Color(0xfff4f3f1),
@@ -208,7 +208,7 @@ class StudioTokens extends ThemeExtension<StudioTokens> {
   StudioTokens copyWith({
     bool? dark,
     Color? canvasBg,
-    Color? canvasDot,
+
     Color? glassSurface,
     Color? glassBorder,
     Color? surface0,
@@ -238,7 +238,7 @@ class StudioTokens extends ThemeExtension<StudioTokens> {
   }) => StudioTokens(
     dark: dark ?? this.dark,
     canvasBg: canvasBg ?? this.canvasBg,
-    canvasDot: canvasDot ?? this.canvasDot,
+
     glassSurface: glassSurface ?? this.glassSurface,
     glassBorder: glassBorder ?? this.glassBorder,
     surface0: surface0 ?? this.surface0,

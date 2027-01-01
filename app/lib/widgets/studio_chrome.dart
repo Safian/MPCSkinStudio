@@ -7,54 +7,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../studio_theme.dart';
 
-/// Subtle dot-grid backdrop for the infinite studio canvas.
-class StudioDotGrid extends StatelessWidget {
-  const StudioDotGrid({
-    super.key,
-    required this.dark,
-    this.child,
-  });
-
-  final bool dark;
-  final Widget? child;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = context.studio;
-    return ColoredBox(
-      color: dark ? StudioTokens.darkTokens.canvasBg : tokens.canvasBg,
-      child: CustomPaint(
-        painter: _DotGridPainter(
-          dotColor: dark ? StudioTokens.darkTokens.canvasDot : tokens.canvasDot,
-        ),
-        child: child,
-      ),
-    );
-  }
-}
-
-class _DotGridPainter extends CustomPainter {
-  const _DotGridPainter({required this.dotColor});
-
-  final Color dotColor;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    const step = 18.0;
-    final paint = Paint()
-      ..color = dotColor
-      ..style = PaintingStyle.fill;
-
-    for (double y = step / 2; y < size.height; y += step) {
-      for (double x = step / 2; x < size.width; x += step) {
-        canvas.drawCircle(Offset(x, y), 1.0, paint);
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(_DotGridPainter oldDelegate) => oldDelegate.dotColor != dotColor;
-}
 
 /// Unified studio modal frame: full-screen sheet on phones (<600px) and
 /// hairline-bordered dark/light studio dialog on tablets/desktops.

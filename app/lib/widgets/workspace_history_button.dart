@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../document.dart';
+import '../features/skin_studio/studio_parts.dart';
 import '../state/document_providers.dart';
 
 class WorkspaceHistoryButton extends ConsumerWidget {
@@ -35,12 +36,13 @@ class WorkspaceHistoryButton extends ConsumerWidget {
             ? null
             : () => controller.isOpen ? controller.close() : controller.open();
         return compact
-            ? IconButton(
+            ? StudioIconButton(
                 tooltip: 'Versions',
                 onPressed: open,
-                icon: const Icon(Icons.history, size: 21),
+                icon: Icons.history,
+                small: MediaQuery.sizeOf(context).width < 1000,
               )
-            : TextButton(onPressed: open, child: const Text('Versions'));
+            : OutlinedButton(onPressed: open, child: const Text('Versions'));
       },
       menuChildren: [
         for (final entry in history.reversed)

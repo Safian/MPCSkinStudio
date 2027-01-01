@@ -947,7 +947,7 @@ class _SceneEditorScreenState extends ConsumerState<SceneEditorScreen> {
     final redo = idle && project.canRedo ? () => unawaited(_history(project.cursor + 1)) : null;
     final export = idle ? () => unawaited(_export()) : null;
     Widget icon(String tip, IconData shape, VoidCallback? action) =>
-        IconButton(tooltip: tip, onPressed: action, icon: Icon(shape, size: 20));
+        StudioIconButton(tooltip: tip, icon: shape, onPressed: action);
     return StudioTopBar(
       title: '${project.record['name']}',
       onBack: _saving ? null : () => unawaited(_leave()),
@@ -1076,7 +1076,7 @@ class _SceneEditorScreenState extends ConsumerState<SceneEditorScreen> {
         VerticalDivider(width: 1, color: tokens.borderSubtle),
         Expanded(
           child: ColoredBox(
-            color: tokens.canvasBg,
+            color: tokens.sidebar,
             child: Column(
               children: [
                 _pages(),
