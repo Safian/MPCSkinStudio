@@ -11,6 +11,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../agent_dictation.dart';
 import '../../dashboard_screen.dart';
 import '../../github_accounts.dart' show savedGitHubRepoCount;
 import '../../github_picker_dialog.dart' show showAddGitHubRepoFlow;
@@ -33,6 +34,8 @@ import '../../studio_theme.dart';
 import '../../widgets/onboarding_dialog.dart';
 import '../../widgets/studio_settings_dialog.dart';
 import '../../widgets/workspace_dialogs.dart' show StudioMark;
+import '../deck_agent/deck_agent_models.dart';
+import '../deck_agent/deck_agent_sheet.dart';
 import 'active_device_pill.dart';
 
 bool get _iosFolderPicker =>
@@ -70,6 +73,7 @@ class _AppShellState extends ConsumerState<AppShell> {
     super.initState();
     _tab = widget.initialTab;
     _activatedTabs.add(_tab);
+    _registerDeckAgent();
     lan.lanStatus.addListener(_onLanChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -94,9 +98,74 @@ class _AppShellState extends ConsumerState<AppShell> {
 
   @override
   void dispose() {
+    _unregisterDeckAgent();
     lan.lanStatus.removeListener(_onLanChanged);
     _stopSharedProjects?.call();
     super.dispose();
+  }
+
+  void _registerDeckAgent() {
+    deckAgentRegistry.getActiveWorkspace = () {
+      if (_tab == ShellTab.remote && _remoteSubTab == _RemoteSubTab.samples) {
+        return 'samples';
+      }
+      return _tab.name;
+    };
+    deckAgentRegistry.getActiveEndpoint = () => _activeEndpoint;
+    deckAgentRegistry.getActiveDeviceTitle = () => _activeTitle;
+    deckAgentRegistry.getDevices = () => [
+      for (final d in _devices)
+        DeckDeviceInfo(
+          endpoint: d.endpoint,
+          title: d.displayTitle,
+          connected: d.connected,
+        ),
+    ];
+    deckAgentRegistry.onSwitchWorkspace = (workspace) {
+      if (!mounted) return;
+      switch (workspace.trim().toLowerCase()) {
+        case 'devices':
+          _switchToTab(ShellTab.devices);
+        case 'files':
+          _switchToTab(ShellTab.files);
+        case 'remote':
+          _switchToTab(ShellTab.remote);
+        case 'samples':
+          _switchToTab(ShellTab.remote, openSamples: true);
+        case 'skins':
+          _switchToTab(ShellTab.skins);
+      }
+    };
+    deckAgentRegistry.onSwitchDevice = (endpoint) async {
+      if (!mounted) return false;
+      final normalized = endpoint.trim().toLowerCase();
+      var match = _devices
+          .where((d) => d.endpoint.toLowerCase() == normalized)
+          .firstOrNull;
+      if (match == null) {
+        await _syncDevices();
+        if (!mounted) return false;
+        match = _devices
+            .where((d) => d.endpoint.toLowerCase() == normalized)
+            .firstOrNull;
+      }
+      if (match == null) return false;
+      if (match.connected) {
+        _setActiveDevice(match.endpoint, match.displayTitle);
+        return true;
+      }
+      await _onSelectDeviceFromPill(match);
+      return mounted && _activeEndpoint?.toLowerCase() == normalized;
+    };
+  }
+
+  void _unregisterDeckAgent() {
+    deckAgentRegistry.getActiveWorkspace = null;
+    deckAgentRegistry.getActiveEndpoint = null;
+    deckAgentRegistry.getActiveDeviceTitle = null;
+    deckAgentRegistry.getDevices = null;
+    deckAgentRegistry.onSwitchWorkspace = null;
+    deckAgentRegistry.onSwitchDevice = null;
   }
 
   void _onLanChanged() {
@@ -498,7 +567,22 @@ class _AppShellState extends ConsumerState<AppShell> {
                             style: tokens.heading,
                           ),
                           const Spacer(),
-                          if (lan.lanAvailable) _buildActiveDevicePill(compact: false),
+                          IconButton(
+                            tooltip: 'Deck Agent — voice & AI commands',
+                            onPressed: () => unawaited(showDeckAgentSheet(context)),
+                            icon: Icon(Icons.auto_awesome, size: 20, color: tokens.accent),
+                          ),
+                          if (supportsAgentDictation)
+                            IconButton(
+                              tooltip: 'Voice command',
+                              onPressed: () =>
+                                  unawaited(showDeckAgentSheet(context, startDictation: true)),
+                              icon: const Icon(Icons.mic_none, size: 20),
+                            ),
+                          if (lan.lanAvailable) ...[
+                            const SizedBox(width: 4),
+                            _buildActiveDevicePill(compact: false),
+                          ],
                         ],
                       ),
                     ),
@@ -530,6 +614,17 @@ class _AppShellState extends ConsumerState<AppShell> {
             ],
           ),
           actions: [
+            IconButton(
+              tooltip: 'Deck Agent — voice & AI commands',
+              onPressed: () => unawaited(showDeckAgentSheet(context)),
+              icon: Icon(Icons.auto_awesome, size: 20, color: tokens.accent),
+            ),
+            if (supportsAgentDictation)
+              IconButton(
+                tooltip: 'Voice command',
+                onPressed: () => unawaited(showDeckAgentSheet(context, startDictation: true)),
+                icon: const Icon(Icons.mic_none, size: 20),
+              ),
             if (lan.lanAvailable)
               Padding(
                 padding: const EdgeInsets.only(right: 4),

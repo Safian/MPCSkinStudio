@@ -6,6 +6,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
+import '../features/deck_agent/deck_agent_models.dart';
 import '../mpc/mpc_remote_models.dart';
 import '../platform/platform_info.dart';
 import '../state/ui_effect_cubit.dart';
@@ -39,6 +40,7 @@ class _MpcFileBrowserScreenState extends State<MpcFileBrowserScreen>
   void initState() {
     super.initState();
     _controller = _createController();
+    deckAgentRegistry.activeCommander = _controller;
   }
 
   CommanderController _createController() => CommanderController(
@@ -51,13 +53,18 @@ class _MpcFileBrowserScreenState extends State<MpcFileBrowserScreen>
   void didUpdateWidget(covariant MpcFileBrowserScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.endpoint != widget.endpoint) {
-      _controller.dispose();
+      final oldController = _controller;
       _controller = _createController();
+      deckAgentRegistry.activeCommander = _controller;
+      oldController.dispose();
     }
   }
 
   @override
   void dispose() {
+    if (identical(deckAgentRegistry.activeCommander, _controller)) {
+      deckAgentRegistry.activeCommander = null;
+    }
     _controller.dispose();
     _focus.dispose();
     super.dispose();
