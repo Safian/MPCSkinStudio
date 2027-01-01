@@ -39,6 +39,14 @@ Future<void> requireAgentLocalPath(String path, {Map<String, String>? environmen
   if (p.split(relative).any((part) => part.length > 1 && part.startsWith('.'))) throw denied;
 }
 
+/// A link inside the destination must not carry a download out of the approved folder.
+Future<void> requireInsideLocalFolder(String folder, String path) async {
+  final root = await _resolve(p.absolute(folder));
+  if (!p.isWithin(root, await _resolve(p.absolute(path)))) {
+    throw CoreError('Deck Agent does not write to "$path": a link leads out of "$folder".');
+  }
+}
+
 /// Follows links in the part of [path] that exists, so a link cannot lead around the rules.
 Future<String> _resolve(String path) async {
   var existing = p.normalize(path);
