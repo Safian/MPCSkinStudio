@@ -95,7 +95,8 @@ class RemoteScreenClient {
 
   _Connection _ready() {
     final connection = _connection;
-    if (connection == null || connection.ended) {
+    // Checked here too: a paused frame stream does not run the silence check of [frames].
+    if (connection == null || connection.ended || connection.silence > silenceLimit) {
       throw const CoreError('The MPC screen is not connected.');
     }
     if (!connection.acceptsTouch) throw const CoreError('The MPC does not accept touch input.');
