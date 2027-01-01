@@ -700,20 +700,33 @@ class DesktopCommanderView extends StatelessWidget {
       padding: EdgeInsets.fromLTRB(14, tokens.spaceSm, tokens.spaceSm, 0),
       child: Row(
         children: [
-          Flexible(
-            child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: tokens.title),
-          ),
-          if (pane.isMpc && controller.mode != MpcTransportMode.unknown) ...[
-            SizedBox(width: tokens.spaceSm),
-            Tooltip(
-              message: controller.mode == MpcTransportMode.sftp
-                  ? 'Files move over SFTP.'
-                  : 'This MPC has no SFTP service, so files move over the SSH shell instead. '
-                        'Everything still works.',
-              child: StatusChip(label: controller.mode == MpcTransportMode.sftp ? 'SFTP' : 'SSH'),
+          // The title takes the free width, which keeps the "up" button at the right edge.
+          Expanded(
+            child: Row(
+              children: [
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: tokens.title,
+                  ),
+                ),
+                if (pane.isMpc && controller.mode != MpcTransportMode.unknown) ...[
+                  SizedBox(width: tokens.spaceSm),
+                  Tooltip(
+                    message: controller.mode == MpcTransportMode.sftp
+                        ? 'Files move over SFTP.'
+                        : 'This MPC has no SFTP service, so files move over the SSH shell instead. '
+                              'Everything still works.',
+                    child: StatusChip(
+                      label: controller.mode == MpcTransportMode.sftp ? 'SFTP' : 'SSH',
+                    ),
+                  ),
+                ],
+              ],
             ),
-          ],
-          const Spacer(),
+          ),
           DragTarget<DragPayload>(
             onWillAcceptWithDetails: (_) => parent != null,
             onAcceptWithDetails: (details) =>
@@ -738,52 +751,63 @@ class DesktopCommanderView extends StatelessWidget {
   Widget _buildPaneSources(CommanderPane pane, StudioTokens tokens) {
     return Padding(
       padding: EdgeInsets.symmetric(horizontal: tokens.spaceSm),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(
-          children: [
-            if (pane.isMpc) ...[
-              if (controller.loadingDrives)
-                const SizedBox(
-                  width: 14,
-                  height: 14,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              else if (controller.drives.isEmpty)
-                Text('No mounted drives found', style: tokens.caption)
-              else
-                for (final drive in controller.drives) ...[
-                  ChoiceChip(
-                    visualDensity: const VisualDensity(horizontal: -2, vertical: -3),
-                    label: Text(controller.driveText(drive), style: tokens.caption),
-                    selected: pane.root == drive.path,
-                    onSelected: controller.transferring
-                        ? null
-                        : (_) => unawaited(controller.openDir(pane, drive.path, root: drive.path)),
-                  ),
-                  const SizedBox(width: 4),
-                ],
-            ] else ...[
-              for (final folder in controller.quickFolders) ...[
-                ActionChip(
+      child: Row(
+        children: [
+          Expanded(child: _buildSourceChips(pane, tokens)),
+          // Outside the scrolling chips, so it is never cut off in a narrow pane.
+          if (!pane.isMpc)
+            IconButton(
+              tooltip: 'Choose folder…',
+              visualDensity: VisualDensity.compact,
+              onPressed: controller.transferring
+                  ? null
+                  : () => unawaited(controller.chooseLocalFolder()),
+              icon: const Icon(Icons.folder_open, size: 16),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSourceChips(CommanderPane pane, StudioTokens tokens) {
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          if (pane.isMpc) ...[
+            if (controller.loadingDrives)
+              const SizedBox(
+                width: 14,
+                height: 14,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            else if (controller.drives.isEmpty)
+              Text('No mounted drives found', style: tokens.caption)
+            else
+              for (final drive in controller.drives) ...[
+                ChoiceChip(
                   visualDensity: const VisualDensity(horizontal: -2, vertical: -3),
-                  label: Text(folder.label, style: tokens.caption),
-                  onPressed: controller.transferring
+                  label: Text(controller.driveText(drive), style: tokens.caption),
+                  selected: pane.root == drive.path,
+                  onSelected: controller.transferring
                       ? null
-                      : () => unawaited(controller.openDir(controller.local, folder.path, root: '/')),
+                      : (_) => unawaited(controller.openDir(pane, drive.path, root: drive.path)),
                 ),
                 const SizedBox(width: 4),
               ],
-              TextButton.icon(
+          ] else ...[
+            for (final folder in controller.quickFolders) ...[
+              ActionChip(
+                visualDensity: const VisualDensity(horizontal: -2, vertical: -3),
+                label: Text(folder.label, style: tokens.caption),
                 onPressed: controller.transferring
                     ? null
-                    : () => unawaited(controller.chooseLocalFolder()),
-                icon: const Icon(Icons.folder_open, size: 15),
-                label: const Text('Choose folder…'),
+                    : () => unawaited(controller.openDir(controller.local, folder.path, root: '/')),
               ),
+              const SizedBox(width: 4),
             ],
           ],
-        ),
+        ],
       ),
     );
   }
@@ -843,7 +867,9 @@ class DesktopCommanderView extends StatelessWidget {
       child: Row(
         children: [
           for (var i = 0; i < crumbs.length; i++) ...[
-            if (i > 0) Text('/', style: tokens.mono.copyWith(color: tokens.textMuted)),
+            // The root crumb of this computer is a slash itself.
+            if (i > 0 && crumbs[i - 1].label != '/')
+              Text('/', style: tokens.mono.copyWith(color: tokens.textMuted)),
             TextButton(
               style: TextButton.styleFrom(
                 minimumSize: const Size(0, 28),

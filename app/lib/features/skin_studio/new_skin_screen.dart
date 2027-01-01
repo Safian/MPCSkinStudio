@@ -756,7 +756,24 @@ class _NewSkinScreenState extends ConsumerState<NewSkinScreen> {
         ),
       );
     }
-    return ListView(padding: const EdgeInsets.all(20), children: _variantCards());
+    // Two cards side by side where they still show the controls, so the variants can be compared.
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth - 40;
+        final cardWidth = width >= 700 ? (width - 12) / 2 : width;
+        return ListView(
+          padding: const EdgeInsets.all(20),
+          children: [
+            Wrap(
+              spacing: 12,
+              children: [
+                for (final card in _variantCards()) SizedBox(width: cardWidth, child: card),
+              ],
+            ),
+          ],
+        );
+      },
+    );
   }
 
   @override

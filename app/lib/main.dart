@@ -722,7 +722,7 @@ class _WorkspaceState extends ConsumerState<Workspace> with WidgetsBindingObserv
                     ),
                     if (right) ...[
                       const VerticalDivider(width: 1),
-                      SizedBox(width: 336, child: properties),
+                      SizedBox(width: 336, height: double.infinity, child: properties),
                     ],
                   ],
                 ),

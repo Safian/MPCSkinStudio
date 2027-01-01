@@ -6,14 +6,24 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
+
 import '../core/studio_log.dart';
 import 'mpc_remote_models.dart';
 
 const bool discoverySupported = true;
 
+/// Replaces the network scan in a harness, such as tool/render_screens.dart, that must not touch the LAN.
+@visibleForTesting
+List<DiscoveredMpc>? scanResultOverride;
+
 Future<List<DiscoveredMpc>> discoverLanMpcs({
   void Function(DiscoveredMpc)? onFound,
 }) async {
+  if (scanResultOverride case final results?) {
+    results.forEach(onFound ?? (_) {});
+    return results;
+  }
   final watch = Stopwatch()..start();
   final found = <String, DiscoveredMpc>{};
 

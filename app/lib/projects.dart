@@ -606,7 +606,7 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
         final hPad = narrow ? 16.0 : 32.0;
         final gap = narrow ? 12.0 : 20.0;
         final usableWidth = math.max(120.0, bounds.maxWidth - hPad * 2);
-        final columns = math.max(1, ((usableWidth + gap) / (narrow ? 164 : 264)).floor());
+        final columns = math.max(1, ((usableWidth + gap) / (narrow ? 164 : 320)).floor());
         final tileWidth = (usableWidth - gap * (columns - 1)) / columns;
         // Match the native MPC artboard. The caption sits outside the preview.
         const previewAspect = 1280 / 628;
@@ -680,6 +680,7 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
 
   Widget _searchField() => TextField(
     controller: _search,
+    style: context.studio.body,
     onChanged: (_) => setState(() {}),
     decoration: InputDecoration(
       hintText: 'Search',
@@ -752,71 +753,66 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
     final hPad = narrow ? 16.0 : 32.0;
 
     final body = BlocBuilder<ProjectLibraryCubit, ProjectLibraryState>(
-      builder: (context, libraryState) => Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1384),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              PageHeader(
-                title: 'Skins',
-                chip: !loaded || narrow
-                    ? null
-                    : '${projects.length} ${projects.length == 1 ? 'project' : 'projects'}',
-                actions: [..._actions(compact), ...widget.headerActions],
-              ),
-              SizedBox(height: narrow ? 8 : 16),
-              if (compact && libraryState.projects.isNotEmpty)
-                Padding(
-                  padding: EdgeInsets.fromLTRB(hPad, 0, hPad, 12),
-                  child: _searchField(),
-                ),
-              if (libraryState.working)
-                Padding(
-                  padding: EdgeInsets.symmetric(horizontal: hPad),
-                  child: const LinearProgressIndicator(minHeight: 2),
-                ),
-              if (libraryState.error != null)
-                Padding(
-                  padding: EdgeInsets.fromLTRB(hPad, 0, hPad, 12),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: ConstrainedBox(
-                          constraints: BoxConstraints(
-                            maxHeight: MediaQuery.sizeOf(context).height * .2,
-                          ),
-                          child: SingleChildScrollView(
-                            child: Text(
-                              libraryState.error!,
-                              style: TextStyle(color: colours.error, fontSize: 13),
-                            ),
-                          ),
-                        ),
-                      ),
-                      if (!libraryState.loaded || libraryState.projects.isEmpty)
-                        IconButton(
-                          tooltip: 'Reload projects',
-                          onPressed: libraryState.working
-                              ? null
-                              : () {
-                                  _library.setError(null);
-                                  _library.refresh(showLoader: true);
-                                },
-                          icon: const Icon(Icons.refresh),
-                        ),
-                      IconButton(
-                        tooltip: 'Dismiss',
-                        onPressed: () => _library.setError(null),
-                        icon: const Icon(Icons.close),
-                      ),
-                    ],
-                  ),
-                ),
-              Expanded(child: _list()),
-            ],
+      builder: (context, libraryState) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          PageHeader(
+            title: 'Skins',
+            chip: !loaded || narrow
+                ? null
+                : '${projects.length} ${projects.length == 1 ? 'project' : 'projects'}',
+            actions: [..._actions(compact), ...widget.headerActions],
           ),
-        ),
+          SizedBox(height: narrow ? 8 : 16),
+          if (compact && libraryState.projects.isNotEmpty)
+            Padding(
+              padding: EdgeInsets.fromLTRB(hPad, 0, hPad, 12),
+              child: _searchField(),
+            ),
+          if (libraryState.working)
+            Padding(
+              padding: EdgeInsets.symmetric(horizontal: hPad),
+              child: const LinearProgressIndicator(minHeight: 2),
+            ),
+          if (libraryState.error != null)
+            Padding(
+              padding: EdgeInsets.fromLTRB(hPad, 0, hPad, 12),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxHeight: MediaQuery.sizeOf(context).height * .2,
+                      ),
+                      child: SingleChildScrollView(
+                        child: Text(
+                          libraryState.error!,
+                          style: TextStyle(color: colours.error, fontSize: 13),
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (!libraryState.loaded || libraryState.projects.isEmpty)
+                    IconButton(
+                      tooltip: 'Reload projects',
+                      onPressed: libraryState.working
+                          ? null
+                          : () {
+                              _library.setError(null);
+                              _library.refresh(showLoader: true);
+                            },
+                      icon: const Icon(Icons.refresh),
+                    ),
+                  IconButton(
+                    tooltip: 'Dismiss',
+                    onPressed: () => _library.setError(null),
+                    icon: const Icon(Icons.close),
+                  ),
+                ],
+              ),
+            ),
+          Expanded(child: _list()),
+        ],
       ),
     );
 

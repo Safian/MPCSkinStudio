@@ -475,6 +475,7 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
 
   Widget _buildSearchField() => TextField(
     controller: _searchController,
+    style: context.studio.body,
     decoration: const InputDecoration(hintText: 'Search projects and samples'),
     onChanged: (_) => setState(() {}),
   );
