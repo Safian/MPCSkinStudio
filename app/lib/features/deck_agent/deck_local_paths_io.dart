@@ -69,7 +69,9 @@ Future<void> requireInsideLocalFolder(String folder, String path) async {
 Future<String> _resolve(String path) async {
   var existing = p.normalize(path);
   final missing = <String>[];
-  while (await FileSystemEntity.type(existing) == FileSystemEntityType.notFound) {
+  // Not following links here, so that a link with a missing target counts as existing.
+  while (await FileSystemEntity.type(existing, followLinks: false) ==
+      FileSystemEntityType.notFound) {
     final parent = p.dirname(existing);
     if (parent == existing) break;
     missing.insert(0, p.basename(existing));
@@ -78,7 +80,9 @@ Future<String> _resolve(String path) async {
   try {
     existing = await File(existing).resolveSymbolicLinks();
   } on FileSystemException {
-    // Nothing to follow.
+    if (await FileSystemEntity.isLink(existing)) {
+      throw CoreError('Deck Agent does not use "$existing": it is a link to a missing target.');
+    }
   }
   return p.joinAll([existing, ...missing]);
 }
