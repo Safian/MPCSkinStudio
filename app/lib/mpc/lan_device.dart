@@ -580,17 +580,18 @@ if test -r /proc/asound/seq/clients; then head -n 40 /proc/asound/seq/clients; f
       }
     });
     try {
-      var failures = 0;
+      final unstable = Stopwatch()..start();
       while (true) {
         final stopwatch = Stopwatch()..start();
         session.stdin.add(Uint8List.fromList(const [10]));
         final frame = await frames.next().timeout(const Duration(seconds: 4));
         if (frame == null) {
-          if (++failures == 12) {
-            throw const CoreError('Could not read stable XL display frames.');
+          // A page change or an MPC restart can keep the planes moving for some seconds.
+          if (unstable.elapsed > const Duration(seconds: 10)) {
+            throw const CoreError('Could not read stable display frames.');
           }
         } else {
-          failures = 0;
+          unstable.reset();
           yield frame;
         }
         final delay = const Duration(milliseconds: 66) - stopwatch.elapsed;

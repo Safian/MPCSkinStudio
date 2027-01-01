@@ -178,7 +178,7 @@ class _XlRemoteViewState extends State<XlRemoteView> {
     try {
       _frameExpiry?.cancel();
       _frameExpiry = Timer(const Duration(seconds: 3), () {
-        if (mounted && generation == _generation) _lost('The XL stopped sending frames.');
+        if (mounted && generation == _generation) _lost('The MPC stopped sending frames.');
       });
 
       final sig = _pixelSignature(frame.pixels);
@@ -603,7 +603,7 @@ class _XlRemoteViewState extends State<XlRemoteView> {
                 Flexible(
                   child: Text(
                     _image != null
-                        ? (widget.title ?? 'MPC XL · Live screen')
+                        ? (widget.title ?? 'MPC · Live screen')
                         : _captureError != null
                         ? 'MPC · Screen unavailable'
                         : 'MPC · Waiting for screen',
