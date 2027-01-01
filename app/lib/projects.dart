@@ -24,7 +24,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart'
     as platform
     show kIsWeb, defaultTargetPlatform, TargetPlatform;
-import 'package:flutter/services.dart' show MethodChannel;
+import 'package:flutter/services.dart' show LogicalKeyboardKey, MethodChannel;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -659,7 +659,7 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
     final narrow = MediaQuery.sizeOf(context).width < 600;
     final hPad = narrow ? 16.0 : 32.0;
 
-    return Scaffold(
+    final scaffold = Scaffold(
       backgroundColor: colours.surfaceContainerLow,
       appBar: AppBar(
         centerTitle: false,
@@ -790,6 +790,63 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
           ),
         ),
       ),
+    );
+    if (!isMacOs) return scaffold;
+    final appearance = StudioAppearance.of(context);
+    return PlatformMenuBar(
+      menus: [
+        PlatformMenu(
+          label: 'TUISkinDeck',
+          menus: [
+            if (PlatformProvidedMenuItem.hasMenu(PlatformProvidedMenuItemType.about))
+              const PlatformProvidedMenuItem(type: PlatformProvidedMenuItemType.about),
+            PlatformMenuItem(
+              label: 'Settings…',
+              shortcut: const SingleActivator(LogicalKeyboardKey.comma, meta: true),
+              onSelected: () => showStudioSettings(
+                context,
+                onOpenOnboarding: () => unawaited(_openOnboarding(auto: false)),
+              ),
+            ),
+            if (PlatformProvidedMenuItem.hasMenu(PlatformProvidedMenuItemType.quit))
+              const PlatformProvidedMenuItem(type: PlatformProvidedMenuItemType.quit),
+          ],
+        ),
+        PlatformMenu(
+          label: 'File',
+          menus: [
+            PlatformMenuItem(
+              label: 'Add / Import Project…',
+              shortcut: const SingleActivator(LogicalKeyboardKey.keyN, meta: true),
+              onSelected: working ? null : _add,
+            ),
+          ],
+        ),
+        if (appearance != null)
+          PlatformMenu(
+            label: 'View',
+            menus: [
+              PlatformMenuItem(
+                label: appearance.dark ? 'Switch to Light Mode' : 'Switch to Dark Mode',
+                onSelected: appearance.onToggle,
+              ),
+            ],
+          ),
+        PlatformMenu(
+          label: 'Help',
+          menus: [
+            PlatformMenuItem(
+              label: 'Setup Guide',
+              onSelected: () => unawaited(_openOnboarding(auto: false)),
+            ),
+            PlatformMenuItem(
+              label: 'Report a Problem…',
+              onSelected: () => showIssueReporter(context),
+            ),
+          ],
+        ),
+      ],
+      child: scaffold,
     );
   }
 }

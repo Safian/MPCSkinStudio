@@ -16,6 +16,7 @@ class SavedMpcDevice {
     required this.port,
     required this.user,
     this.name,
+    this.model,
     this.lastConnectedIso,
   });
 
@@ -23,23 +24,30 @@ class SavedMpcDevice {
   final int port;
   final String user;
   final String? name;
+  final String? model;
   final String? lastConnectedIso;
 
   String get endpoint => '${host.toLowerCase()}:$port';
   MpcAddress get address => MpcAddress(host, port, user);
-  String get displayTitle => (name != null && name!.trim().isNotEmpty) ? name!.trim() : endpoint;
+  String get displayTitle {
+    if (name != null && name!.trim().isNotEmpty) return name!.trim();
+    if (model != null && model!.trim().isNotEmpty) return model!.trim();
+    return endpoint;
+  }
 
   SavedMpcDevice copyWith({
     String? host,
     int? port,
     String? user,
     String? name,
+    String? model,
     String? lastConnectedIso,
   }) => SavedMpcDevice(
     host: host ?? this.host,
     port: port ?? this.port,
     user: user ?? this.user,
     name: name ?? this.name,
+    model: model ?? this.model,
     lastConnectedIso: lastConnectedIso ?? this.lastConnectedIso,
   );
 
@@ -48,6 +56,7 @@ class SavedMpcDevice {
     'port': port,
     'user': user,
     if (name != null) 'name': name,
+    if (model != null) 'model': model,
     if (lastConnectedIso != null) 'lastConnectedIso': lastConnectedIso,
   };
 
@@ -56,6 +65,7 @@ class SavedMpcDevice {
     port: (json['port'] as num).toInt(),
     user: json['user'] as String,
     name: json['name'] as String?,
+    model: json['model'] as String?,
     lastConnectedIso: json['lastConnectedIso'] as String?,
   );
 }
@@ -146,6 +156,7 @@ Future<void> saveMpcDevice(SavedMpcDevice device) => _synchronized(() async {
     port: device.port,
     user: device.user,
     name: resolvedName,
+    model: device.model ?? existing?.model,
     lastConnectedIso: device.lastConnectedIso ?? existing?.lastConnectedIso,
   );
   final reordered = [
@@ -162,9 +173,9 @@ Future<void> updateSavedMpcName(String endpoint, String modelName) => _synchroni
   final target = endpoint.trim().toLowerCase();
   final current = await _loadOrMigrate();
   final index = current.indexWhere((d) => d.endpoint == target);
-  if (index == -1 || current[index].name == trimmed) return;
+  if (index == -1 || current[index].model == trimmed) return;
   final updated = List<SavedMpcDevice>.of(current);
-  updated[index] = updated[index].copyWith(name: trimmed);
+  updated[index] = updated[index].copyWith(model: trimmed);
   await _writeSavedList(updated);
 });
 

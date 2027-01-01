@@ -6,12 +6,14 @@ import 'dart:async';
 import 'package:flutter/foundation.dart'
     as platform
     show kIsWeb, defaultTargetPlatform, TargetPlatform;
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'issue_report.dart';
 import 'mpc/lan_stub.dart' if (dart.library.io) 'mpc/lan_dialog.dart' as lan;
+import 'mpc/mpc_device_assets.dart';
 import 'mpc/mpc_discovery_stub.dart'
     if (dart.library.io) 'mpc/mpc_discovery.dart'
     as discovery;
@@ -64,6 +66,11 @@ class _CarouselDevice {
   final bool likelyMpc;
   final mpc_picker.MpcDeviceEntry? savedEntry;
   final DiscoveredMpc? discovered;
+
+  String? get hardwareImageAsset =>
+      mpcDeviceImageAsset(savedEntry?.model) ??
+      mpcDeviceImageAsset(discovered?.modelGuess) ??
+      mpcDeviceImageAsset(title);
 
   String get statusLabel {
     if (connected) return 'Connected';
@@ -169,17 +176,17 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
 
   Future<void> _loadAndScan() async {
     await _refreshSavedEntries();
-    await _scanLan();
+    await _scanLan(autoAddIfEmpty: _savedEntries.isEmpty);
   }
 
-  Future<void> _scanLan() async {
+  Future<void> _scanLan({bool autoAddIfEmpty = false}) async {
     if (!discovery.discoverySupported || _scanning) return;
     setState(() {
       _scanning = true;
       _discoveredByEndpoint.clear();
     });
     try {
-      await discovery.discoverLanMpcs(
+      final results = await discovery.discoverLanMpcs(
         onFound: (device) {
           if (!mounted) return;
           setState(() {
@@ -187,6 +194,19 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           });
         },
       );
+      if (autoAddIfEmpty && _savedEntries.isEmpty) {
+        final mpcs = [for (final d in results) if (d.likelyMpc) d];
+        if (mpcs.isNotEmpty) {
+          for (final d in mpcs) {
+            await mpc_picker.saveDiscoveredMpc(
+              host: d.host,
+              port: d.port,
+              model: d.modelGuess ?? d.displayTitle,
+            );
+          }
+          await _refreshSavedEntries();
+        }
+      }
     } finally {
       if (mounted) setState(() => _scanning = false);
     }
@@ -403,7 +423,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     final hPad = narrow ? 16.0 : 32.0;
     final (carouselItems, otherLanCount) = _buildCarouselItems();
 
-    return Scaffold(
+    final scaffold = Scaffold(
       backgroundColor: colours.surfaceContainerLow,
       appBar: AppBar(
         centerTitle: false,
@@ -447,11 +467,12 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         ],
       ),
       body: SafeArea(
-        child: Center(
+        child: Align(
+          alignment: Alignment.topCenter,
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 1384),
             child: SingleChildScrollView(
-              padding: EdgeInsets.fromLTRB(hPad, narrow ? 16 : 24, hPad, 28),
+              padding: EdgeInsets.fromLTRB(hPad, narrow ? 12 : 20, hPad, 24),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -495,7 +516,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                   ),
                   SizedBox(height: tokens.spaceMd),
                   SizedBox(
-                    height: 186,
+                    height: MediaQuery.sizeOf(context).height < 520 ? 182 : 204,
                     child: ListView.separated(
                       scrollDirection: Axis.horizontal,
                       itemCount: carouselItems.length + 1,
@@ -533,6 +554,71 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           ),
         ),
       ),
+    );
+    if (!isMacOs) return scaffold;
+    final appearance = StudioAppearance.of(context);
+    return PlatformMenuBar(
+      menus: [
+        PlatformMenu(
+          label: 'TUISkinDeck',
+          menus: [
+            if (PlatformProvidedMenuItem.hasMenu(PlatformProvidedMenuItemType.about))
+              const PlatformProvidedMenuItem(type: PlatformProvidedMenuItemType.about),
+            PlatformMenuItem(
+              label: 'Settings…',
+              shortcut: const SingleActivator(LogicalKeyboardKey.comma, meta: true),
+              onSelected: () => showStudioSettings(
+                context,
+                onOpenOnboarding: () => unawaited(_openOnboarding(auto: false)),
+              ),
+            ),
+            if (PlatformProvidedMenuItem.hasMenu(PlatformProvidedMenuItemType.quit))
+              const PlatformProvidedMenuItem(type: PlatformProvidedMenuItemType.quit),
+          ],
+        ),
+        PlatformMenu(
+          label: 'File',
+          menus: [
+            PlatformMenuItem(
+              label: 'Open Skin Editor',
+              onSelected: _openSkinEditor,
+            ),
+            PlatformMenuItem(
+              label: 'Add MPC Device…',
+              onSelected: _connectingEndpoint != null ? null : () => unawaited(_addManualMpc()),
+            ),
+            PlatformMenuItem(
+              label: 'Scan LAN for MPCs',
+              shortcut: const SingleActivator(LogicalKeyboardKey.keyR, meta: true),
+              onSelected: discovery.discoverySupported && !_scanning ? () => unawaited(_scanLan()) : null,
+            ),
+          ],
+        ),
+        if (appearance != null)
+          PlatformMenu(
+            label: 'View',
+            menus: [
+              PlatformMenuItem(
+                label: appearance.dark ? 'Switch to Light Mode' : 'Switch to Dark Mode',
+                onSelected: appearance.onToggle,
+              ),
+            ],
+          ),
+        PlatformMenu(
+          label: 'Help',
+          menus: [
+            PlatformMenuItem(
+              label: 'Setup Guide',
+              onSelected: () => unawaited(_openOnboarding(auto: false)),
+            ),
+            PlatformMenuItem(
+              label: 'Report a Problem…',
+              onSelected: () => showIssueReporter(context),
+            ),
+          ],
+        ),
+      ],
+      child: scaffold,
     );
   }
 }
@@ -580,9 +666,26 @@ class _MpcCarouselCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _MpcMiniBadge(active: connected),
-                const Spacer(),
+                Expanded(
+                  child: device.hardwareImageAsset != null
+                      ? Align(
+                          alignment: Alignment.centerLeft,
+                          child: SizedBox(
+                            height: 68,
+                            child: Image.asset(
+                              device.hardwareImageAsset!,
+                              fit: BoxFit.contain,
+                            ),
+                          ),
+                        )
+                      : Align(
+                          alignment: Alignment.centerLeft,
+                          child: _MpcMiniBadge(active: connected),
+                        ),
+                ),
+                const SizedBox(width: 8),
                 if (connecting)
                   const SizedBox(
                     width: 16,

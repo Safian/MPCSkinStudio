@@ -9,6 +9,14 @@ Future<List<({String label, String path})>> localQuickFolders() async => const [
 
 Future<List<MpcFileEntry>> listLocalDirectory(String path) async => const [];
 
+Future<List<MpcFileEntry>> searchLocalDirectory(
+  String path,
+  String query, {
+  String? extension,
+  int? minBytes,
+  bool includeHidden = false,
+}) async => const [];
+
 Future<void> createLocalDirectory(String parent, String name) async {}
 
 Future<void> renameLocalEntry(String path, String newName) async {}

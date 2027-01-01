@@ -186,20 +186,65 @@ Future<T> _guard<T>(String action, String endpoint, Future<T> Function() body, {
 
 String _q(String text) => "'${text.replaceAll("'", "'\"'\"'")}'";
 
+final Set<String> _discoveredDriveRoots = <String>{};
+
+bool _isSystemPath(String path) {
+  const blockedPrefixes = [
+    '/bin',
+    '/boot',
+    '/dev',
+    '/etc',
+    '/lib',
+    '/lib64',
+    '/opt',
+    '/proc',
+    '/root',
+    '/sbin',
+    '/sys',
+    '/tmp',
+    '/usr',
+    '/var',
+  ];
+  for (final prefix in blockedPrefixes) {
+    if (path == prefix || path.startsWith('$prefix/')) return true;
+  }
+  if (path == '/run' || (path.startsWith('/run/') && !path.startsWith('/run/media/'))) return true;
+  return false;
+}
+
 bool _isAllowedUserPath(String path) {
   if (!path.startsWith('/') || path.contains('\x00')) return false;
   final parts = path.split('/').where((s) => s.isNotEmpty).toList();
   if (parts.isEmpty || parts.contains('..') || parts.contains('.')) return false;
+  if (_isSystemPath(path)) return false;
+  for (final root in _discoveredDriveRoots) {
+    if (path == root || path.startsWith('$root/')) return true;
+  }
   const single = {'sdcard', 'nvme', 'internal'};
-  const multi = {'media', 'mnt'};
   if (single.contains(parts.first)) return true;
-  return multi.contains(parts.first) && parts.length >= 2;
+  if (parts.first.startsWith('usb') ||
+      parts.first.startsWith('sata') ||
+      parts.first.startsWith('ssd') ||
+      parts.first.startsWith('hdd')) {
+    return true;
+  }
+  if (const {'media', 'mnt'}.contains(parts.first) && parts.length >= 2) return true;
+  if (parts.length >= 3 && parts[0] == 'run' && parts[1] == 'media') return true;
+  return false;
 }
 
 bool _isMountRoot(String path) {
+  if (_discoveredDriveRoots.contains(path)) return true;
   final parts = path.split('/').where((s) => s.isNotEmpty).toList();
   if (parts.isEmpty) return true;
-  if (const {'sdcard', 'nvme', 'internal'}.contains(parts.first)) return parts.length < 2;
+  if (const {'sdcard', 'nvme', 'internal'}.contains(parts.first) ||
+      parts.first.startsWith('usb') ||
+      parts.first.startsWith('sata') ||
+      parts.first.startsWith('ssd') ||
+      parts.first.startsWith('hdd')) {
+    return parts.length < 2;
+  }
+  if (parts[0] == 'run' && parts.length >= 2 && parts[1] == 'media') return parts.length < 4;
   return parts.length < 3;
 }
 
@@ -240,8 +285,9 @@ String mpcDriveLabel(String path) {
     'sdcard' => 'SD Card',
     'nvme' => 'NVMe',
     'internal' => 'Internal',
-    'media' || 'mnt' when parts.length >= 2 => parts[1],
-    _ => parts.first,
+    'media' || 'mnt' when parts.length >= 2 => parts.last,
+    'run' when parts.length >= 3 && parts[1] == 'media' => parts.last,
+    _ => parts.last,
   };
 }
 
@@ -281,17 +327,52 @@ Future<List<MpcDrive>> listMpcDrives(String endpoint) => _guard('Listing MPC dri
   final device = requireMpcDevice(endpoint);
   final raw = await _shellText(device, r'''
 seen=' '
-for drive in /sdcard /nvme /internal /media/* /media/*/* /mnt/* /mnt/*/*; do
-  [ -d "$drive" ] && [ ! -L "$drive" ] || continue
+emit_drive() {
+  drive="$1"
+  fs_hint="$2"
+  [ -d "$drive" ] || return 0
   entry=$(stat -c '%d:%i' "$drive" 2>/dev/null) || entry=
   if [ -n "$entry" ]; then
-    case "$seen" in *" $entry "*) continue ;; esac
+    case "$seen" in *" $entry "*) return 0 ;; esac
     seen="$seen$entry "
   fi
   total=$(df -Pk "$drive" 2>/dev/null | awk 'NR==2{print $2}')
   free=$(df -Pk "$drive" 2>/dev/null | awk 'NR==2{print $4}')
   fs=$(df -T "$drive" 2>/dev/null | awk 'NR==2{print $2}')
+  [ -n "$fs" ] || fs="$fs_hint"
   printf '%s\t%s\t%s\t%s\n' "$drive" "${total:-0}" "${free:-0}" "$fs"
+}
+
+if [ -r /proc/mounts ]; then
+  while IFS=' ' read -r dev mp fstype _rest; do
+    case "$fstype" in
+      proc|sysfs|tmpfs|devtmpfs|devpts|cgroup|cgroup2|squashfs|overlay|debugfs|tracefs|securityfs|pstore|configfs|fusectl|ramfs|autofs|rpc_pipefs|mqueue|hugetlbfs|binfmt_misc|efivarfs|bpf|nsfs|selinuxfs|pipefs|sockfs|anon_inodefs)
+        continue
+        ;;
+    esac
+    mp=$(printf '%b' "$mp")
+    case "$mp" in
+      /|/boot|/boot/*|/dev|/dev/*|/proc|/proc/*|/sys|/sys/*|/usr|/usr/*|/var|/var/*|/etc|/etc/*|/lib|/lib/*|/lib64|/lib64/*|/bin|/bin/*|/sbin|/sbin/*|/opt|/opt/*|/root|/root/*|/tmp|/tmp/*|/snap/*|/overlay/*|/home|/factory|/factory/*|/media/acvs-content|/media/acvs-content/*)
+        continue
+        ;;
+      /run/media/*)
+        ;;
+      /run|/run/*)
+        continue
+        ;;
+    esac
+    emit_drive "$mp" "$fstype"
+  done < /proc/mounts
+fi
+
+root_dev=$(stat -c '%d' / 2>/dev/null) || root_dev=
+for drive in /sdcard /nvme /internal /media/* /media/*/* /mnt/* /mnt/*/* /run/media/* /run/media/*/*; do
+  [ -d "$drive" ] || continue
+  parent_dev=$(stat -c '%d' "$(dirname "$drive")" 2>/dev/null) || parent_dev=
+  d_dev=$(stat -c '%d' "$drive" 2>/dev/null) || d_dev=
+  [ -n "$d_dev" ] && [ -n "$parent_dev" ] && [ "$d_dev" != "$parent_dev" ] || continue
+  [ -z "$root_dev" ] || [ "$d_dev" != "$root_dev" ] || continue
+  emit_drive "$drive" ""
 done
 ''', timeout: const Duration(seconds: 15));
   final drives = <MpcDrive>[];
@@ -299,6 +380,8 @@ done
     if (line.trim().isEmpty) continue;
     final cols = line.split('\t');
     final path = cols[0].trim();
+    if (path.isEmpty || _isSystemPath(path)) continue;
+    _discoveredDriveRoots.add(path);
     if (!_isAllowedUserPath(path)) continue;
     final total = cols.length > 1 ? int.tryParse(cols[1]) : null;
     final free = cols.length > 2 ? int.tryParse(cols[2]) : null;
@@ -315,6 +398,36 @@ done
   }
   return drives;
 });
+
+/// Resolves the best default directory to open on the MPC (preferring the user's
+/// project folder such as `MPC Documents/Projects` or `Projects`).
+Future<({String root, String dir})?> resolveMpcStartDir(String endpoint, List<MpcDrive> drives) =>
+    _guard('Finding MPC project folder', endpoint, () async {
+      if (drives.isEmpty) return null;
+      final device = requireMpcDevice(endpoint);
+      final quotedDrives = drives.map((d) => _q(d.path)).join(' ');
+      final raw = await _shellText(
+        device,
+        '''
+for d in $quotedDrives; do
+  for sub in "MPC Documents/Projects" "Projects" "MPC Documents"; do
+    if [ -d "\$d/\$sub" ]; then
+      printf '%s\\t%s\\n' "\$d" "\$d/\$sub"
+      exit 0
+    fi
+  done
+done
+''',
+        timeout: const Duration(seconds: 10),
+      );
+      for (final line in const LineSplitter().convert(raw)) {
+        final cols = line.split('\t');
+        if (cols.length >= 2 && cols[0].isNotEmpty && cols[1].isNotEmpty) {
+          return (root: cols[0], dir: cols[1]);
+        }
+      }
+      return (root: drives.first.path, dir: drives.first.path);
+    });
 
 int _compareEntries(MpcFileEntry a, MpcFileEntry b) {
   if (a.isDirectory != b.isDirectory) return a.isDirectory ? -1 : 1;
@@ -339,6 +452,59 @@ MpcFileEntry? _parseStatLine(String dir, String line) {
     modifiedEpochSec: mtime,
   );
 }
+
+Future<List<MpcFileEntry>> searchMpcDirectory(
+  String endpoint,
+  String directoryPath,
+  String query, {
+  String? extension,
+  int? minBytes,
+  bool includeHidden = false,
+}) => _guard('Searching folder', endpoint, () async {
+  _requirePath(directoryPath);
+  final device = requireMpcDevice(endpoint);
+  final q = query.trim().toLowerCase();
+  final ext = (extension ?? '').trim().toLowerCase().replaceFirst('.', '');
+  final minSize = minBytes ?? 0;
+  final raw = await _shellText(
+    device,
+    '''
+dir=${_q(directoryPath)}
+find "\$dir" -maxdepth 6 2>/dev/null | head -n 1500 | while IFS= read -r item; do
+  [ "\$item" = "\$dir" ] && continue
+  stat -c '%F %s %Y\t%n' "\$item" 2>/dev/null || true
+done
+''',
+    timeout: const Duration(seconds: 20),
+  );
+  final results = <MpcFileEntry>[];
+  for (final line in const LineSplitter().convert(raw)) {
+    final tab = line.indexOf('\t');
+    if (tab <= 0) continue;
+    final fullPath = line.substring(tab + 1);
+    if (fullPath.isEmpty) continue;
+    final name = p.posix.basename(fullPath);
+    if (!includeHidden && name.startsWith('.')) continue;
+    final head = line.substring(0, tab).trim().split(RegExp(r'\s+'));
+    if (head.length < 3) continue;
+    final mtime = int.tryParse(head.last) ?? 0;
+    final size = int.tryParse(head[head.length - 2]) ?? 0;
+    final isDir = head.sublist(0, head.length - 2).join(' ').contains('directory');
+    if (q.isNotEmpty && !name.toLowerCase().contains(q)) continue;
+    if (ext.isNotEmpty && (isDir || p.posix.extension(name).toLowerCase() != '.$ext')) continue;
+    if (minSize > 0 && (isDir || size < minSize)) continue;
+    results.add(
+      MpcFileEntry(
+        name: name,
+        remotePath: fullPath,
+        isDirectory: isDir,
+        sizeBytes: size,
+        modifiedEpochSec: mtime,
+      ),
+    );
+  }
+  return results..sort(_compareEntries);
+});
 
 Future<List<MpcFileEntry>> listMpcDirectory(String endpoint, String directoryPath) =>
     _guard('Opening the folder', endpoint, () async {

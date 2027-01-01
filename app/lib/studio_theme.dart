@@ -290,10 +290,9 @@ ThemeData studioTheme(Brightness brightness) {
       elevation: 0,
       scrolledUnderElevation: 0,
       toolbarHeight: 50,
-      backgroundColor: tokens.surface2,
+      backgroundColor: tokens.surface1,
       foregroundColor: tokens.textPrimary,
       surfaceTintColor: Colors.transparent,
-      shape: Border(bottom: borderSide),
     ),
     scrollbarTheme: ScrollbarThemeData(
       thickness: const WidgetStatePropertyAll(5),

@@ -8,3 +8,5 @@ bool get isDesktop =>
     (defaultTargetPlatform == TargetPlatform.macOS ||
         defaultTargetPlatform == TargetPlatform.windows ||
         defaultTargetPlatform == TargetPlatform.linux);
+
+bool get isMacOs => !kIsWeb && defaultTargetPlatform == TargetPlatform.macOS;

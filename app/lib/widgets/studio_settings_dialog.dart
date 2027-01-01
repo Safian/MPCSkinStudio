@@ -27,6 +27,8 @@ import 'midi_cc_dialog.dart';
 import 'onboarding_dialog.dart';
 import 'studio_chrome.dart';
 
+const String _appVersionLabel = 'TUISkinDeck v0.1.0 (build 2)';
+
 enum _SettingsSection { general, ai, mpc, github }
 
 Future<void> showStudioSettings(
@@ -650,6 +652,12 @@ class _StudioSettingsDialogState extends State<_StudioSettingsDialog> {
           tabBar,
           SizedBox(height: tokens.spaceMd),
           Expanded(child: body),
+          SizedBox(height: tokens.spaceSm),
+          Text(
+            _appVersionLabel,
+            textAlign: TextAlign.center,
+            style: tokens.caption.copyWith(color: tokens.textMuted),
+          ),
         ],
       ),
     );

@@ -42,6 +42,9 @@ Future<List<DiscoveredMpc>> discoverLanMpcs({
   }
 
   await Future.wait([
+    _lookupKnownMpcHostnames(emit).catchError((Object e) {
+      StudioLog.warn('discovery', 'mDNS hostname lookup skipped: $e');
+    }),
     _browseMdns(emit).catchError((Object e) {
       StudioLog.warn('discovery', 'mDNS browse skipped: $e');
     }),
@@ -199,11 +202,56 @@ int _skipDnsName(Uint8List data, int offset) {
   return (parts.isEmpty ? null : parts.join('.'), endPos);
 }
 
+const List<String> _knownMpcHostnames = [
+  'mpc-xl.local',
+  'mpc-x.local',
+  'mpc-key-61.local',
+  'mpc-key-37.local',
+  'mpc-live-3.local',
+  'mpc-live-iii.local',
+  'mpc-live-2.local',
+  'mpc-live-ii.local',
+  'mpc-live.local',
+  'mpc-one-plus.local',
+  'mpc-one.local',
+  'akai-force.local',
+  'force.local',
+  'mpc.local',
+];
+
+Future<void> _lookupKnownMpcHostnames(void Function(DiscoveredMpc) emit) async {
+  await Future.wait([
+    for (final host in _knownMpcHostnames)
+      () async {
+        try {
+          final addrs = await InternetAddress.lookup(
+            host,
+            type: InternetAddressType.IPv4,
+          ).timeout(const Duration(milliseconds: 2500));
+          for (final addr in addrs) {
+            final ip = addr.address;
+            if (!_isPrivateLanIp(ip)) continue;
+            await _probeHost(ip, emit, knownHostname: host);
+          }
+        } catch (_) {}
+      }(),
+  ]);
+}
+
 Future<void> _probeLanSsh(void Function(DiscoveredMpc) emit) async {
   final interfaces = await NetworkInterface.list(
     includeLoopback: false,
     type: InternetAddressType.IPv4,
   );
+  interfaces.sort((a, b) {
+    int rank(String name) {
+      final n = name.toLowerCase();
+      if (n.startsWith('en') || n.startsWith('wlan') || n.startsWith('eth')) return 0;
+      if (n.startsWith('utun') || n.startsWith('tun') || n.startsWith('bridge')) return 2;
+      return 1;
+    }
+    return rank(a.name).compareTo(rank(b.name));
+  });
 
   final subnets = <String, String>{};
   for (final iface in interfaces) {
@@ -214,9 +262,9 @@ Future<void> _probeLanSsh(void Function(DiscoveredMpc) emit) async {
       if (lastDot <= 0) continue;
       final prefix = ip.substring(0, lastDot);
       subnets.putIfAbsent(prefix, () => ip);
-      if (subnets.length >= 2) break;
+      if (subnets.length >= 4) break;
     }
-    if (subnets.length >= 2) break;
+    if (subnets.length >= 4) break;
   }
 
   for (final entry in subnets.entries) {
@@ -227,7 +275,7 @@ Future<void> _probeLanSsh(void Function(DiscoveredMpc) emit) async {
         if ('$prefix.$host' != selfIp) '$prefix.$host',
     ];
 
-    const batchSize = 48;
+    const batchSize = 24;
     for (var i = 0; i < ips.length; i += batchSize) {
       final end = (i + batchSize < ips.length) ? i + batchSize : ips.length;
       await Future.wait([
@@ -249,10 +297,14 @@ bool _isPrivateLanIp(String ip) {
   return false;
 }
 
-Future<void> _probeHost(String ip, void Function(DiscoveredMpc) emit) async {
+Future<void> _probeHost(
+  String ip,
+  void Function(DiscoveredMpc) emit, {
+  String? knownHostname,
+}) async {
   Socket? socket;
   try {
-    socket = await Socket.connect(ip, 22, timeout: const Duration(milliseconds: 400));
+    socket = await Socket.connect(ip, 22, timeout: const Duration(milliseconds: 800));
     String? banner;
     try {
       final chunk = await socket.first.timeout(const Duration(milliseconds: 450));
@@ -266,13 +318,15 @@ Future<void> _probeHost(String ip, void Function(DiscoveredMpc) emit) async {
     socket.destroy();
     socket = null;
 
-    String? hostname;
-    try {
-      final rev = await InternetAddress(ip).reverse().timeout(const Duration(milliseconds: 350));
-      if (rev.host.isNotEmpty && rev.host != ip) {
-        hostname = rev.host;
-      }
-    } catch (_) {}
+    var hostname = knownHostname;
+    if (hostname == null) {
+      try {
+        final rev = await InternetAddress(ip).reverse().timeout(const Duration(milliseconds: 350));
+        if (rev.host.isNotEmpty && rev.host != ip) {
+          hostname = rev.host;
+        }
+      } catch (_) {}
+    }
 
     emit(_classifyHost(ip, 22, hostname: hostname, banner: banner));
   } catch (_) {

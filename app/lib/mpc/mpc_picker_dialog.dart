@@ -9,6 +9,7 @@ import '../studio_theme.dart';
 import '../widgets/studio_chrome.dart';
 import 'lan_dialog.dart';
 import 'lan_sessions.dart';
+import 'mpc_device_assets.dart';
 import 'saved_mpcs.dart';
 
 typedef MpcDeviceEntry = ({
@@ -18,10 +19,25 @@ typedef MpcDeviceEntry = ({
   String user,
   String displayTitle,
   String? name,
+  String? model,
   bool connected,
 });
 
 Future<int> savedMpcCount() async => (await listSavedMpcs()).length;
+
+Future<void> saveDiscoveredMpc({
+  required String host,
+  int port = 22,
+  String user = 'root',
+  String? model,
+}) => saveMpcDevice(
+  SavedMpcDevice(
+    host: host,
+    port: port,
+    user: user,
+    model: model,
+  ),
+);
 
 Future<List<MpcDeviceEntry>> listMpcEntries() async {
   final devices = await listSavedMpcs();
@@ -34,9 +50,14 @@ Future<List<MpcDeviceEntry>> listMpcEntries() async {
       () {
         final session = openByEndpoint[device.endpoint];
         final sessionModel = session?.model?.trim();
-        final displayTitle = (sessionModel != null && sessionModel.isNotEmpty)
+        final resolvedModel = (sessionModel != null && sessionModel.isNotEmpty)
             ? sessionModel
-            : device.displayTitle;
+            : device.model;
+        final displayTitle = (device.name != null && device.name!.trim().isNotEmpty)
+            ? device.name!.trim()
+            : ((resolvedModel != null && resolvedModel.trim().isNotEmpty)
+                ? resolvedModel.trim()
+                : device.displayTitle);
         return (
           endpoint: device.endpoint,
           host: device.host,
@@ -44,6 +65,7 @@ Future<List<MpcDeviceEntry>> listMpcEntries() async {
           user: device.user,
           displayTitle: displayTitle,
           name: device.name,
+          model: resolvedModel,
           connected: session != null,
         );
       }(),
@@ -189,6 +211,7 @@ class _MpcPickerDialogState extends State<_MpcPickerDialog> {
       user: device.user,
       displayTitle: device.displayTitle,
       name: device.name,
+      model: device.model,
       connected: open,
     ));
     if (updated && mounted) await _reload();
@@ -421,6 +444,7 @@ class _EditMpcDialogState extends State<_EditMpcDialog> {
   late final _hostController = TextEditingController(text: widget.entry.host);
   late final _portController = TextEditingController(text: '${widget.entry.port}');
   late final _userController = TextEditingController(text: widget.entry.user);
+  late String? _model = knownMpcModels.contains(widget.entry.model) ? widget.entry.model : null;
   bool _saving = false;
   String? _error;
 
@@ -462,6 +486,7 @@ class _EditMpcDialogState extends State<_EditMpcDialog> {
           port: port,
           user: user,
           name: _nameController.text.trim().isEmpty ? null : _nameController.text.trim(),
+          model: _model ?? widget.entry.model,
         ),
       );
       if (mounted) Navigator.pop(context, true);
@@ -500,7 +525,20 @@ class _EditMpcDialogState extends State<_EditMpcDialog> {
             TextField(
               controller: _nameController,
               enabled: !_saving,
-              decoration: const InputDecoration(labelText: 'Display name (optional)'),
+              decoration: const InputDecoration(
+                labelText: 'Display name (optional)',
+                hintText: 'Leave blank to use hardware model',
+              ),
+            ),
+            const SizedBox(height: 10),
+            DropdownButtonFormField<String?>(
+              initialValue: _model,
+              decoration: const InputDecoration(labelText: 'Hardware model (optional)'),
+              items: [
+                const DropdownMenuItem<String?>(value: null, child: Text('Auto-detect')),
+                for (final m in knownMpcModels) DropdownMenuItem<String?>(value: m, child: Text(m)),
+              ],
+              onChanged: _saving ? null : (v) => setState(() => _model = v),
             ),
             const SizedBox(height: 10),
             TextField(

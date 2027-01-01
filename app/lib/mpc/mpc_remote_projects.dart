@@ -7,6 +7,7 @@ import 'dart:io';
 import 'package:archive/archive.dart';
 import 'package:archive/archive_io.dart' show ZipFileEncoder;
 import 'package:dartssh2/dartssh2.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart' show compute, Uint8List;
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
@@ -38,6 +39,8 @@ export 'mpc_file_transport.dart'
         moveMpcEntries,
         probeMpcTransport,
         renameMpcEntry,
+        resolveMpcStartDir,
+        searchMpcDirectory,
         statMpcEntry,
         uploadLocalFileToMpc,
         uploadLocalPathsToMpc,
@@ -468,9 +471,7 @@ Future<BatchRunProgress> exportProjectSamples({
 }
 
 
-/// Mobile: downloads into a temporary folder and opens the share sheet
-/// (one file as is, several files or folders as a ZIP).
-Future<int> downloadMpcEntriesForSharing({
+Future<({String path, String suggestedName, int count})?> _prepareMpcDownloadBundle({
   required String endpoint,
   required List<MpcFileEntry> entries,
   void Function(MpcTransferProgress progress)? onProgress,
@@ -486,16 +487,58 @@ Future<int> downloadMpcEntriesForSharing({
     onProgress: onProgress,
     cancelToken: cancelToken,
   );
-  if (count == 0) return 0;
-  final String sharePath;
+  if (count == 0) return null;
   if (entries.length == 1 && !entries.first.isDirectory) {
-    sharePath = p.join(dir.path, entries.first.name);
-  } else {
-    sharePath = p.join(tmp.path, 'mpc_files_$stamp.zip');
-    await ZipFileEncoder().zipDirectory(dir, filename: sharePath);
+    final name = entries.first.name;
+    return (path: p.join(dir.path, name), suggestedName: name, count: count);
   }
-  await SharePlus.instance.share(ShareParams(files: [XFile(sharePath)]));
-  return count;
+  final zipName = entries.length == 1 ? '${entries.first.name}.zip' : 'mpc_files_$stamp.zip';
+  final zipPath = p.join(tmp.path, zipName);
+  await ZipFileEncoder().zipDirectory(dir, filename: zipPath);
+  return (path: zipPath, suggestedName: zipName, count: count);
+}
+
+/// Mobile: downloads into a temporary folder and opens the share sheet
+/// (one file as is, several files or folders as a ZIP).
+Future<int> downloadMpcEntriesForSharing({
+  required String endpoint,
+  required List<MpcFileEntry> entries,
+  void Function(MpcTransferProgress progress)? onProgress,
+  BatchCancelToken? cancelToken,
+}) async {
+  final bundle = await _prepareMpcDownloadBundle(
+    endpoint: endpoint,
+    entries: entries,
+    onProgress: onProgress,
+    cancelToken: cancelToken,
+  );
+  if (bundle == null) return 0;
+  await SharePlus.instance.share(ShareParams(files: [XFile(bundle.path)]));
+  return bundle.count;
+}
+
+/// Mobile: downloads into a temporary folder and opens the OS "Save to Files"
+/// picker so the user can save directly to Files / iCloud Drive / Downloads.
+Future<bool> saveMpcEntriesToFiles({
+  required String endpoint,
+  required List<MpcFileEntry> entries,
+  void Function(MpcTransferProgress progress)? onProgress,
+  BatchCancelToken? cancelToken,
+}) async {
+  final bundle = await _prepareMpcDownloadBundle(
+    endpoint: endpoint,
+    entries: entries,
+    onProgress: onProgress,
+    cancelToken: cancelToken,
+  );
+  if (bundle == null) return false;
+  final bytes = await File(bundle.path).readAsBytes();
+  final saved = await FilePicker.platform.saveFile(
+    dialogTitle: 'Save ${bundle.suggestedName}',
+    fileName: bundle.suggestedName,
+    bytes: bytes,
+  );
+  return saved != null;
 }
 
 /// Downloads [entry] into a cache folder for audio preview and returns the

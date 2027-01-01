@@ -94,7 +94,17 @@ def main():
     device = args.device or device
     mode = ["--release"] if args.release else ["--debug"]
     command = [flutter, "build", build, *mode, *extra] if args.build else [flutter, "run", "-d", device, *mode, *extra]
-    sys.exit(subprocess.run(command, cwd=APP).returncode)
+    rc = subprocess.run(command, cwd=APP).returncode
+    if rc == 0 and build == "macos" and args.build:
+        config = "Release" if args.release else "Debug"
+        built_app = APP / "build/macos/Build/Products" / config / "TUISkinDeck.app"
+        if built_app.is_dir():
+            dest_app = Path("/Applications/TUISkinDeck.app")
+            if dest_app.exists():
+                shutil.rmtree(dest_app)
+            subprocess.run(["ditto", str(built_app), str(dest_app)], check=True)
+            print(f"Installed copy to {dest_app}")
+    sys.exit(rc)
 
 
 if __name__ == "__main__":

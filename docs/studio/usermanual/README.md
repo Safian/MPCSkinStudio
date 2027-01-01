@@ -5,21 +5,40 @@
 ---
 
 ## Contents
-1. [Quick Start](#1-quick-start)
+1. [Quick Start & Platform Views](#1-quick-start--platform-views)
 2. [Connect to your MPC (LAN / SSH)](#2-connect-to-your-mpc-lan--ssh)
-3. [Live Play Mode](#3-live-play-mode)
-4. [Editing Skins, Layers & Q-Links](#4-editing-skins-layers--q-links)
-5. [AI Agent (Optional)](#5-ai-agent-optional)
-6. [Duplicate, Export & GitHub](#6-duplicate-export--github)
-7. [Troubleshooting, Bug Reports & Diagnostic Log](#7-troubleshooting-bug-reports--diagnostic-log)
-8. [Tutorials](#8-tutorials)
+3. [File Commander (MPC Files & Audio Preview)](#3-file-commander-mpc-files--audio-preview)
+4. [Live Play Mode](#4-live-play-mode)
+5. [Editing Skins, Layers & Q-Links](#5-editing-skins-layers--q-links)
+6. [AI Agent (Optional)](#6-ai-agent-optional)
+7. [Duplicate, Export & GitHub](#7-duplicate-export--github)
+8. [Troubleshooting, Bug Reports & Diagnostic Log](#8-troubleshooting-bug-reports--diagnostic-log)
+9. [Tutorials](#9-tutorials)
 
 ---
 
-## 1. Quick Start
+## 1. Quick Start & Platform Views
+
+TUISkinDeck runs from one shared core on **macOS, Windows, Linux, iPhone, iPhone Duo, iPad, Android, and Web**.
+
+| macOS Desktop | iPad Pro |
+|---|---|
+| ![macOS Dashboard](images/macos_dashboard.png) | ![iPad Dashboard](images/ipad_dashboard.png) |
+
+| iPhone | iPhone Duo (Cover) | iPhone Duo (Editor) |
+|---|---|---|
+| ![iPhone Dashboard](images/iphone_dashboard.png) | ![iPhone Duo Dashboard](images/iphone_duo_cover_projects.png) | ![iPhone Duo Editor](images/iphone_duo_editor.png) |
+
+You can check your installed app version at the bottom of the **Settings** dialog (`TUISkinDeck v0.1.0 (build 2)`):
+
+| iPhone Settings | iPhone Duo Settings |
+|---|---|
+| ![iPhone Settings](images/iphone_settings.png) | ![iPhone Duo Settings](images/iphone_duo_settings.png) |
 
 ### Open or create a project
-From the **Projects** screen, choose **Add** to start a new skin or import an existing one:
+From the **Skin Editor** (**Projects**) screen, choose **+ Add** to start a new skin or import an existing one:
+
+![Add Project on iPhone Duo](images/iphone_duo_add_project.png)
 - **Import ZIP:** Opens an exported skin archive or a shared Studio `.zip` project.
 - **Import TUI.json:** Opens a standalone layout file.
 - **Import project folder** *(iPhone & desktop)*: Copies a native skin folder (with separate definitions, artwork, and `Q-Links.json`) into Studio while leaving the original files untouched.
@@ -51,7 +70,28 @@ You can connect Studio directly to an Akai MPC on the same local Wi-Fi/LAN to do
 
 ---
 
-## 3. Live Play Mode
+## 3. File Commander (MPC Files & Audio Preview)
+
+Open **File Commander** from any connected MPC device card to browse, manage, transfer, and preview files on your MPC over SFTP (with automatic SSH fallback).
+
+### Drives & default project folder
+- **All mounted drives:** Automatically discovers real mounted MPC storage (NVMe, USB drives, SD Card, Internal) while hiding unmounted system placeholders.
+- **Default project folder:** Opens directly in your user project folder (`MPC Documents/Projects`, `Projects`, or `MPC Documents`) when available.
+
+### Commander menus, table & actions
+- **Menu bar (`Files`, `Mark`, `View`, `Drives`):**
+  - Switch between **Commander table** (sortable `Name`, `Ext`, `Size`, `Modified`, `<DIR>` columns) and **Compact list**.
+  - Toggle **Show hidden files (`.*` / `._*`)** to hide or reveal macOS AppleDouble (`._*`) and dot-files.
+  - Jump back to **User Projects folder** or **Rescan MPC drives** at any time.
+- **Audio preview:** Tap the play button (or press `Space` / `F3`) on `.wav`, `.aiff`, `.mp3`, `.m4a`, `.flac`, or `.caf` files to stream and preview them on macOS and iOS.
+- **Mobile saving & sharing:** On iPhone and iPad, tap **Save to Files…** to save single files or zipped multi-file/folder selections directly into the **Files** app (iCloud Drive / On My iPhone), or tap **Share…** to open the system share sheet.
+- **Desktop & mobile shortcuts:**
+  - **macOS / Desktop:** Dual-pane view (`Tab` switches panes), right-click context menu, `Backspace` (up one folder), `Esc` (clear selection / stop audio), `⌘A` (select all), `F3` Play, `F4` Edit, `F5` Download/Upload, `F6` Rename, `F7` New folder, `F8` Delete.
+  - **Mobile:** Touch-friendly bottom action bar (`Play`, `Save`, `Copy`, `Ren`/`Move`, `New`, `Del`) and **long-press** any row to select or multi-select.
+
+---
+
+## 4. Live Play Mode
 
 Tap **Play screen** (or **Live Play · fast skin UI** from the MPC session dialog) to test your skin interactively at up to 120 fps. Tap **Stop** to return to the editor.
 
@@ -70,7 +110,7 @@ The badge in the toolbar / Play HUD shows where values come from:
 
 ---
 
-## 4. Editing Skins, Layers & Q-Links
+## 5. Editing Skins, Layers & Q-Links
 
 ### Navigation & layout modes
 - **Edit** vs **Pan / Zoom:** Switch modes above the canvas. Use **Pan / Zoom** to inspect details without accidentally moving controls.
@@ -100,7 +140,7 @@ The badge in the toolbar / Play HUD shows where values come from:
 
 ---
 
-## 5. AI Agent (Optional)
+## 6. AI Agent (Optional)
 
 Close any open panel on a phone to reveal the **AI Agent** button at the lower right.
 
@@ -128,7 +168,7 @@ Close any open panel on a phone to reveal the **AI Agent** button at the lower r
 
 ---
 
-## 6. Duplicate, Export & GitHub
+## 7. Duplicate, Export & GitHub
 
 ### Duplicate & Studio ZIP
 - **Duplicate (`… → Duplicate`):** Creates an independent copy of the skin, images, Q-Links, theme, and parameter settings with a fresh chat and Undo history.
@@ -146,7 +186,7 @@ Choose **Export** (in the editor menu on phones):
 
 ---
 
-## 7. Troubleshooting, Bug Reports & Diagnostic Log
+## 8. Troubleshooting, Bug Reports & Diagnostic Log
 
 ### In-app Diagnostic Log
 If something goes wrong during skin import, live Play sync, or SSH connection, open the built-in ring-buffer **Diagnostic Log** (via the **Log** button in the **Connect to MPC** dialog or the log icon in the Play/Live bar) to view timestamps, timings, and errors, and copy them with one tap.
@@ -161,7 +201,7 @@ Tap the **bug icon** in the toolbar (or beside **Screens and Library** on phones
 
 ---
 
-## 8. Tutorials
+## 9. Tutorials
 
 - [Personal dashboard and parameter catalogue](dashboard.md)
 - [Refactor an existing TUI](refactor.md)

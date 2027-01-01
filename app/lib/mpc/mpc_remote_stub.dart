@@ -54,7 +54,18 @@ Future<MpcTransportMode> probeMpcTransport(String endpoint) async => MpcTranspor
 
 Future<List<MpcDrive>> listMpcDrives(String endpoint) async => const [];
 
+Future<({String root, String dir})?> resolveMpcStartDir(String endpoint, List<MpcDrive> drives) async => null;
+
 Future<List<MpcFileEntry>> listMpcDirectory(String endpoint, String directoryPath) async => const [];
+
+Future<List<MpcFileEntry>> searchMpcDirectory(
+  String endpoint,
+  String directoryPath,
+  String query, {
+  String? extension,
+  int? minBytes,
+  bool includeHidden = false,
+}) async => const [];
 
 Future<MpcFileEntry?> statMpcEntry(String endpoint, String remotePath) async => null;
 
@@ -122,6 +133,13 @@ Future<int> downloadMpcEntriesToLocal({
 }) async => throw UnsupportedError(_unsupported);
 
 Future<int> downloadMpcEntriesForSharing({
+  required String endpoint,
+  required List<MpcFileEntry> entries,
+  void Function(MpcTransferProgress progress)? onProgress,
+  BatchCancelToken? cancelToken,
+}) async => throw UnsupportedError(_unsupported);
+
+Future<bool> saveMpcEntriesToFiles({
   required String endpoint,
   required List<MpcFileEntry> entries,
   void Function(MpcTransferProgress progress)? onProgress,
