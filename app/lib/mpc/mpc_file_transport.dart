@@ -755,6 +755,18 @@ rn ${_q(remotePath)} ${_q(target)}
   );
 }, target: p.posix.basename(remotePath));
 
+/// Two items that land on the same name would replace each other. MPC drives ignore case.
+void _rejectSameTargets(List<String> targets) {
+  final seen = <String>{};
+  for (final target in targets) {
+    if (!seen.add(target.toLowerCase())) {
+      throw CoreError(
+        'Two of the selected items are named "${p.posix.basename(target)}". Do them one at a time.',
+      );
+    }
+  }
+}
+
 List<String> _expandWithProjectData(List<MpcFileEntry> entries, bool include) {
   final paths = <String>[];
   for (final entry in entries) {
@@ -788,6 +800,7 @@ Future<void> moveMpcEntries(
   final checks = StringBuffer();
   final moves = StringBuffer();
   final changed = <String>[];
+  _rejectSameTargets([for (final path in paths) p.posix.basename(path)]);
   for (var i = 0; i < paths.length; i++) {
     final src = paths[i];
     final dst = p.posix.join(destinationDir, p.posix.basename(src));
@@ -1081,6 +1094,8 @@ Future<int> uploadLocalPathsToMpc({
       await checkSource(item.localPath);
     }
   }
+  // Folders of the same name merge; two files on the same path would lose one of them.
+  _rejectSameTargets([for (final item in items) if (!item.isDirectory) item.relativePath]);
   final device = requireMpcDevice(endpoint);
   final files = items.where((i) => !i.isDirectory).toList();
   final meter = _Meter(
