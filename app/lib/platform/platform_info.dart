@@ -10,3 +10,6 @@ bool get isDesktop =>
         defaultTargetPlatform == TargetPlatform.linux);
 
 bool get isMacOs => !kIsWeb && defaultTargetPlatform == TargetPlatform.macOS;
+
+/// The iOS app has its own project folder picker.
+bool get isIos => !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;

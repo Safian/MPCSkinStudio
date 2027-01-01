@@ -448,10 +448,19 @@ if test -r /proc/asound/seq/clients; then head -n 40 /proc/asound/seq/clients; f
       if (errors.length + chunk.length <= 2048) errors.add(chunk);
     });
     unawaited(session.stdout.drain<void>());
+    // The sink does not report an error of the source, so it is kept and thrown here.
+    Object? sourceError;
+    StackTrace? sourceStack;
     try {
-      await session.stdin.addStream(data.map(Uint8List.fromList));
+      await session.stdin.addStream(
+        data.map(Uint8List.fromList).handleError((Object error, StackTrace stack) {
+          sourceError = error;
+          sourceStack = stack;
+        }),
+      );
       await session.stdin.close();
       await session.done.timeout(finishTimeout);
+      if (sourceError case final error?) Error.throwWithStackTrace(error, sourceStack!);
       if (session.exitCode != 0) {
         final text = utf8.decode(errors.takeBytes(), allowMalformed: true).trim();
         throw CoreError(text.isEmpty ? 'The MPC refused the write.' : text);
@@ -629,13 +638,15 @@ if test -r /proc/asound/seq/clients; then head -n 40 /proc/asound/seq/clients; f
   /// Emits only when the state/view pair changes so idle overhead is near zero.
   Stream<({String state, String view})> watchActiveView({
     String statusFile = '/tmp/synthyboy-overlay-status.txt',
-  }) async* {
+  }) {
     if (!_allowedStatusFiles.contains(statusFile)) {
       throw const CoreError('Invalid MPC status file path.');
     }
+    // The loop runs in the background and the shell waits for stdin to end, which happens when
+    // the session is closed or the connection drops. Closing alone would leave the loop running.
     final cmd =
-        'f=${_quote(statusFile)}; last=""; '
-        r'''while true; do
+        'f=${_quote(statusFile)}; '
+        r'''watch() { last=""; while true; do
   if [ -r "$f" ]; then
     cur=$(awk '/^state:/{sub(/^state:[ \t]*/,""); gsub(/\r/,""); s=$0} /^view:/{sub(/^view:[ \t]*/,""); gsub(/\r/,""); v=$0} END{if(s!="" && v!="") printf "%s|%s", s, v}' "$f" 2>/dev/null || true)
     if [ -n "$cur" ] && [ "$cur" != "$last" ]; then
@@ -644,23 +655,55 @@ if test -r /proc/asound/seq/clients; then head -n 40 /proc/asound/seq/clients; f
     fi
   fi
   sleep 0.25
-done''';
-    final session = await _client.execute(cmd).timeout(const Duration(seconds: 6));
-    final errors = session.stderr.listen((_) {});
-    try {
-      await for (final line in utf8.decoder.bind(session.stdout).transform(const LineSplitter())) {
-        final idx = line.indexOf('|');
-        if (idx <= 0) continue;
-        final state = line.substring(0, idx).trim();
-        final view = line.substring(idx + 1).trim();
-        if (state.isNotEmpty && view.isNotEmpty) {
-          yield (state: state, view: view);
+done; }
+watch & pid=$!
+cat >/dev/null
+kill "$pid" 2>/dev/null''';
+
+    // A controller closes the session as soon as the listener cancels; a generator would only
+    // notice at its next value.
+    late final StreamController<({String state, String view})> controller;
+    SSHSession? session;
+    var cancelled = false;
+
+    Future<void> run() async {
+      try {
+        final started = await _client.execute(cmd).timeout(const Duration(seconds: 6));
+        if (cancelled) {
+          started.close();
+          return;
         }
+        session = started;
+        final errors = started.stderr.listen((_) {});
+        try {
+          await for (final line
+              in utf8.decoder.bind(started.stdout).transform(const LineSplitter())) {
+            final idx = line.indexOf('|');
+            if (idx <= 0) continue;
+            final state = line.substring(0, idx).trim();
+            final view = line.substring(idx + 1).trim();
+            if (state.isNotEmpty && view.isNotEmpty && !cancelled) {
+              controller.add((state: state, view: view));
+            }
+          }
+        } finally {
+          started.close();
+          await errors.cancel();
+        }
+      } catch (error, stack) {
+        if (!cancelled) controller.addError(error, stack);
       }
-    } finally {
-      session.close();
-      await errors.cancel();
+      if (!cancelled) await controller.close();
     }
+
+    controller = StreamController(
+      onListen: () => unawaited(run()),
+      onCancel: () {
+        cancelled = true;
+        session?.close();
+      },
+    );
+    return controller.stream;
   }
 
   Future<List<MpcLanTarget>> targets() async {

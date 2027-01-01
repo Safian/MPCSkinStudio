@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Safian Szabolcs
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'dart:async' show unawaited;
-import 'dart:math' show Random, max;
+import 'dart:math' show Random, max, min;
 
 import 'mpc/lan_stub.dart' if (dart.library.io) 'mpc/lan_dialog.dart' as lan;
 import 'mpc/mpc_tab_sync_stub.dart' if (dart.library.io) 'mpc/mpc_tab_sync.dart';
@@ -207,6 +207,26 @@ class StudioDocument extends ChangeNotifier {
 
   /// Editor-only: locked layers are skipped by canvas clicks, so they cannot be dragged by accident.
   Set<String> get lockedLayers => _locked.putIfAbsent(_page, () => <String>{});
+  _LayerState _layerState() => (
+    hidden: {for (final e in _hidden.entries) e.key: Set.of(e.value)},
+    locked: {for (final e in _locked.entries) e.key: Set.of(e.value)},
+  );
+
+  void _useLayerState(_LayerState state) {
+    _hidden
+      ..clear()
+      ..addAll({for (final e in state.hidden.entries) e.key: Set.of(e.value)});
+    _locked
+      ..clear()
+      ..addAll({for (final e in state.locked.entries) e.key: Set.of(e.value)});
+  }
+
+  void _forgetLayers() {
+    _hidden.clear();
+    _locked.clear();
+    _timeline.forgetLayerMoves();
+  }
+
   void setLayersHidden(Iterable<String> ids, bool hidden) {
     final set = hiddenLayers;
     var changed = false;
@@ -462,8 +482,7 @@ class StudioDocument extends ChangeNotifier {
     _timeline.savedSource = null;
     _timeline.savedRevision = null;
     _timeline.labels.clear();
-    _hidden.clear();
-    _locked.clear();
+    _forgetLayers();
   }
 
   final _feed = PluginFeed();

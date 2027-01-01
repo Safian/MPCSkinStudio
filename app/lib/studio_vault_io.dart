@@ -39,6 +39,11 @@ Future<Map<String, String>> _parseVaultFileStrict(File file) async {
   return out;
 }
 
+/// A parse error quotes the text around the problem, and here that text is keys and passwords.
+String _safeError(Object error) => error is FormatException
+    ? 'FormatException: ${error.message} at offset ${error.offset}'
+    : '${error.runtimeType}';
+
 Future<void> _chmod600(String path) async {
   if (Platform.isWindows) return;
   try {
@@ -64,7 +69,7 @@ Future<Map<String, String>?> readVaultFile({String? pathOverride}) async {
   try {
     return await _parseVaultFileStrict(file);
   } catch (error) {
-    StudioLog.warn('vault', 'Could not read or parse vault file ($path): $error');
+    StudioLog.warn('vault', 'Could not read or parse vault file ($path): ${_safeError(error)}');
     return <String, String>{};
   }
 }
@@ -87,15 +92,18 @@ Future<bool> writeVaultFile(Map<String, String> data, {String? pathOverride}) as
         final backupPath = await _backupCorruptVault(file);
         StudioLog.warn(
           'vault',
-          'Existing vault file was unreadable ($error); backed up to $backupPath before rewriting.',
+          'Existing vault file was unreadable (${_safeError(error)}); '
+          'backed up to $backupPath before rewriting.',
         );
       } catch (backupError) {
         StudioLog.error(
           'vault',
-          'Refusing to overwrite corrupt vault file ($path): backup failed ($backupError).',
+          'Refusing to overwrite corrupt vault file ($path): '
+          'backup failed (${_safeError(backupError)}).',
         );
         throw FormatException(
-          'Vault file at $path is corrupt ($error) and could not be backed up ($backupError).',
+          'Vault file at $path is corrupt (${_safeError(error)}) and could not be backed up '
+          '(${_safeError(backupError)}).',
         );
       }
     }

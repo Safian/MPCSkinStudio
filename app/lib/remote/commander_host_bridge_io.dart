@@ -146,12 +146,13 @@ class CommanderHostBridge {
         if (!filePath.toLowerCase().endsWith('.wav')) {
           throw const CoreError('Audio preview on Windows supports WAV files only.');
         }
-        final escaped = filePath.replaceAll("'", "''");
-        _process = await Process.start('powershell', [
-          '-NoProfile',
-          '-Command',
-          "(New-Object Media.SoundPlayer '$escaped').PlaySync()",
-        ]);
+        // The path goes in through the environment: PowerShell also reads typographic quotes
+        // as string delimiters, so a file name inside the script could run as code.
+        _process = await Process.start(
+          'powershell',
+          ['-NoProfile', '-Command', r'(New-Object Media.SoundPlayer $env:TSD_WAV).PlaySync()'],
+          environment: {'TSD_WAV': filePath},
+        );
       } else {
         throw const CoreError('Audio preview is not available on this platform.');
       }
@@ -163,8 +164,11 @@ class CommanderHostBridge {
     _clock
       ..reset()
       ..start();
+    final started = _process!;
     unawaited(
-      _process!.exitCode.then((_) {
+      started.exitCode.then((_) {
+        // A player that was replaced may exit after the next one started.
+        if (!identical(_process, started)) return;
         _clock.stop();
         _process = null;
       }),

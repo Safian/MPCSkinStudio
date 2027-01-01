@@ -161,6 +161,9 @@ class DeckAgentMessage {
   DeckPlanStatus status;
   String? statusDetail;
   final List<String> reconTrace;
+
+  /// Steps of [plan] that have run, so that a retry continues after them.
+  int completedSteps = 0;
 }
 
 class DeckDeviceInfo {

@@ -5,7 +5,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart'
     as platform
-    show kIsWeb, defaultTargetPlatform, TargetPlatform;
+    show kIsWeb;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -31,6 +31,7 @@ import '../../remote/remote_tools_screen.dart';
 import '../../state/project_library_cubit.dart';
 import '../../state/ui_effect_cubit.dart';
 import '../../studio_theme.dart';
+import '../../widgets/app_menu.dart';
 import '../../widgets/onboarding_dialog.dart';
 import '../../widgets/studio_settings_dialog.dart';
 import '../../widgets/workspace_dialogs.dart' show StudioMark;
@@ -38,8 +39,6 @@ import '../deck_agent/deck_agent_models.dart';
 import '../deck_agent/deck_agent_sheet.dart';
 import 'active_device_pill.dart';
 
-bool get _iosFolderPicker =>
-    !platform.kIsWeb && platform.defaultTargetPlatform == platform.TargetPlatform.iOS;
 
 /// Top-level workspaces in the unified MPC Companion Shell.
 enum ShellTab { devices, files, remote, skins }
@@ -303,7 +302,7 @@ class _AppShellState extends ConsumerState<AppShell> {
             savedGitHubCount: savedGitHubRepoCount,
             showMpc: lan.lanAvailable,
             showGitHub: !platform.kIsWeb,
-            showFolder: isDesktop || _iosFolderPicker,
+            showFolder: isDesktop || isIos,
           )
         : showOnboarding(
             context,
@@ -313,7 +312,7 @@ class _AppShellState extends ConsumerState<AppShell> {
             savedGitHubCount: savedGitHubRepoCount,
             showMpc: lan.lanAvailable,
             showGitHub: !platform.kIsWeb,
-            showFolder: isDesktop || _iosFolderPicker,
+            showFolder: isDesktop || isIos,
           );
   }
 
@@ -343,7 +342,6 @@ class _AppShellState extends ConsumerState<AppShell> {
       children: [
         // Tab 0: Devices
         DashboardScreen(
-          embedded: true,
           activeEndpoint: endpoint,
           onSelectDevice: _setActiveDevice,
           onOpenWorkspace: (tabIndex, {endpoint, title, openSamples}) {
@@ -366,6 +364,7 @@ class _AppShellState extends ConsumerState<AppShell> {
             endpoint: endpoint,
             deviceTitle: _activeTitle,
             embedded: true,
+            active: _tab == ShellTab.files,
           )
         else
           _NoMpcEmptyState(
@@ -396,7 +395,7 @@ class _AppShellState extends ConsumerState<AppShell> {
         if (!_activatedTabs.contains(ShellTab.skins))
           const SizedBox.shrink()
         else
-          const ProjectsScreen(embedded: true),
+          const ProjectsScreen(),
       ],
     );
   }
@@ -420,7 +419,6 @@ class _AppShellState extends ConsumerState<AppShell> {
         RemoteToolsScreen(
           key: ValueKey('samples-$endpoint'),
           initialEndpoint: endpoint,
-          standalone: false,
           embedded: true,
         ),
       ],
@@ -671,7 +669,8 @@ class _AppShellState extends ConsumerState<AppShell> {
 
     if (!isMacOs) return scaffold;
     final appearance = StudioAppearance.of(context);
-    return PlatformMenuBar(
+    return ScreenMenus(
+      base: true,
       menus: [
         PlatformMenu(
           label: 'TUISkinDeck',

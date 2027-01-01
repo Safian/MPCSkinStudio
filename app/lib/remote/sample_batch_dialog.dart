@@ -305,6 +305,13 @@ class _SampleBatchDialogState extends State<_SampleBatchDialog> {
               ),
             ],
           ),
+          SizedBox(height: tokens.spaceSm),
+          Text(
+            _isSingleSample
+                ? 'Processing replaces the file on the MPC. There is no undo.'
+                : 'Processing replaces the files on the MPC. There is no undo.',
+            style: tokens.caption.copyWith(color: Theme.of(context).colorScheme.error),
+          ),
           SizedBox(height: tokens.spaceMd),
           if (_isSingleSample && (_loadingInfo || _existingInfo != null)) ...[
             _buildExistingInfoStrip(tokens),
