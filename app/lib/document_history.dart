@@ -2,6 +2,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 part of 'document.dart';
 
+typedef _LayerState = ({
+  Map<(Object?, Object?), Set<String>> hidden,
+  Map<(Object?, Object?), Set<String>> locked,
+});
+
 /// Undo snapshots, metadata and the revision last written to each save target.
 class _DocumentHistory {
   _DocumentHistory(this.document);
@@ -26,6 +31,41 @@ class _DocumentHistory {
       ? hasEdits
       : document.source != checkpointSource;
   String? checkpointSource;
+
+  /// The lock and hide state on both sides of each edit that moved layers, and the history
+  /// indices that such an edit produced. Undo across one of them restores the state.
+  final _layers = <int, _LayerState>{};
+  final _layerMoves = <int>{};
+
+  void recordLayerMove(_LayerState before, _LayerState after) {
+    _layers[cursor - 1] = before;
+    _layers[cursor] = after;
+    _layerMoves.add(cursor);
+  }
+
+  void forgetLayerMoves() {
+    _layers.clear();
+    _layerMoves.clear();
+  }
+
+  /// Call before the cursor goes to [index].
+  void followLayers(int index) {
+    final low = min(index, cursor), high = max(index, cursor);
+    if (!_layerMoves.any((move) => move > low && move <= high)) return;
+    _layers[cursor] = document._layerState();
+    // The nearest stored state with no layer move in between.
+    var from = index;
+    while (!_layers.containsKey(from) && from > 0 && !_layerMoves.contains(from)) {
+      from--;
+    }
+    var to = index;
+    while (!_layers.containsKey(from) && to < entries.length - 1 && !_layerMoves.contains(to + 1)) {
+      to++;
+      if (_layers.containsKey(to)) from = to;
+    }
+    final state = _layers[from];
+    if (state != null) document._useLayerState(state);
+  }
 
   bool get canUndo => cursor > 0;
   bool get canRedo => cursor >= 0 && cursor < entries.length - 1;
@@ -55,6 +95,8 @@ class _DocumentHistory {
     entries.removeRange(keep, entries.length);
     labels.removeRange(keep, labels.length);
     settingsByIndex.removeWhere((index, _) => index > cursor);
+    _layers.removeWhere((index, _) => index > cursor);
+    _layerMoves.removeWhere((index) => index > cursor);
     entries.add((path, revision));
     labels.add(label);
     cursor++;
@@ -297,6 +339,7 @@ class _DocumentHistory {
     temp = directory;
     this.sequence = lastSequence;
     this.cursor = cursor;
+    document._forgetLayers();
     entries
       ..clear()
       ..addAll(history);
@@ -323,6 +366,7 @@ class _DocumentHistory {
     if (next.$1['revision'] != revision) {
       throw const BridgeException('History snapshot changed externally.');
     }
+    followLayers(index);
     document._commit(path, next);
     cursor = index;
     restoreSettings(index);
