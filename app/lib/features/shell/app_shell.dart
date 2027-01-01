@@ -5,7 +5,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart'
     as platform
-    show kIsWeb, defaultTargetPlatform, TargetPlatform;
+    show kIsWeb;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -39,8 +39,6 @@ import '../deck_agent/deck_agent_models.dart';
 import '../deck_agent/deck_agent_sheet.dart';
 import 'active_device_pill.dart';
 
-bool get _iosFolderPicker =>
-    !platform.kIsWeb && platform.defaultTargetPlatform == platform.TargetPlatform.iOS;
 
 /// Top-level workspaces in the unified MPC Companion Shell.
 enum ShellTab { devices, files, remote, skins }
@@ -304,7 +302,7 @@ class _AppShellState extends ConsumerState<AppShell> {
             savedGitHubCount: savedGitHubRepoCount,
             showMpc: lan.lanAvailable,
             showGitHub: !platform.kIsWeb,
-            showFolder: isDesktop || _iosFolderPicker,
+            showFolder: isDesktop || isIos,
           )
         : showOnboarding(
             context,
@@ -314,7 +312,7 @@ class _AppShellState extends ConsumerState<AppShell> {
             savedGitHubCount: savedGitHubRepoCount,
             showMpc: lan.lanAvailable,
             showGitHub: !platform.kIsWeb,
-            showFolder: isDesktop || _iosFolderPicker,
+            showFolder: isDesktop || isIos,
           );
   }
 

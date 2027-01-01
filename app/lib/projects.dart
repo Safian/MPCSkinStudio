@@ -18,7 +18,7 @@ import 'widgets/studio_chrome.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart'
     as platform
-    show kIsWeb, defaultTargetPlatform, TargetPlatform;
+    show kIsWeb;
 import 'package:flutter/services.dart' show MethodChannel;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -36,14 +36,11 @@ import 'platform/store_image.dart' show ThumbnailImages;
 import 'main.dart';
 import 'studio_theme.dart';
 import 'platform/platform_info.dart';
+import 'platform/project_store.dart';
 import 'platform/skin_store_default.dart';
 import 'tool_bridge.dart';
 
-String projectStore() => p.posix.join(storeRoot(), 'projects');
-
 const _projectFolderChannel = MethodChannel('org.synthyboy.skin_studio/project_folder');
-bool get _iosFolderPicker =>
-    !platform.kIsWeb && platform.defaultTargetPlatform == platform.TargetPlatform.iOS;
 
 /// Start a blank skin, import an existing one, or return to an earlier project.
 class ProjectsScreen extends ConsumerStatefulWidget {
@@ -144,7 +141,7 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
     }
     final choice = await showAddProjectDialog(
       context,
-      showFolder: isDesktop || _iosFolderPicker,
+      showFolder: isDesktop || isIos,
       showGitHub: !platform.kIsWeb,
       showMpc: lan.lanAvailable,
       showCompose: isDesktop,
@@ -274,7 +271,7 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
         );
       }
       if (choice == AddProjectChoice.folder) {
-        if (_iosFolderPicker) {
+        if (isIos) {
           final selection = await _projectFolderChannel.invokeMapMethod<String, String>('pick');
           if (selection == null) return null;
           final id = selection['id'];
