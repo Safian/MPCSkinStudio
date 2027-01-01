@@ -374,24 +374,29 @@ while pidof MPC >/dev/null 2>&1; do
   sleep 1
 done
 ''', timeout: const Duration(minutes: 1));
-    var completed = false;
-    try {
-      final result = await change();
-      completed = true;
-      return result;
-    } finally {
+    Future<bool> start() async {
       try {
         await _shell(device, 'run systemctl start acvs', timeout: const Duration(minutes: 1));
+        return true;
       } catch (error) {
-        // A failure of the change itself is the more useful one to report.
         StudioLog.warn('remote', 'Could not start the MPC application again: $error');
-        if (completed) {
-          throw const CoreError(
-            'The change was made, but the MPC application did not start again. Restart the MPC.',
-          );
-        }
+        return false;
       }
     }
+
+    final T result;
+    try {
+      result = await change();
+    } catch (error) {
+      if (await start()) rethrow;
+      throw CoreError('$error The MPC application did not start again. Restart the MPC.');
+    }
+    if (!await start()) {
+      throw const CoreError(
+        'The change was made, but the MPC application did not start again. Restart the MPC.',
+      );
+    }
+    return result;
   } finally {
     done.complete();
     if (identical(_pluginChanges[device], done.future)) _pluginChanges.remove(device);
