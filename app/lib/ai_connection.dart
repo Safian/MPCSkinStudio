@@ -9,6 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'ai_provider.dart';
 import 'ai_settings.dart';
+import 'platform/agent_cli.dart';
 import 'platform/apple_agent.dart';
 import 'ai_validation_stub.dart' if (dart.library.io) 'ai_validation_io.dart';
 import 'widgets/studio_chrome.dart';
@@ -41,10 +42,13 @@ String? deckAgentDestination(Map<String, dynamic>? profile, {CloudAi? connected}
   bool saved(Object? value) => value is String && value.trim().isNotEmpty;
   final legacy = CloudAi.fromName(profile?['cloud']);
   for (final service in [?connected, ?legacy, ...CloudAi.values]) {
-    if (saved(keys[service.name])) return service.label;
+    if (saved(keys[service.name]) || (service.cli != null && service == connected)) {
+      return service.label;
+    }
   }
   return saved(profile?['textUrl']) && saved(profile?['textModel']) ? 'your custom endpoint' : null;
 }
+
 int _appleCheck = 0;
 
 Future<void> refreshAppleAgent({Map<String, dynamic>? profile}) async {
@@ -100,6 +104,7 @@ String _defaultAgent(Map<String, dynamic>? profile) {
   CloudAi.gemini => ('Google AI Studio', 'https://aistudio.google.com/apikey'),
   CloudAi.claude => ('Claude Console', 'https://platform.claude.com/keys/api-keys'),
   CloudAi.openai => ('OpenAI Platform', 'https://platform.openai.com/api-keys'),
+  _ => (service.cli!.label, service.cli!.installUrl),
 };
 
 String _keyStatus(int? status) => switch (status) {
@@ -165,13 +170,25 @@ Future<CloudAi?> checkAiConnection({CloudAi? alsoCheck}) async {
   final preferred = CloudAi.fromName(_defaultAgent(profile)) ?? CloudAi.fromName(profile['cloud']);
   final providers = [
     if (preferred != null) preferred,
-    ...CloudAi.values.where((value) => value != preferred),
+    ...CloudAi.keyed.where((value) => value != preferred),
   ];
   CloudAi? connected;
   for (final provider in providers) {
     if (connected != null && (alsoCheck == null || _keyChecks.containsKey(alsoCheck))) break;
     if (connected != null && alsoCheck != provider) continue;
     if (generation != _validationGeneration) return null;
+    // A command line agent is only used when it was chosen, never as a fallback.
+    final cli = provider.cli;
+    if (cli != null) {
+      final problem = await agentCliProblem(cli);
+      if (generation != _validationGeneration) return null;
+      _keyChecks[provider] = problem ?? 'Installed and signed in.';
+      if (problem == null && connected == null) {
+        connected = provider;
+        aiConnection.value = provider;
+      }
+      continue;
+    }
     final value = keys[provider.name];
     if (value is! String || value.trim().isEmpty) continue;
     final client = AiValidationClient();
@@ -312,7 +329,7 @@ class _AiConnectionSettingsState extends State<_AiConnectionSettings> {
         }
       }
       final preferred = CloudAi.fromName(defaultAgent);
-      if (preferred != null && !keys.containsKey(preferred.name)) {
+      if (preferred != null && preferred.cli == null && !keys.containsKey(preferred.name)) {
         setState(() => status = 'Add a key for ${preferred.label} or choose another default.');
         return;
       }
@@ -357,7 +374,7 @@ class _AiConnectionSettingsState extends State<_AiConnectionSettings> {
     });
     try {
       final keys = _profileKeys(await AiSettings.load());
-      final candidates = CloudAi.values.where((service) {
+      final candidates = CloudAi.keyed.where((service) {
         final key = keys[service.name];
         return key is String && key.trim().isNotEmpty;
       });
@@ -432,11 +449,19 @@ class _AiConnectionSettingsState extends State<_AiConnectionSettings> {
                       value: 'automatic-cloud',
                       child: Text('Automatic (cloud only)'),
                     ),
-                  for (final service in CloudAi.values)
-                    if (_hasKey(service) || selected == service || defaultAgent == service.name)
+                  for (final service in CloudAi.available)
+                    if (service.cli != null ||
+                        _hasKey(service) ||
+                        selected == service ||
+                        defaultAgent == service.name)
                       DropdownMenuItem(value: service.name, child: Text(service.label)),
                 ],
               ),
+              if (CloudAi.fromName(defaultAgent)?.cli case final cli?)
+                Text(
+                  'Uses the ${cli.executable} program installed on this computer, with its own '
+                  'sign-in (`${cli.signInCommand}`). No API key is needed.',
+                ),
               const SizedBox(height: 12),
               const Text('API key provider'),
               DropdownButton<CloudAi>(
@@ -455,7 +480,7 @@ class _AiConnectionSettingsState extends State<_AiConnectionSettings> {
                       })
                     : null,
                 items: [
-                  for (final service in CloudAi.values)
+                  for (final service in CloudAi.keyed)
                     DropdownMenuItem(
                       value: service,
                       child: Text(
@@ -546,10 +571,7 @@ class _AiConnectionSettingsState extends State<_AiConnectionSettings> {
                 },
                 child: const Text('Retry reading saved settings'),
               ),
-            if (busy) ...[
-              const SizedBox(height: 8),
-              const LinearProgressIndicator(),
-            ],
+            if (busy) ...[const SizedBox(height: 8), const LinearProgressIndicator()],
           ],
         ),
       ),

@@ -27,6 +27,8 @@ enum StudioRole {
       AiProtocol.claude when advanced => 'claude-sonnet-5-5',
       AiProtocol.openai when advanced && this != reviewer => 'gpt-6.3-astra',
       AiProtocol.geminiText when advanced => 'gemini-4-neon',
+      AiProtocol.cli when advanced && provider.base == 'antigravity' => 'gemini-4-neon',
+      AiProtocol.cli when advanced && provider.base == 'claudeCode' => 'claude-sonnet-5-5',
       _ => provider.model,
     };
     final allowed = provider.budget?.allowedModels;
