@@ -6,8 +6,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/midi_cc_map.dart';
 import '../document.dart';
 import '../platform/project_store.dart';
+import '../platform/skin_store_default.dart';
 import '../runtime/resource_orchestrator.dart';
 import '../tool_bridge.dart';
+import '../unsaved_recovery.dart';
 import 'busy_cubit.dart';
 import 'mpc_session_cubit.dart';
 import 'project_library_cubit.dart';
@@ -57,6 +59,8 @@ final projectLibraryCubitProvider = Provider<ProjectLibraryCubit>((ref) {
   final cubit = ProjectLibraryCubit(
     bridge: ref.watch(bridgeProvider),
     storePath: projectStore,
+    recover: () =>
+        recoverUnsavedEdits(ref.read(bridgeProvider), storeRoot(), projectStore()),
     orchestrator: ref.watch(orchestratorProvider),
     effects: ref.watch(uiEffectCubitProvider),
   );

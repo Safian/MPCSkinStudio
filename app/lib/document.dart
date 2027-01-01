@@ -357,6 +357,16 @@ class StudioDocument extends ChangeNotifier {
   bool get allSelectedEditable =>
       selectedIds.isNotEmpty && editableSelection.length == selectedIds.length;
 
+  Future<void> _noteUnsaved() async {
+    final project = activeProject, current = source;
+    if (project == null || current == null || !needsSave) return;
+    try {
+      await _undoFolders.noteUnsaved(current, (project['name'] as String?) ?? 'Skin');
+    } catch (e) {
+      StudioLog.warn('error', 'Could not record the unsaved edits: $e');
+    }
+  }
+
   Future<void> _run(Future<void> Function() action, {String? label, bool blocking = false}) async {
     if (busy || _disposed) return;
     busy = true;
@@ -384,6 +394,7 @@ class StudioDocument extends ChangeNotifier {
         error: e,
       );
     } finally {
+      await _noteUnsaved();
       if (taskId != null) {
         studioOrchestrator.observer?.onTaskFinished(taskId);
       }

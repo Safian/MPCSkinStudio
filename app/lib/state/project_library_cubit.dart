@@ -44,12 +44,17 @@ class ProjectLibraryCubit extends Cubit<ProjectLibraryState> {
     required this.storePath,
     required this.orchestrator,
     required this.effects,
+    this.recover,
   }) : super(const ProjectLibraryState());
 
   final ToolBridge bridge;
   final String Function() storePath;
   final ResourceOrchestrator orchestrator;
   final UiEffectCubit effects;
+
+  /// Brings back what an earlier run could not save; runs once, before the first listing.
+  final Future<void> Function()? recover;
+  Future<void>? _recovery;
 
   static int _created(Json record) {
     final seconds = record['created'];
@@ -58,6 +63,7 @@ class ProjectLibraryCubit extends Cubit<ProjectLibraryState> {
 
   Future<void> refresh({bool showLoader = false}) async {
     try {
+      await (_recovery ??= recover?.call());
       final rows = await orchestrator.run<List<dynamic>>(
         'Loading projects',
         (_) async => await bridge.call('projectList', {'store': storePath()}) as List<dynamic>,
