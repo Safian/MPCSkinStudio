@@ -134,11 +134,8 @@ class StudioVault {
       await impl.writeVaultFile(map, pathOverride: vaultFileOverride);
     }
     if (_isSecret(key) && await _useSecureStore()) {
-      try {
-        await _secureStorage.delete(key: key);
-      } catch (error) {
-        StudioLog.warn('vault', 'Could not delete from the system credential store: ${error.runtimeType}');
-      }
+      // A failure reaches the caller: the secret is still there and must not look removed.
+      await _secureStorage.delete(key: key);
     }
   });
 
