@@ -526,7 +526,17 @@ WavProcessResult processWavBytes(Uint8List input, List<SampleProcessOp> ops) {
   double? afterPeakDb;
   final parts = <String>[];
 
-  if (audioOps.isNotEmpty && wav.info.frameCount > 0) {
+  if (audioOps.isNotEmpty &&
+      audioOps.every((op) => op is ReverseOp) &&
+      wav.info.frameCount > 0) {
+    // Reversing moves whole frames, so the sample values stay bit for bit.
+    if (audioOps.length.isOdd) {
+      dataChunk.data = _reverseRawFrames(dataChunk.data, wav.info);
+      _mirrorSamplePositions(wav, wav.info.frameCount);
+      modified = true;
+    }
+    parts.add('Reversed');
+  } else if (audioOps.isNotEmpty && wav.info.frameCount > 0) {
     final samples = _decodeSamples(dataChunk.data, wav.info);
     final beforePeak = _peakAmplitude(samples);
     if (beforePeak > 0) {
@@ -562,6 +572,7 @@ WavProcessResult processWavBytes(Uint8List input, List<SampleProcessOp> ops) {
           }
         case ReverseOp():
           _reverseFrames(samples, wav.info.channels, wav.info.frameCount);
+          _mirrorSamplePositions(wav, wav.info.frameCount);
           audioChanged = true;
           parts.add('Reversed');
         case SetBpmOp() ||
@@ -867,6 +878,50 @@ void _reverseFrames(Float64List samples, int channels, int frameCount) {
     }
     left++;
     right--;
+  }
+}
+
+Uint8List _reverseRawFrames(Uint8List data, WavFormatInfo info) {
+  final frame = info.channels * (info.bitsPerSample ~/ 8);
+  final out = Uint8List.fromList(data);
+  for (var i = 0; i < info.frameCount; i++) {
+    out.setRange(i * frame, (i + 1) * frame, data, (info.frameCount - 1 - i) * frame);
+  }
+  return out;
+}
+
+/// Keeps the loops (`smpl`) and cue points (`cue `) on the same audio after a reverse.
+void _mirrorSamplePositions(WavFile wav, int frameCount) {
+  final last = frameCount - 1;
+  int mirror(int position) => (last - position).clamp(0, last);
+
+  final smpl = wav.findChunk('smpl');
+  if (smpl != null && smpl.data.length >= 36) {
+    final data = Uint8List.fromList(smpl.data);
+    final view = ByteData.sublistView(data);
+    final loops = view.getUint32(28, Endian.little);
+    for (var i = 0; i < loops && 36 + (i + 1) * 24 <= data.length; i++) {
+      final at = 36 + i * 24;
+      final start = view.getUint32(at + 8, Endian.little);
+      final end = view.getUint32(at + 12, Endian.little);
+      view.setUint32(at + 8, mirror(end), Endian.little);
+      view.setUint32(at + 12, mirror(start), Endian.little);
+    }
+    smpl.data = data;
+  }
+
+  final cue = wav.findChunk('cue ');
+  if (cue != null && cue.data.length >= 4) {
+    final data = Uint8List.fromList(cue.data);
+    final view = ByteData.sublistView(data);
+    final points = view.getUint32(0, Endian.little);
+    for (var i = 0; i < points && 4 + (i + 1) * 24 <= data.length; i++) {
+      final at = 4 + i * 24;
+      for (final field in [at + 4, at + 20]) {
+        view.setUint32(field, mirror(view.getUint32(field, Endian.little)), Endian.little);
+      }
+    }
+    cue.data = data;
   }
 }
 
