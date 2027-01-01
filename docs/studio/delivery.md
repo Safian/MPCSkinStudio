@@ -54,6 +54,8 @@ Studio does not install XL developer helpers. Automatic reload needs executable 
 
 ## MPC Remote Screen
 
+Plugin graphics are not in the MPC's screen sharing. With a saved SSH connection Studio reads the plugin display plane (`drmgrab`, `pgrab` on the MPC) and lays it over the picture.
+
 Studio can show and touch an MPC over the screen sharing of the MPC itself ([protocol](https://github.com/inmusic-software/mpc-sdk/tree/main/features/protocols/screen-sharing), MPC OS 3.10.1 or later). On the MPC, open **Preferences > Enhancements** and switch on **Enable Enhancements**, then **Remote Screen**. The Screen tab uses this view for a connected MPC and reads the Remote Screen password from the MPC over the saved SSH connection, so there is nothing to type. **SSH capture** stays one button away: it needs the developer helpers and shows plugin graphics. Without an SSH connection, choose **MPC Remote Screen** on the Screen tab and enter the address too; no SSH is needed then.
 
 The picture is the one the MPC software draws, so graphics that a plugin draws on its own display layer are not expected to appear in it. Sound is not played. The MPC accepts one viewer at a time.

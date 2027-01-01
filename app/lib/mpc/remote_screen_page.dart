@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/studio_log.dart';
 import 'lan_sessions.dart' show mpcSecureStorage;
+import 'remote_overlay.dart';
 import 'remote_screen_client.dart';
 import '../widgets/page_header.dart';
 import 'remote_screen_settings.dart';
@@ -20,9 +21,8 @@ const _howToSwitchOn =
 Future<void> showRemoteScreen(BuildContext context) async {
   final host = await showDialog<String>(context: context, builder: (_) => const _AddressDialog());
   if (host == null || !context.mounted) return;
-  await Navigator.of(context).push(
-    MaterialPageRoute<void>(builder: (_) => RemoteScreenPage(host: host)),
-  );
+  await Navigator.of(context)
+      .push(MaterialPageRoute<void>(builder: (_) => RemoteScreenPage(host: host)));
 }
 
 /// The MPC's own screen sharing. With [settings] (a saved SSH connection) the password comes
@@ -35,6 +35,7 @@ class RemoteScreenPage extends StatefulWidget {
     this.deviceName,
     this.headerActions = const [],
     this.settings,
+    this.overlay,
     this.fallback,
   });
 
@@ -43,6 +44,9 @@ class RemoteScreenPage extends StatefulWidget {
   final List<Widget> headerActions;
   final Future<RemoteScreenSettings> Function()? settings;
   final Widget Function(XlViewAction back)? fallback;
+
+  /// The plugin graphics, which the MPC leaves out of its screen sharing.
+  final Stream<RemoteOverlay?> Function()? overlay;
 
   @override
   State<RemoteScreenPage> createState() => _RemoteScreenPageState();
@@ -126,10 +130,8 @@ class _RemoteScreenPageState extends State<RemoteScreenPage> {
           mpcSecureStorage
               .write(key: _key, value: client.password)
               .catchError(
-                (Object error) => StudioLog.warn(
-                  'remote',
-                  'Remote Screen password could not be saved: $error',
-                ),
+                (Object error) =>
+                    StudioLog.warn('remote', 'Remote Screen password could not be saved: $error'),
               ),
         );
       }
@@ -162,7 +164,7 @@ class _RemoteScreenPageState extends State<RemoteScreenPage> {
         ? null
         : XlViewAction(
             icon: Icons.terminal,
-            label: 'SSH capture (shows plugin graphics)',
+            label: 'SSH capture',
             onPressed: () => setState(() => _useFallback = true),
           );
     if (_loading) return _page(context, const Center(child: CircularProgressIndicator()));
@@ -190,7 +192,10 @@ class _RemoteScreenPageState extends State<RemoteScreenPage> {
     return XlRemoteView(
       key: ObjectKey(client),
       endpoint: '${widget.host}:$remoteScreenPort',
-      frames: () => _frames(client),
+      frames: () {
+        final overlay = widget.overlay;
+        return overlay == null ? _frames(client) : withOverlay(_frames(client), overlay);
+      },
       onTap: client.tap,
       onDrag: client.drag,
       deviceName: widget.deviceName,
