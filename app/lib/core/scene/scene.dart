@@ -199,6 +199,19 @@ class Scene {
         if (slot != null && !slots.add(slot)) {
           throw CoreError('${element.id}: Q-Link $slot is already used on this page');
         }
+        // Moving parts are MPC widgets above the background, so later decoration cannot cover them.
+        if (!const {'knob', 'key', 'reel'}.contains(element.kind)) {
+          final covered = elements.where(
+            (e) =>
+                const {'knob', 'key', 'reel', 'vu'}.contains(e.kind) &&
+                e.bounds.overlaps(element.bounds),
+          );
+          if (covered.isNotEmpty) {
+            throw CoreError(
+              '${element.id}: decoration cannot cover ${covered.first.id}; list it before that element',
+            );
+          }
+        }
         elements.add(element);
       }
       pages.add(ScenePage(page['name'] as String, elements));

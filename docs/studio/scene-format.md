@@ -27,7 +27,7 @@ Materials: `wood.walnut`, `paint.olive-hammer`, `paint.black`, `metal.champagne`
 ## Rules
 
 - All film strips together stay within `maxStripPixels`, textured decoration within `maxDecorationPixels` (scene.dart).
-- Array order is paint order. `rect` is `[x, y, width, height]` on a 1280 × 628 canvas.
+- Array order is paint order. Moving parts (`knob`, `key`, `reel`, `vu`) are MPC widgets above the background, so decoration that overlaps one comes before it. `rect` is `[x, y, width, height]` on a 1280 × 628 canvas.
 - Element ids are stable and unique. Comments and direct edits point at them, and they name the MPC widgets and images.
 - Shared appearance lives in `styles`. Changing a style changes every element using it; a field on an element changes only that one.
 - Material grain is seeded by the element id, so editing one element leaves the others unchanged.
