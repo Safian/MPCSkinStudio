@@ -1,6 +1,7 @@
 // Copyright (C) 2026 Safian Szabolcs
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -22,8 +23,10 @@ import 'lan_dialog.dart';
 import 'lan_sessions.dart';
 import 'mpc_file_transport.dart' as transport;
 import 'mpc_remote_models.dart';
+import 'remote_screen_page.dart';
 import 'xl_remote_view.dart';
 
+export 'remote_screen_page.dart' show showRemoteScreen;
 export 'mpc_file_transport.dart'
     show
         checkMpcOpenFile,
@@ -70,6 +73,7 @@ Widget buildMpcRemoteControlPage(String endpoint) {
     onTap: session.device.remoteTap,
     onDrag: session.device.remoteDrag,
     title: '${session.displayName} · Remote Control',
+    onRemoteScreen: (context) => unawaited(showRemoteScreen(context, host: session.address.host)),
   );
 }
 

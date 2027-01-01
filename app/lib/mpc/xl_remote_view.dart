@@ -23,6 +23,8 @@ class XlRemoteView extends StatefulWidget {
     this.onTap,
     this.onDrag,
     this.title,
+    this.captureHint = 'MPC capture unavailable. Check drmgrab and pgrab on the MPC.',
+    this.onRemoteScreen,
   });
 
   final String endpoint;
@@ -32,6 +34,10 @@ class XlRemoteView extends StatefulWidget {
   final Future<void> Function(int x, int y)? onTap;
   final Future<void> Function(int x1, int y1, int x2, int y2)? onDrag;
   final String? title;
+  final String captureHint;
+
+  /// Opens the MPC's own screen sharing instead of this capture.
+  final void Function(BuildContext)? onRemoteScreen;
 
   @override
   State<XlRemoteView> createState() => _XlRemoteViewState();
@@ -425,12 +431,17 @@ class _XlRemoteViewState extends State<XlRemoteView> {
                       Padding(
                         padding: const EdgeInsets.all(12),
                         child: Text(
-                          'MPC capture unavailable. Check drmgrab and pgrab on the MPC.\n$_captureError',
+                          '${widget.captureHint}\n$_captureError',
                           textAlign: TextAlign.center,
                           style: fullscreen ? const TextStyle(color: Colors.white70) : null,
                         ),
                       ),
                       TextButton(onPressed: _start, child: const Text('Retry')),
+                      if (widget.onRemoteScreen != null)
+                        TextButton(
+                          onPressed: () => widget.onRemoteScreen!(context),
+                          child: const Text('Use MPC Remote Screen'),
+                        ),
                     ],
                   ))
           : AspectRatio(

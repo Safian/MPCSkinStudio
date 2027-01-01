@@ -390,6 +390,9 @@ class _AppShellState extends ConsumerState<AppShell> {
                 'Mirror and control your MPC touchscreen, capture screenshots & video, '
                 'or batch-process project samples.',
             onGoToDevices: () => _switchToTab(ShellTab.devices),
+            onRemoteScreen: remote_mpc.remoteMpcSupported
+                ? () => unawaited(remote_mpc.showRemoteScreen(context))
+                : null,
             onAddMpc: lan.lanAvailable ? () => unawaited(_onAddMpc()) : null,
           ),
         // Tab 3: Skins (lazy)
@@ -789,6 +792,7 @@ class _NoMpcEmptyState extends StatelessWidget {
     required this.subtitle,
     required this.onGoToDevices,
     this.onAddMpc,
+    this.onRemoteScreen,
   });
 
   final IconData icon;
@@ -796,6 +800,7 @@ class _NoMpcEmptyState extends StatelessWidget {
   final String subtitle;
   final VoidCallback onGoToDevices;
   final VoidCallback? onAddMpc;
+  final VoidCallback? onRemoteScreen;
 
   @override
   Widget build(BuildContext context) {
@@ -837,6 +842,12 @@ class _NoMpcEmptyState extends StatelessWidget {
                     icon: const Icon(Icons.speaker_group_outlined, size: 18),
                     label: const Text('Go to Devices'),
                   ),
+                  if (onRemoteScreen != null)
+                    OutlinedButton.icon(
+                      onPressed: onRemoteScreen,
+                      icon: const Icon(Icons.monitor_outlined, size: 18),
+                      label: const Text('MPC Remote Screen'),
+                    ),
                   if (onAddMpc != null)
                     OutlinedButton.icon(
                       onPressed: onAddMpc,
