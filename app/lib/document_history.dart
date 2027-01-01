@@ -153,9 +153,13 @@ class _DocumentHistory {
     return limit;
   }
 
+  /// True while several edits are being collected into one step. Pruning would move the
+  /// index that the squash starts from.
+  bool grouping = false;
+
   /// Forgets the oldest steps beyond the limit.
   Future<void> prune({int? limit}) async {
-    if (entries.length <= (limit ?? _minSteps)) return;
+    if (grouping || entries.length <= (limit ?? _minSteps)) return;
     final count = min(entries.length - (limit ?? await _limit()), cursor);
     if (count <= 0) return;
     _syncLabels();
