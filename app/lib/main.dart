@@ -46,6 +46,7 @@ import 'widgets/connections_dialog.dart';
 import 'widgets/studio_loader_overlay.dart';
 import 'widgets/studio_settings_dialog.dart';
 import 'widgets/workspace_agent_dock.dart';
+import 'mpc/mpc_device_assets.dart';
 import 'widgets/workspace_desktop_bar.dart';
 import 'widgets/workspace_dialogs.dart';
 import 'widgets/workspace_file_actions.dart';
@@ -82,6 +83,7 @@ Future<void> main() async {
     debugPrint('Could not read the Studio appearance: $error');
   }
   await loadStartPreferences();
+  await loadMpcDevicePhotos();
   runApp(
     ProviderScope(
       overrides: [bridgeProvider.overrideWithValue(createBridge(store, kit))],

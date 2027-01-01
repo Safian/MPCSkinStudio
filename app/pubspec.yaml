@@ -36,6 +36,7 @@ flutter:
     - assets/sdk_widgets.json
     - assets/app_icon.png
     - assets/devices/
+    - assets/devices/photos/
     - assets/scene/
   fonts:
     - family: Titillium Web

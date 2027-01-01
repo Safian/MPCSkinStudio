@@ -35,6 +35,7 @@ import 'package:tuiskindeck/features/skin_studio/scene_project.dart';
 import 'package:tuiskindeck/main.dart';
 import 'package:tuiskindeck/mpc/lan_device.dart';
 import 'package:tuiskindeck/mpc/lan_sessions.dart';
+import 'package:tuiskindeck/mpc/mpc_device_assets.dart';
 import 'package:tuiskindeck/mpc/mpc_discovery.dart';
 import 'package:tuiskindeck/mpc/mpc_remote_models.dart';
 import 'package:tuiskindeck/mpc/remote_overlay.dart';
@@ -395,6 +396,7 @@ void main() {
     useStore(store);
     await tester.runAsync(() async {
       await _loadFonts();
+      await loadMpcDevicePhotos();
       kit = SdkKit.parse(await rootBundle.loadString('assets/sdk_widgets.json'));
       final schema = await loadSceneSchema();
       final example = _example(await rootBundle.loadString('assets/scene/fieldhand7.scene.json'));
