@@ -56,4 +56,14 @@ void main() {
       throwsA(isA<CoreError>()),
     );
   });
+
+  test('a link to a missing target is refused', () async {
+    final samples = p.join(home.path, 'Samples');
+    await Directory(samples).create(recursive: true);
+    await Link(p.join(samples, 'gone')).create(p.join(home.path, 'elsewhere', 'missing'));
+    await expectLater(
+      requireInsideLocalFolder(samples, p.join(samples, 'gone', 'kick.wav')),
+      throwsA(anything),
+    );
+  });
 }
