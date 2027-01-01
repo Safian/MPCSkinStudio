@@ -22,13 +22,11 @@ Future<List<MpcFileEntry>> _expandLinkedProjectData(
     final stem = p.posix.basenameWithoutExtension(entry.name);
     final dataPath = p.posix.join(parent, '${stem}_[ProjectData]');
     if (seen.contains(dataPath)) continue;
-    try {
-      final stat = await remote_mpc.statMpcEntry(endpoint, dataPath);
-      if (stat != null && stat.isDirectory && seen.add(stat.remotePath)) {
-        result.add(stat);
-      }
-    } catch (_) {
-      // Missing or inaccessible sibling data folder should not block the transfer.
+    // A missing folder reads as null. Any other failure stops the transfer: a move must not
+    // go on to delete data that was never copied.
+    final stat = await remote_mpc.statMpcEntry(endpoint, dataPath);
+    if (stat != null && stat.isDirectory && seen.add(stat.remotePath)) {
+      result.add(stat);
     }
   }
   return result;
@@ -76,6 +74,7 @@ Future<int> transferBetweenMpcDevices({
       endpoint: sourceEndpoint,
       entries: transferEntries,
       destinationDir: stageDir.path,
+      requireComplete: move,
       onProgress: (progress) {
         onStatus?.call(
           'Downloading (${progress.filesDone}/${progress.filesTotal}): ${progress.currentName}',
@@ -111,11 +110,8 @@ Future<int> transferBetweenMpcDevices({
 
     if (move) {
       onStatus?.call('Removing source item(s) from $sourceEndpoint…');
-      await remote_mpc.deleteMpcEntries(
-        sourceEndpoint,
-        entries,
-        includeProjectData: includeProjectData,
-      );
+      // Delete exactly what was copied.
+      await remote_mpc.deleteMpcEntries(sourceEndpoint, transferEntries);
     }
 
     return uploaded;
