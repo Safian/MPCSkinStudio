@@ -123,7 +123,9 @@
     "type": "object",
     "properties": {
      "name": {
-      "type": "string"
+      "type": "string",
+      "maxLength": 80,
+      "pattern": "\\S"
      },
      "elements": {
       "type": "array",
