@@ -65,7 +65,13 @@ Future<SftpClient?> _sftpFor(MpcLanDevice device) async {
 
 void _dropSftp(MpcLanDevice device) {
   final state = _stateOf(device);
+  final old = state.sftp;
   state.sftp = null;
+  if (old != null) {
+    try {
+      old.close();
+    } catch (_) {}
+  }
 }
 
 MpcTransportMode getMpcTransportMode(String endpoint) {
@@ -910,7 +916,10 @@ Future<void> _uploadOne(
         finishTimeout: const Duration(minutes: 10),
       );
     }
-  } catch (_) {
+  } catch (error) {
+    if (sftp != null && error is! MpcTransferCancelled) {
+      _dropSftp(device);
+    }
     try {
       await _shell(device, 'rm -f -- ${_q(tmp)}', timeout: const Duration(seconds: 10));
     } catch (_) {}
@@ -989,8 +998,9 @@ Future<void> _downloadOne(
   final sink = part.openWrite();
   var closed = false;
   meter.file(p.posix.basename(remotePath));
+  SftpClient? sftp;
   try {
-    final sftp = await _sftpFor(device);
+    sftp = await _sftpFor(device);
     if (sftp != null) {
       final handle = await sftp.open(remotePath);
       try {
@@ -1016,7 +1026,10 @@ Future<void> _downloadOne(
     final target = File(localPath);
     if (await target.exists()) await target.delete();
     await part.rename(localPath);
-  } catch (_) {
+  } catch (error) {
+    if (sftp != null && error is! MpcTransferCancelled) {
+      _dropSftp(device);
+    }
     if (!closed) {
       try {
         await sink.close();
@@ -1085,22 +1098,50 @@ done
     }
   }
   await Directory(destinationDir).create(recursive: true);
-  for (final dir in dirs) {
-    await Directory(p.joinAll([destinationDir, ...p.posix.split(dir)])).create(recursive: true);
+  final destRoot = p.canonicalize(destinationDir);
+  final localDirs = [for (final dir in dirs) _safeLocalTarget(destRoot, dir)];
+  final localPlan = [
+    for (final item in plan)
+      (
+        remote: item.remote,
+        local: _safeLocalTarget(destRoot, item.relative),
+        size: item.size,
+      ),
+  ];
+  for (final dir in localDirs) {
+    await Directory(dir).create(recursive: true);
   }
   final meter = _Meter(
-    bytesTotal: plan.fold<int>(0, (sum, i) => sum + i.size),
-    filesTotal: plan.length,
+    bytesTotal: localPlan.fold<int>(0, (sum, i) => sum + i.size),
+    filesTotal: localPlan.length,
     onProgress: onProgress,
   );
   var count = 0;
-  for (final item in plan) {
+  for (final item in localPlan) {
     _checkCancel(cancelToken);
-    final local = p.joinAll([destinationDir, ...p.posix.split(item.relative)]);
-    await _downloadOne(device, item.remote, local, cancelToken, meter);
+    await _downloadOne(device, item.remote, item.local, cancelToken, meter);
     count++;
     meter.fileDone();
   }
   meter.finish();
   return count;
 });
+
+String _safeLocalTarget(String destRoot, String relative) {
+  if (relative.isEmpty ||
+      p.isAbsolute(relative) ||
+      p.posix.isAbsolute(relative) ||
+      relative.contains('\x00') ||
+      relative.contains('\\')) {
+    throw CoreError('Unsafe remote path: $relative');
+  }
+  final segments = p.posix.split(relative);
+  if (segments.isEmpty || segments.any((seg) => seg.isEmpty || seg == '.' || seg == '..')) {
+    throw CoreError('Unsafe remote path: $relative');
+  }
+  final candidate = p.normalize(p.joinAll([destRoot, ...segments]));
+  if (!p.isWithin(destRoot, candidate)) {
+    throw CoreError('Unsafe remote path: $relative');
+  }
+  return candidate;
+}

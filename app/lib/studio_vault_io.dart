@@ -8,6 +8,7 @@ import 'dart:math' show Random;
 import 'package:path/path.dart' as p;
 
 import 'core/skin_store_io.dart' show desktopRoot;
+import 'core/studio_log.dart';
 
 bool get _isDesktopOs => Platform.isMacOS || Platform.isLinux || Platform.isWindows;
 bool get _inFlutterTest => Platform.environment.containsKey('FLUTTER_TEST');
@@ -23,23 +24,47 @@ String? desktopVaultPath({String? pathOverride}) {
   return p.join(desktopRoot(), 'credentials.v1.json');
 }
 
+Future<Map<String, String>> _parseVaultFileStrict(File file) async {
+  final decoded = jsonDecode(await file.readAsString());
+  if (decoded is! Map) {
+    throw const FormatException('Vault file root is not a JSON object.');
+  }
+  final rawEntries = decoded['entries'] is Map ? decoded['entries'] as Map : decoded;
+  final out = <String, String>{};
+  for (final entry in rawEntries.entries) {
+    if (entry.key is String && entry.value is String) {
+      out[entry.key as String] = entry.value as String;
+    }
+  }
+  return out;
+}
+
+Future<void> _chmod600(String path) async {
+  if (Platform.isWindows) return;
+  try {
+    await Process.run('chmod', ['600', path]);
+  } catch (_) {}
+}
+
+Future<String> _backupCorruptVault(File file) async {
+  final backupPath = '${file.path}.corrupt.${DateTime.now().millisecondsSinceEpoch}';
+  final backup = File(backupPath);
+  final rawBytes = await file.readAsBytes();
+  await backup.create();
+  await _chmod600(backup.path);
+  await backup.writeAsBytes(rawBytes, flush: true);
+  return backupPath;
+}
+
 Future<Map<String, String>?> readVaultFile({String? pathOverride}) async {
   final path = desktopVaultPath(pathOverride: pathOverride);
   if (path == null) return null;
   final file = File(path);
   if (!await file.exists()) return <String, String>{};
   try {
-    final decoded = jsonDecode(await file.readAsString());
-    if (decoded is! Map) return <String, String>{};
-    final rawEntries = decoded['entries'] is Map ? decoded['entries'] as Map : decoded;
-    final out = <String, String>{};
-    for (final entry in rawEntries.entries) {
-      if (entry.key is String && entry.value is String) {
-        out[entry.key as String] = entry.value as String;
-      }
-    }
-    return out;
-  } catch (_) {
+    return await _parseVaultFileStrict(file);
+  } catch (error) {
+    StudioLog.warn('vault', 'Could not read or parse vault file ($path): $error');
     return <String, String>{};
   }
 }
@@ -54,6 +79,27 @@ Future<bool> writeVaultFile(Map<String, String> data, {String? pathOverride}) as
       await Process.run('chmod', ['700', file.parent.path]);
     } catch (_) {}
   }
+  if (await file.exists()) {
+    try {
+      await _parseVaultFileStrict(file);
+    } catch (error) {
+      try {
+        final backupPath = await _backupCorruptVault(file);
+        StudioLog.warn(
+          'vault',
+          'Existing vault file was unreadable ($error); backed up to $backupPath before rewriting.',
+        );
+      } catch (backupError) {
+        StudioLog.error(
+          'vault',
+          'Refusing to overwrite corrupt vault file ($path): backup failed ($backupError).',
+        );
+        throw FormatException(
+          'Vault file at $path is corrupt ($error) and could not be backed up ($backupError).',
+        );
+      }
+    }
+  }
   final sorted = <String, String>{
     for (final k in data.keys.toList()..sort()) k: data[k]!,
   };
@@ -62,12 +108,9 @@ Future<bool> writeVaultFile(Map<String, String> data, {String? pathOverride}) as
     'entries': sorted,
   });
   final tmp = File('${file.path}.tmp.${Random.secure().nextInt(1 << 30)}');
+  await tmp.create();
+  await _chmod600(tmp.path);
   await tmp.writeAsString(payload, flush: true);
-  if (!Platform.isWindows) {
-    try {
-      await Process.run('chmod', ['600', tmp.path]);
-    } catch (_) {}
-  }
   await tmp.rename(file.path);
   return true;
 }

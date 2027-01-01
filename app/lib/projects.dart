@@ -54,7 +54,10 @@ bool get _iosFolderPicker =>
 
 /// Start a blank skin, import an existing one, or return to an earlier project.
 class ProjectsScreen extends ConsumerStatefulWidget {
-  const ProjectsScreen({super.key});
+  const ProjectsScreen({super.key, this.embedded = false});
+
+  final bool embedded;
+
   @override
   ConsumerState<ProjectsScreen> createState() => _ProjectsScreenState();
 }
@@ -659,6 +662,103 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
     final narrow = MediaQuery.sizeOf(context).width < 600;
     final hPad = narrow ? 16.0 : 32.0;
 
+    final body = BlocBuilder<ProjectLibraryCubit, ProjectLibraryState>(
+      builder: (context, libraryState) => Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1384),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: EdgeInsets.fromLTRB(hPad, narrow ? 16 : 20, hPad, narrow ? 12 : 16),
+                child: Row(
+                  children: [
+                    const Text(
+                      'Projects',
+                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+                    ),
+                    const SizedBox(width: 8),
+                    if (loaded)
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: colours.surfaceContainerHigh,
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(color: colours.outlineVariant),
+                        ),
+                        child: Text(
+                          '${projects.length}',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                            color: colours.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                    const Spacer(),
+                    FilledButton.icon(
+                      onPressed: working ? null : _add,
+                      style: FilledButton.styleFrom(
+                        minimumSize: Size(0, narrow ? 36 : 32),
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                      ),
+                      icon: const Icon(Icons.add, size: 17),
+                      label: Text(narrow ? 'Add' : 'New / Import'),
+                    ),
+                  ],
+                ),
+              ),
+              if (libraryState.working)
+                Padding(
+                  padding: EdgeInsets.symmetric(horizontal: hPad),
+                  child: const LinearProgressIndicator(minHeight: 2),
+                ),
+              if (libraryState.error != null)
+                Padding(
+                  padding: EdgeInsets.fromLTRB(hPad, 0, hPad, 12),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxHeight: MediaQuery.sizeOf(context).height * .2,
+                          ),
+                          child: SingleChildScrollView(
+                            child: Text(
+                              libraryState.error!,
+                              style: TextStyle(color: colours.error, fontSize: 13),
+                            ),
+                          ),
+                        ),
+                      ),
+                      if (!libraryState.loaded || libraryState.projects.isEmpty)
+                        IconButton(
+                          tooltip: 'Reload projects',
+                          onPressed: libraryState.working
+                              ? null
+                              : () {
+                                  _library.setError(null);
+                                  _library.refresh(showLoader: true);
+                                },
+                          icon: const Icon(Icons.refresh),
+                        ),
+                      IconButton(
+                        tooltip: 'Dismiss',
+                        onPressed: () => _library.setError(null),
+                        icon: const Icon(Icons.close),
+                      ),
+                    ],
+                  ),
+                ),
+              Expanded(child: _list()),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    if (widget.embedded) return body;
+
     final scaffold = Scaffold(
       backgroundColor: colours.surfaceContainerLow,
       appBar: AppBar(
@@ -694,102 +794,7 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
           SizedBox(width: narrow ? 8 : 20),
         ],
       ),
-      body: SafeArea(
-        child: BlocBuilder<ProjectLibraryCubit, ProjectLibraryState>(
-          builder: (context, libraryState) => Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 1384),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Padding(
-                    padding: EdgeInsets.fromLTRB(hPad, narrow ? 16 : 20, hPad, narrow ? 12 : 16),
-                    child: Row(
-                      children: [
-                        const Text(
-                          'Projects',
-                          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
-                        ),
-                        const SizedBox(width: 8),
-                        if (loaded)
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                            decoration: BoxDecoration(
-                              color: colours.surfaceContainerHigh,
-                              borderRadius: BorderRadius.circular(999),
-                              border: Border.all(color: colours.outlineVariant),
-                            ),
-                            child: Text(
-                              '${projects.length}',
-                              style: TextStyle(
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w600,
-                                color: colours.onSurfaceVariant,
-                              ),
-                            ),
-                          ),
-                        const Spacer(),
-                        FilledButton.icon(
-                          onPressed: working ? null : _add,
-                          style: FilledButton.styleFrom(
-                            minimumSize: Size(0, narrow ? 36 : 32),
-                            padding: const EdgeInsets.symmetric(horizontal: 12),
-                          ),
-                          icon: const Icon(Icons.add, size: 17),
-                          label: Text(narrow ? 'Add' : 'New / Import'),
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (libraryState.working)
-                    Padding(
-                      padding: EdgeInsets.symmetric(horizontal: hPad),
-                      child: const LinearProgressIndicator(minHeight: 2),
-                    ),
-                  if (libraryState.error != null)
-                    Padding(
-                      padding: EdgeInsets.fromLTRB(hPad, 0, hPad, 12),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: ConstrainedBox(
-                              constraints: BoxConstraints(
-                                maxHeight: MediaQuery.sizeOf(context).height * .2,
-                              ),
-                              child: SingleChildScrollView(
-                                child: Text(
-                                  libraryState.error!,
-                                  style: TextStyle(color: colours.error, fontSize: 13),
-                                ),
-                              ),
-                            ),
-                          ),
-                          if (!libraryState.loaded || libraryState.projects.isEmpty)
-                            IconButton(
-                              tooltip: 'Reload projects',
-                              onPressed: libraryState.working
-                                  ? null
-                                  : () {
-                                      _library.setError(null);
-                                      _library.refresh(showLoader: true);
-                                    },
-                              icon: const Icon(Icons.refresh),
-                            ),
-                          IconButton(
-                            tooltip: 'Dismiss',
-                            onPressed: () => _library.setError(null),
-                            icon: const Icon(Icons.close),
-                          ),
-                        ],
-                      ),
-                    ),
-                  Expanded(child: _list()),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
+      body: SafeArea(child: body),
     );
     if (!isMacOs) return scaffold;
     final appearance = StudioAppearance.of(context);

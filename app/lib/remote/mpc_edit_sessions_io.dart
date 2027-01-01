@@ -83,6 +83,7 @@ class MpcEditSessionManager extends ChangeNotifier {
   Future<void> loadPreferences() async {
     if (_loaded) return;
     _loaded = true;
+    unawaited(_cleanupStaleEditDirs());
     try {
       final file = await _prefsFile();
       if (!await file.exists()) return;
@@ -94,6 +95,31 @@ class MpcEditSessionManager extends ChangeNotifier {
     } catch (error) {
       StudioLog.warn('remote', 'Could not read commander preferences: $error');
     }
+  }
+
+  Future<void> _cleanupStaleEditDirs() async {
+    try {
+      final base = await getTemporaryDirectory();
+      final root = Directory(p.join(base.path, 'tuiskindeck_edits'));
+      if (!await root.exists()) return;
+      final activeDirs = <String>{
+        for (final s in _sessions) ...[
+          p.canonicalize(s.localDir),
+          p.canonicalize(p.dirname(s.backupFilePath)),
+        ],
+      };
+      final cutoff = DateTime.now().subtract(const Duration(hours: 24));
+      await for (final entity in root.list(followLinks: false)) {
+        if (entity is! Directory) continue;
+        if (activeDirs.contains(p.canonicalize(entity.path))) continue;
+        try {
+          final stat = await entity.stat();
+          if (stat.modified.isBefore(cutoff)) {
+            await entity.delete(recursive: true);
+          }
+        } catch (_) {}
+      }
+    } catch (_) {}
   }
 
   /// `null` selects the system default application.
@@ -271,16 +297,38 @@ class MpcEditSessionManager extends ChangeNotifier {
 
     // Wait until the editor has finished writing.
     await Future<void>.delayed(const Duration(milliseconds: 250));
-    final second = await file.stat();
-    if (second.size != first.size || second.modified != first.modified) {
+    if (s._closed || s._busy) return;
+    FileStat second;
+    try {
+      second = await file.stat();
+    } catch (_) {
       _schedule(s);
       return;
     }
-    if (!await _looksComplete(s.localFilePath)) return;
+    if (second.type != FileSystemEntityType.file ||
+        second.size != first.size ||
+        second.modified != first.modified) {
+      _schedule(s);
+      return;
+    }
+    bool complete;
+    try {
+      complete = await _looksComplete(s.localFilePath);
+    } catch (_) {
+      _schedule(s);
+      return;
+    }
+    if (!complete) return;
 
+    String sha;
+    try {
+      sha = await _sha(s.localFilePath);
+    } catch (_) {
+      _schedule(s);
+      return;
+    }
     s._seenSize = second.size;
     s._seenMtimeMs = second.modified.millisecondsSinceEpoch;
-    final sha = await _sha(s.localFilePath);
     if (s._closed || sha == s._lastSyncedSha) return;
 
     if (s.autoSync) {

@@ -81,7 +81,23 @@ class _CarouselDevice {
 }
 
 class DashboardScreen extends ConsumerStatefulWidget {
-  const DashboardScreen({super.key});
+  const DashboardScreen({
+    super.key,
+    this.embedded = false,
+    this.activeEndpoint,
+    this.onSelectDevice,
+    this.onOpenWorkspace,
+  });
+
+  final bool embedded;
+  final String? activeEndpoint;
+  final void Function(String endpoint, String title)? onSelectDevice;
+  final void Function(
+    int tabIndex, {
+    String? endpoint,
+    String? title,
+    bool? openSamples,
+  })? onOpenWorkspace;
 
   @override
   ConsumerState<DashboardScreen> createState() => _DashboardScreenState();
@@ -101,23 +117,27 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     lan.lanStatus.addListener(_onLanChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      context.read<ProjectLibraryCubit>().refresh();
-      unawaited(_openOnboarding(auto: true));
+      if (!widget.embedded) {
+        context.read<ProjectLibraryCubit>().refresh();
+        unawaited(_openOnboarding(auto: true));
+      }
       unawaited(_loadAndScan());
     });
-    _stopSharedProjects = listenForSharedProjects(
-      (name, bytes) async {
-        if (!mounted) return;
-        await context.read<ProjectLibraryCubit>().importSharedArchive(name, bytes);
-      },
-      onError: (failure) {
-        if (!mounted) return;
-        context.read<UiEffectCubit>().showError(
-          failure,
-          prefix: 'Could not import the shared skin:',
-        );
-      },
-    );
+    if (!widget.embedded) {
+      _stopSharedProjects = listenForSharedProjects(
+        (name, bytes) async {
+          if (!mounted) return;
+          await context.read<ProjectLibraryCubit>().importSharedArchive(name, bytes);
+        },
+        onError: (failure) {
+          if (!mounted) return;
+          context.read<UiEffectCubit>().showError(
+            failure,
+            prefix: 'Could not import the shared skin:',
+          );
+        },
+      );
+    }
   }
 
   @override
@@ -278,7 +298,11 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   Future<void> _onTapDevice(_CarouselDevice device) async {
     if (_connectingEndpoint != null) return;
     if (device.connected) {
-      await _showDeviceActionsModal(device);
+      if (widget.embedded) {
+        widget.onSelectDevice?.call(device.endpoint, device.title);
+      } else {
+        await _showDeviceActionsModal(device);
+      }
       return;
     }
 
@@ -300,8 +324,69 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     final (items, _) = _buildCarouselItems();
     final updated = items.where((d) => d.endpoint == device.endpoint && d.connected).firstOrNull;
     if (updated != null) {
-      await _showDeviceActionsModal(updated);
+      if (widget.embedded) {
+        widget.onSelectDevice?.call(updated.endpoint, updated.title);
+      } else {
+        await _showDeviceActionsModal(updated);
+      }
     }
+  }
+
+  void _openFiles(_CarouselDevice device) {
+    if (widget.onOpenWorkspace != null) {
+      widget.onOpenWorkspace!(1, endpoint: device.endpoint, title: device.title);
+      return;
+    }
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => MpcFileBrowserScreen(
+          endpoint: device.endpoint,
+          deviceTitle: device.title,
+        ),
+      ),
+    );
+  }
+
+  void _openRemote(_CarouselDevice device) {
+    if (widget.onOpenWorkspace != null) {
+      widget.onOpenWorkspace!(
+        2,
+        endpoint: device.endpoint,
+        title: device.title,
+        openSamples: false,
+      );
+      return;
+    }
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => remote_mpc.buildMpcRemoteControlPage(device.endpoint),
+      ),
+    );
+  }
+
+  void _openSamples(_CarouselDevice device) {
+    if (widget.onOpenWorkspace != null) {
+      widget.onOpenWorkspace!(
+        2,
+        endpoint: device.endpoint,
+        title: device.title,
+        openSamples: true,
+      );
+      return;
+    }
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => RemoteToolsScreen(
+          initialEndpoint: device.endpoint,
+          standalone: true,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _disconnectDevice(_CarouselDevice device) async {
+    await remote_mpc.disconnectMpcEndpoint(device.endpoint);
+    if (mounted) await _refreshSavedEntries();
   }
 
   Future<void> _addManualMpc() async {
@@ -410,6 +495,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   }
 
   void _openSkinEditor() {
+    if (widget.onOpenWorkspace != null) {
+      widget.onOpenWorkspace!(3);
+      return;
+    }
     Navigator.of(context).push(
       MaterialPageRoute<void>(builder: (_) => const ProjectsScreen()),
     );
@@ -422,6 +511,105 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     final narrow = MediaQuery.sizeOf(context).width < 600;
     final hPad = narrow ? 16.0 : 32.0;
     final (carouselItems, otherLanCount) = _buildCarouselItems();
+
+    final bodyContent = Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 1384),
+        child: SingleChildScrollView(
+          padding: EdgeInsets.fromLTRB(hPad, narrow ? 12 : 20, hPad, 24),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Text('MPC Devices', style: tokens.heading),
+                  SizedBox(width: tokens.spaceSm),
+                  if (_scanning)
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const SizedBox(
+                          width: 13,
+                          height: 13,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
+                        SizedBox(width: tokens.spaceXs),
+                        Text('Scanning LAN…', style: tokens.caption),
+                      ],
+                    ),
+                  const Spacer(),
+                  if (otherLanCount > 0) ...[
+                    FilterChip(
+                      label: Text('Other LAN ($otherLanCount)'),
+                      selected: _showOtherLanHosts,
+                      onSelected: (v) => setState(() => _showOtherLanHosts = v),
+                    ),
+                    SizedBox(width: tokens.spaceSm),
+                  ],
+                  if (discovery.discoverySupported)
+                    OutlinedButton.icon(
+                      onPressed: _scanning ? null : () => unawaited(_scanLan()),
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(0, 32),
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                      ),
+                      icon: const Icon(Icons.radar, size: 16),
+                      label: const Text('Scan'),
+                    ),
+                ],
+              ),
+              SizedBox(height: tokens.spaceMd),
+              SizedBox(
+                height: MediaQuery.sizeOf(context).height < 520 ? 200 : 222,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: carouselItems.length + 1,
+                  separatorBuilder: (_, _) => SizedBox(width: tokens.spaceMd),
+                  itemBuilder: (context, index) {
+                    if (index == carouselItems.length) {
+                      return _AddMpcCard(
+                        onTap: _connectingEndpoint != null ? null : () => unawaited(_addManualMpc()),
+                      );
+                    }
+                    final device = carouselItems[index];
+                    final isSelected = device.connected &&
+                        (widget.activeEndpoint == null ||
+                            widget.activeEndpoint == device.endpoint);
+                    return _MpcCarouselCard(
+                      device: device,
+                      selected: isSelected,
+                      connecting: _connectingEndpoint == device.endpoint,
+                      onTap: () => unawaited(_onTapDevice(device)),
+                      onOpenFiles: device.connected ? () => _openFiles(device) : null,
+                      onOpenRemote: device.connected ? () => _openRemote(device) : null,
+                      onOpenSamples: device.connected ? () => _openSamples(device) : null,
+                      onDisconnect: device.connected
+                          ? () => unawaited(_disconnectDevice(device))
+                          : null,
+                    );
+                  },
+                ),
+              ),
+              SizedBox(height: tokens.spaceXl),
+              Text('Tools', style: tokens.heading),
+              SizedBox(height: tokens.spaceMd),
+              BlocBuilder<ProjectLibraryCubit, ProjectLibraryState>(
+                builder: (context, libraryState) {
+                  final count = libraryState.projects.length;
+                  return _SkinEditorToolCard(
+                    skinCount: libraryState.loaded ? count : null,
+                    onTap: _openSkinEditor,
+                  );
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    if (widget.embedded) return bodyContent;
 
     final scaffold = Scaffold(
       backgroundColor: colours.surfaceContainerLow,
@@ -466,94 +654,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           SizedBox(width: narrow ? 8 : 20),
         ],
       ),
-      body: SafeArea(
-        child: Align(
-          alignment: Alignment.topCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 1384),
-            child: SingleChildScrollView(
-              padding: EdgeInsets.fromLTRB(hPad, narrow ? 12 : 20, hPad, 24),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      Text('MPC Devices', style: tokens.heading),
-                      SizedBox(width: tokens.spaceSm),
-                      if (_scanning)
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const SizedBox(
-                              width: 13,
-                              height: 13,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            ),
-                            SizedBox(width: tokens.spaceXs),
-                            Text('Scanning LAN…', style: tokens.caption),
-                          ],
-                        ),
-                      const Spacer(),
-                      if (otherLanCount > 0) ...[
-                        FilterChip(
-                          label: Text('Other LAN ($otherLanCount)'),
-                          selected: _showOtherLanHosts,
-                          onSelected: (v) => setState(() => _showOtherLanHosts = v),
-                        ),
-                        SizedBox(width: tokens.spaceSm),
-                      ],
-                      if (discovery.discoverySupported)
-                        OutlinedButton.icon(
-                          onPressed: _scanning ? null : () => unawaited(_scanLan()),
-                          style: OutlinedButton.styleFrom(
-                            minimumSize: const Size(0, 32),
-                            padding: const EdgeInsets.symmetric(horizontal: 10),
-                          ),
-                          icon: const Icon(Icons.radar, size: 16),
-                          label: const Text('Scan'),
-                        ),
-                    ],
-                  ),
-                  SizedBox(height: tokens.spaceMd),
-                  SizedBox(
-                    height: MediaQuery.sizeOf(context).height < 520 ? 182 : 204,
-                    child: ListView.separated(
-                      scrollDirection: Axis.horizontal,
-                      itemCount: carouselItems.length + 1,
-                      separatorBuilder: (_, _) => SizedBox(width: tokens.spaceMd),
-                      itemBuilder: (context, index) {
-                        if (index == carouselItems.length) {
-                          return _AddMpcCard(
-                            onTap: _connectingEndpoint != null ? null : () => unawaited(_addManualMpc()),
-                          );
-                        }
-                        final device = carouselItems[index];
-                        return _MpcCarouselCard(
-                          device: device,
-                          connecting: _connectingEndpoint == device.endpoint,
-                          onTap: () => unawaited(_onTapDevice(device)),
-                        );
-                      },
-                    ),
-                  ),
-                  SizedBox(height: tokens.spaceXl),
-                  Text('Tools', style: tokens.heading),
-                  SizedBox(height: tokens.spaceMd),
-                  BlocBuilder<ProjectLibraryCubit, ProjectLibraryState>(
-                    builder: (context, libraryState) {
-                      final count = libraryState.projects.length;
-                      return _SkinEditorToolCard(
-                        skinCount: libraryState.loaded ? count : null,
-                        onTap: _openSkinEditor,
-                      );
-                    },
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
+      body: SafeArea(child: bodyContent),
     );
     if (!isMacOs) return scaffold;
     final appearance = StudioAppearance.of(context);
@@ -626,13 +727,23 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
 class _MpcCarouselCard extends StatelessWidget {
   const _MpcCarouselCard({
     required this.device,
+    required this.selected,
     required this.connecting,
     required this.onTap,
+    this.onOpenFiles,
+    this.onOpenRemote,
+    this.onOpenSamples,
+    this.onDisconnect,
   });
 
   final _CarouselDevice device;
+  final bool selected;
   final bool connecting;
   final VoidCallback onTap;
+  final VoidCallback? onOpenFiles;
+  final VoidCallback? onOpenRemote;
+  final VoidCallback? onOpenSamples;
+  final VoidCallback? onDisconnect;
 
   @override
   Widget build(BuildContext context) {
@@ -643,16 +754,20 @@ class _MpcCarouselCard extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(tokens.radiusLg),
       child: Container(
-        width: 276,
+        width: 296,
         padding: EdgeInsets.all(tokens.spaceLg),
         decoration: BoxDecoration(
           color: connected ? tokens.surface2 : tokens.surface1,
           borderRadius: BorderRadius.circular(tokens.radiusLg),
           border: Border.all(
-            color: connected ? tokens.accent : tokens.borderSubtle,
-            width: connected ? 1.5 : 1.0,
+            color: selected
+                ? tokens.accent
+                : connected
+                ? tokens.success.withValues(alpha: 0.5)
+                : tokens.borderSubtle,
+            width: selected ? 1.5 : 1.0,
           ),
-          boxShadow: connected
+          boxShadow: selected
               ? [
                   BoxShadow(
                     color: tokens.accent.withValues(alpha: 0.16),
@@ -673,7 +788,7 @@ class _MpcCarouselCard extends StatelessWidget {
                       ? Align(
                           alignment: Alignment.centerLeft,
                           child: SizedBox(
-                            height: 68,
+                            height: 60,
                             child: Image.asset(
                               device.hardwareImageAsset!,
                               fit: BoxFit.contain,
@@ -693,34 +808,56 @@ class _MpcCarouselCard extends StatelessWidget {
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
                 else
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: (connected ? tokens.success : tokens.textMuted).withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(tokens.radiusPill),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.circle,
-                          size: 7,
-                          color: connected
-                              ? tokens.success
-                              : device.onlineOnLan
-                              ? tokens.accent
-                              : tokens.textMuted,
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: (connected ? tokens.success : tokens.textMuted).withValues(
+                            alpha: 0.14,
+                          ),
+                          borderRadius: BorderRadius.circular(tokens.radiusPill),
                         ),
-                        const SizedBox(width: 5),
-                        Text(
-                          device.statusLabel,
-                          style: tokens.caption.copyWith(
-                            fontWeight: FontWeight.w600,
-                            color: connected ? tokens.success : tokens.textSecondary,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.circle,
+                              size: 7,
+                              color: connected
+                                  ? tokens.success
+                                  : device.onlineOnLan
+                                  ? tokens.accent
+                                  : tokens.textMuted,
+                            ),
+                            const SizedBox(width: 5),
+                            Text(
+                              device.statusLabel,
+                              style: tokens.caption.copyWith(
+                                fontWeight: FontWeight.w600,
+                                color: connected ? tokens.success : tokens.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (connected && onDisconnect != null) ...[
+                        const SizedBox(width: 2),
+                        SizedBox(
+                          width: 24,
+                          height: 24,
+                          child: IconButton(
+                            tooltip: 'Disconnect',
+                            padding: EdgeInsets.zero,
+                            iconSize: 15,
+                            color: tokens.textMuted,
+                            onPressed: onDisconnect,
+                            icon: const Icon(Icons.link_off),
                           ),
                         ),
                       ],
-                    ),
+                    ],
                   ),
               ],
             ),
@@ -739,13 +876,39 @@ class _MpcCarouselCard extends StatelessWidget {
               style: tokens.mono.copyWith(color: tokens.textSecondary),
             ),
             SizedBox(height: tokens.spaceSm),
-            Text(
-              connected ? 'Tap for Remote Control or Projects' : 'Tap to connect',
-              style: tokens.caption.copyWith(
-                color: connected ? tokens.accent : tokens.textMuted,
-                fontWeight: connected ? FontWeight.w600 : FontWeight.w400,
+            if (connected)
+              Row(
+                children: [
+                  Expanded(
+                    child: _QuickActionChip(
+                      icon: Icons.folder_outlined,
+                      label: 'Files',
+                      onTap: onOpenFiles,
+                    ),
+                  ),
+                  SizedBox(width: tokens.spaceXs + 2),
+                  Expanded(
+                    child: _QuickActionChip(
+                      icon: Icons.touch_app_outlined,
+                      label: 'Remote',
+                      onTap: onOpenRemote,
+                    ),
+                  ),
+                  SizedBox(width: tokens.spaceXs + 2),
+                  Expanded(
+                    child: _QuickActionChip(
+                      icon: Icons.graphic_eq,
+                      label: 'Samples',
+                      onTap: onOpenSamples,
+                    ),
+                  ),
+                ],
+              )
+            else
+              Text(
+                'Tap to connect',
+                style: tokens.caption.copyWith(color: tokens.textMuted),
               ),
-            ),
           ],
         ),
       ),
@@ -754,6 +917,57 @@ class _MpcCarouselCard extends StatelessWidget {
     return Opacity(
       opacity: connected ? 1.0 : 0.48,
       child: card,
+    );
+  }
+}
+
+class _QuickActionChip extends StatelessWidget {
+  const _QuickActionChip({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.studio;
+    return Material(
+      color: tokens.surface3,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(tokens.radiusSm),
+        side: BorderSide(color: tokens.borderSubtle),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 13.5, color: tokens.accent),
+              const SizedBox(width: 4),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: tokens.caption.copyWith(
+                    color: tokens.textPrimary,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 11,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

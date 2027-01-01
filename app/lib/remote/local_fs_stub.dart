@@ -7,7 +7,10 @@ const bool localFsSupported = false;
 
 Future<List<({String label, String path})>> localQuickFolders() async => const [];
 
-Future<List<MpcFileEntry>> listLocalDirectory(String path) async => const [];
+Future<List<MpcFileEntry>> listLocalDirectory(
+  String path, {
+  bool includeHidden = false,
+}) async => const [];
 
 Future<List<MpcFileEntry>> searchLocalDirectory(
   String path,

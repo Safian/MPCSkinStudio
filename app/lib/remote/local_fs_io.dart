@@ -94,12 +94,15 @@ Future<List<MpcFileEntry>> searchLocalDirectory(
   return results;
 }
 
-Future<List<MpcFileEntry>> listLocalDirectory(String path) async {
+Future<List<MpcFileEntry>> listLocalDirectory(
+  String path, {
+  bool includeHidden = false,
+}) async {
   final entries = <MpcFileEntry>[];
   try {
     await for (final entity in Directory(path).list(followLinks: false)) {
       final name = p.basename(entity.path);
-      if (name.startsWith('.')) continue;
+      if (!includeHidden && name.startsWith('.')) continue;
       FileStat stat;
       try {
         stat = await entity.stat();

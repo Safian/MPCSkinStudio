@@ -26,10 +26,12 @@ class RemoteToolsScreen extends StatefulWidget {
     super.key,
     this.initialEndpoint,
     this.standalone = false,
+    this.embedded = false,
   });
 
   final String? initialEndpoint;
   final bool standalone;
+  final bool embedded;
 
   @override
   State<RemoteToolsScreen> createState() => _RemoteToolsScreenState();
@@ -65,6 +67,26 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
     _selectedEndpoint = widget.initialEndpoint?.trim().toLowerCase();
     lan.lanStatus.addListener(_onLanStatusChanged);
     unawaited(_refreshDevices(autoLoadProjects: true));
+  }
+
+  @override
+  void didUpdateWidget(covariant RemoteToolsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final nextEndpoint = widget.initialEndpoint?.trim().toLowerCase();
+    final prevEndpoint = oldWidget.initialEndpoint?.trim().toLowerCase();
+    if (nextEndpoint != prevEndpoint && nextEndpoint != null) {
+      setState(() {
+        _selectedEndpoint = nextEndpoint;
+        _projects = const [];
+        _selectedProject = null;
+        _samples = const [];
+        _selectedPaths.clear();
+        _lastOutcomes = const {};
+        _projectsError = null;
+        _samplesError = null;
+      });
+      unawaited(_refreshDevices(autoLoadProjects: true));
+    }
   }
 
   @override
@@ -368,6 +390,7 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
       );
     }
 
+    final hideDeviceBar = widget.embedded && widget.initialEndpoint != null;
     final content = LayoutBuilder(
       builder: (context, bounds) {
         final wide = bounds.maxWidth >= 860;
@@ -377,14 +400,18 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 1384),
             child: Padding(
-              padding: EdgeInsets.fromLTRB(hPad, 16, hPad, 20),
+              padding: EdgeInsets.fromLTRB(hPad, widget.embedded ? 12 : 16, hPad, 20),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _buildDeviceBar(tokens),
-                  SizedBox(height: tokens.spaceMd),
-                  _buildToolSelector(tokens),
-                  SizedBox(height: tokens.spaceMd),
+                  if (!hideDeviceBar) ...[
+                    _buildDeviceBar(tokens),
+                    SizedBox(height: tokens.spaceMd),
+                  ],
+                  if (!widget.embedded) ...[
+                    _buildToolSelector(tokens),
+                    SizedBox(height: tokens.spaceMd),
+                  ],
                   Expanded(
                     child: _buildWorkspace(tokens, wide: wide),
                   ),
@@ -396,7 +423,7 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
       },
     );
 
-    if (!widget.standalone) return content;
+    if (!widget.standalone || widget.embedded) return content;
 
     final deviceTitle = _activeDeviceEntry?.displayTitle;
     return Scaffold(
@@ -572,6 +599,19 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
                     Text('Projects on MPC', style: tokens.bodyStrong),
                     const Spacer(),
                     Text('${_projects.length}', style: tokens.caption),
+                    if (widget.embedded && _selectedEndpoint != null) ...[
+                      SizedBox(width: tokens.spaceXs),
+                      IconButton(
+                        tooltip: 'Reload projects',
+                        visualDensity: VisualDensity.compact,
+                        constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                        padding: EdgeInsets.zero,
+                        onPressed: _loadingProjects
+                            ? null
+                            : () => unawaited(_loadProjects(_selectedEndpoint!)),
+                        icon: const Icon(Icons.refresh, size: 17),
+                      ),
+                    ],
                   ],
                 ),
                 SizedBox(height: tokens.spaceSm),

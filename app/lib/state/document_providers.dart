@@ -5,10 +5,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/midi_cc_map.dart';
 import '../document.dart';
+import '../projects.dart' show projectStore;
 import '../runtime/resource_orchestrator.dart';
 import '../tool_bridge.dart';
 import 'busy_cubit.dart';
 import 'mpc_session_cubit.dart';
+import 'project_library_cubit.dart';
 import 'ui_effect_cubit.dart';
 import 'workspace_layout_cubit.dart';
 
@@ -46,6 +48,18 @@ final workspaceLayoutCubitProvider = Provider<WorkspaceLayoutCubit>((ref) {
 /// MPC LAN reactive session cubit provider.
 final mpcSessionCubitProvider = Provider<MpcSessionCubit>((ref) {
   final cubit = MpcSessionCubit();
+  ref.onDispose(cubit.close);
+  return cubit;
+});
+
+/// Project library cubit provider managing local/imported skin projects.
+final projectLibraryCubitProvider = Provider<ProjectLibraryCubit>((ref) {
+  final cubit = ProjectLibraryCubit(
+    bridge: ref.watch(bridgeProvider),
+    storePath: projectStore,
+    orchestrator: ref.watch(orchestratorProvider),
+    effects: ref.watch(uiEffectCubitProvider),
+  );
   ref.onDispose(cubit.close);
   return cubit;
 });
@@ -124,3 +138,44 @@ final documentPreviewModeProvider =
         ),
       ),
     );
+
+/// Projection of [StudioDocument] fields rendered directly by the root
+/// `Workspace` chrome.
+typedef WorkspaceShellState = ({
+  bool busy,
+  bool livePreview,
+  String? source,
+  String activeProjectName,
+  String? screenName,
+  bool hasProjection,
+  bool hasQLinks,
+  bool hasQLinkStrip,
+  bool generic,
+  bool hasMultipleScreens,
+  bool canUndo,
+  bool canRedo,
+});
+
+/// Granular selector for the root `Workspace` chrome so high-frequency
+/// document mutations (preview values, selection, property edits, caches)
+/// do not rebuild the entire workspace tree.
+final documentWorkspaceShellProvider = Provider<WorkspaceShellState>(
+  (ref) => ref.watch(
+    documentProvider.select(
+      (d) => (
+        busy: d.busy,
+        livePreview: d.livePreview,
+        source: d.source,
+        activeProjectName: (d.activeProject?['name'] ?? 'TUISkinDeck').toString(),
+        screenName: d.screen?['name']?.toString(),
+        hasProjection: d.projection != null,
+        hasQLinks: d.projection?['qlinks'] != null,
+        hasQLinkStrip: d.projection?['qlinks']?['Q-Links'] != null,
+        generic: d.generic,
+        hasMultipleScreens: d.screens.length > 1,
+        canUndo: d.canUndo,
+        canRedo: d.canRedo,
+      ),
+    ),
+  ),
+);

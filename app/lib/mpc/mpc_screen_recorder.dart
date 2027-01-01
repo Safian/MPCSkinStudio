@@ -142,14 +142,21 @@ class MpcScreenRecorder {
   }
 
   Future<String?> _findFfmpeg() async {
-    for (final candidate in const ['/opt/homebrew/bin/ffmpeg', '/usr/local/bin/ffmpeg']) {
-      if (await File(candidate).exists()) return candidate;
+    if (!Platform.isWindows) {
+      for (final candidate in const ['/opt/homebrew/bin/ffmpeg', '/usr/local/bin/ffmpeg']) {
+        if (await File(candidate).exists()) return candidate;
+      }
     }
     try {
-      final result = await Process.run('which', ['ffmpeg']);
+      final result = await Process.run(
+        Platform.isWindows ? 'where' : 'which',
+        ['ffmpeg'],
+      );
       if (result.exitCode == 0) {
-        final path = (result.stdout as String).trim();
-        if (path.isNotEmpty) return path;
+        for (final line in const LineSplitter().convert(result.stdout as String)) {
+          final trimmed = line.trim();
+          if (trimmed.isNotEmpty) return trimmed;
+        }
       }
     } catch (_) {}
     return null;
@@ -201,27 +208,96 @@ class MpcScreenRecorder {
 
   Future<String> _encodeMpngAvi(Directory dir, int totalMs) async {
     const fps = 8;
+    const width = 1280;
+    const height = 800;
     const frameDurationMs = 1000 ~/ fps;
-    final videoChunks = <Uint8List>[];
-    for (var i = 0; i < _frames.length; i++) {
-      final cur = _frames[i];
-      final nextMs = (i + 1 < _frames.length) ? _frames[i + 1].timestampMs : totalMs;
-      final durMs = (nextMs - cur.timestampMs).clamp(frameDurationMs, 60000);
-      final repeats = (durMs / frameDurationMs).round().clamp(1, fps * 30);
-      final pngBytes = await File(p.join(dir.path, cur.fileName)).readAsBytes();
-      for (var r = 0; r < repeats; r++) {
-        videoChunks.add(pngBytes);
-      }
-    }
 
-    final aviBytes = _buildMotionPngAvi(
-      width: 1280,
-      height: 800,
-      fps: fps,
-      frames: videoChunks,
-    );
     final outPath = p.join(dir.path, 'mpc_recording.avi');
-    await File(outPath).writeAsBytes(aviBytes, flush: true);
+    final raf = await File(outPath).open(mode: FileMode.write);
+    try {
+      final placeholderHdrl = _buildMotionPngHdrl(
+        width: width,
+        height: height,
+        fps: fps,
+        frameCount: 0,
+        maxFrameBytes: 0,
+      );
+      final riffTag = ascii.encode('RIFF');
+      final aviTag = ascii.encode('AVI ');
+      final listTag = ascii.encode('LIST');
+      final moviTag = ascii.encode('movi');
+      final frameTag = ascii.encode('00dc');
+      final idx1Tag = ascii.encode('idx1');
+      final keyframeFlag = _u32(0x10); // AVIIF_KEYFRAME
+      final zeroPad = Uint8List(1);
+
+      // Write placeholder RIFF + hdrl + LIST/movi header (fixed byte length).
+      await raf.writeFrom(riffTag);
+      await raf.writeFrom(_u32(0));
+      await raf.writeFrom(aviTag);
+      await raf.writeFrom(placeholderHdrl);
+      await raf.writeFrom(listTag);
+      await raf.writeFrom(_u32(0));
+      await raf.writeFrom(moviTag);
+
+      final idx1 = BytesBuilder(copy: false);
+      var moviOffset = 4; // relative to 'movi' start
+      var frameCount = 0;
+      var maxFrameBytes = 0;
+
+      for (var i = 0; i < _frames.length; i++) {
+        final cur = _frames[i];
+        final nextMs = (i + 1 < _frames.length) ? _frames[i + 1].timestampMs : totalMs;
+        final durMs = (nextMs - cur.timestampMs).clamp(frameDurationMs, 60000);
+        final repeats = (durMs / frameDurationMs).round().clamp(1, fps * 30);
+        final pngBytes = await File(p.join(dir.path, cur.fileName)).readAsBytes();
+        final chunkLen = pngBytes.length;
+        final paddedLen = chunkLen + (chunkLen.isOdd ? 1 : 0);
+        final chunkLenBytes = _u32(chunkLen);
+        if (chunkLen > maxFrameBytes) maxFrameBytes = chunkLen;
+
+        for (var r = 0; r < repeats; r++) {
+          await raf.writeFrom(frameTag);
+          await raf.writeFrom(chunkLenBytes);
+          await raf.writeFrom(pngBytes);
+          if (chunkLen.isOdd) await raf.writeFrom(zeroPad);
+
+          idx1.add(frameTag);
+          idx1.add(keyframeFlag);
+          idx1.add(_u32(moviOffset));
+          idx1.add(chunkLenBytes);
+          moviOffset += 8 + paddedLen;
+          frameCount++;
+        }
+      }
+
+      final idx1Bytes = idx1.takeBytes();
+      await raf.writeFrom(idx1Tag);
+      await raf.writeFrom(_u32(idx1Bytes.length));
+      await raf.writeFrom(idx1Bytes);
+
+      // Patch RIFF size, hdrl (avih/strh frameCount & maxFrameBytes), and movi LIST size.
+      final finalHdrl = _buildMotionPngHdrl(
+        width: width,
+        height: height,
+        fps: fps,
+        frameCount: frameCount,
+        maxFrameBytes: maxFrameBytes,
+      );
+      final moviBytesLen = moviOffset;
+      final bodySize = 4 + finalHdrl.length + 8 + moviBytesLen + 8 + idx1Bytes.length;
+      await raf.setPosition(0);
+      await raf.writeFrom(riffTag);
+      await raf.writeFrom(_u32(bodySize));
+      await raf.writeFrom(aviTag);
+      await raf.writeFrom(finalHdrl);
+      await raf.writeFrom(listTag);
+      await raf.writeFrom(_u32(moviBytesLen));
+      await raf.writeFrom(moviTag);
+      await raf.flush();
+    } finally {
+      await raf.close();
+    }
     return outPath;
   }
 
@@ -244,39 +320,14 @@ class MpcScreenRecorder {
   }
 }
 
-Uint8List _buildMotionPngAvi({
+Uint8List _buildMotionPngHdrl({
   required int width,
   required int height,
   required int fps,
-  required List<Uint8List> frames,
+  required int frameCount,
+  required int maxFrameBytes,
 }) {
-  final frameCount = frames.length;
   final microSecPerFrame = (1000000 / fps).round();
-  final maxFrameBytes = frames.fold<int>(0, (m, f) => f.length > m ? f.length : m);
-
-  // Build movi payload + idx1 entries
-  final movi = BytesBuilder(copy: false);
-  movi.add(ascii.encode('movi'));
-  final idx1 = BytesBuilder(copy: false);
-  var moviOffset = 4; // relative to 'movi' start
-
-  for (final frame in frames) {
-    final chunkLen = frame.length;
-    final paddedLen = chunkLen + (chunkLen.isOdd ? 1 : 0);
-    movi.add(ascii.encode('00dc'));
-    movi.add(_u32(chunkLen));
-    movi.add(frame);
-    if (chunkLen.isOdd) movi.addByte(0);
-
-    idx1.add(ascii.encode('00dc'));
-    idx1.add(_u32(0x10)); // AVIIF_KEYFRAME
-    idx1.add(_u32(moviOffset));
-    idx1.add(_u32(chunkLen));
-    moviOffset += 8 + paddedLen;
-  }
-
-  final moviBytes = movi.takeBytes();
-  final idx1Bytes = idx1.takeBytes();
 
   final avih = BytesBuilder(copy: false)
     ..add(_u32(microSecPerFrame))
@@ -325,25 +376,10 @@ Uint8List _buildMotionPngAvi({
     _riffChunk('strf', strf.takeBytes()),
   ]);
 
-  final hdrl = _riffList('hdrl', [
+  return _riffList('hdrl', [
     _riffChunk('avih', avih.takeBytes()),
     strl,
   ]);
-
-  final out = BytesBuilder(copy: false);
-  final bodySize = 4 + hdrl.length + 8 + moviBytes.length + 8 + idx1Bytes.length;
-  out
-    ..add(ascii.encode('RIFF'))
-    ..add(_u32(bodySize))
-    ..add(ascii.encode('AVI '))
-    ..add(hdrl)
-    ..add(ascii.encode('LIST'))
-    ..add(_u32(moviBytes.length))
-    ..add(moviBytes)
-    ..add(ascii.encode('idx1'))
-    ..add(_u32(idx1Bytes.length))
-    ..add(idx1Bytes);
-  return out.takeBytes();
 }
 
 Uint8List _riffChunk(String fourCc, Uint8List payload) {

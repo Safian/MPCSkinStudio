@@ -14,8 +14,8 @@ import 'package:path/path.dart' as p;
 import 'ai_connection.dart';
 import 'canvas.dart';
 import 'core/skin_core.dart' show SdkKit;
-import 'dashboard_screen.dart';
 import 'document.dart';
+import 'features/shell/app_shell.dart';
 import 'inspector_panel.dart';
 import 'issue_report.dart';
 import 'mobile_panels.dart';
@@ -27,7 +27,6 @@ import 'platform/bridge_factory.dart';
 import 'platform/platform_info.dart';
 import 'platform/skin_store_default.dart';
 import 'project_export_dialog.dart';
-import 'projects.dart';
 import 'qlink_panel.dart';
 import 'state/appearance_cubit.dart';
 import 'state/busy_cubit.dart';
@@ -129,8 +128,7 @@ class _StudioAppState extends ConsumerState<StudioApp> with WidgetsBindingObserv
     final effectCubit = ref.watch(uiEffectCubitProvider);
     final layoutCubit = ref.watch(workspaceLayoutCubitProvider);
     final mpcCubit = ref.watch(mpcSessionCubitProvider);
-    final bridge = ref.watch(bridgeProvider);
-    final orchestrator = ref.watch(orchestratorProvider);
+    final libraryCubit = ref.watch(projectLibraryCubitProvider);
 
     return MultiBlocProvider(
       providers: [
@@ -139,14 +137,7 @@ class _StudioAppState extends ConsumerState<StudioApp> with WidgetsBindingObserv
         BlocProvider<AppearanceCubit>.value(value: _appearanceCubit),
         BlocProvider<WorkspaceLayoutCubit>.value(value: layoutCubit),
         BlocProvider<MpcSessionCubit>.value(value: mpcCubit),
-        BlocProvider<ProjectLibraryCubit>(
-          create: (_) => ProjectLibraryCubit(
-            bridge: bridge,
-            storePath: projectStore,
-            orchestrator: orchestrator,
-            effects: effectCubit,
-          ),
-        ),
+        BlocProvider<ProjectLibraryCubit>.value(value: libraryCubit),
       ],
       child: BlocBuilder<AppearanceCubit, AppearanceState>(
         builder: (context, appearance) => StudioAppearance(
@@ -164,7 +155,7 @@ class _StudioAppState extends ConsumerState<StudioApp> with WidgetsBindingObserv
                 child: RepaintBoundary(key: issueScreenshotKey, child: child),
               ),
             ),
-            home: const DashboardScreen(),
+            home: const AppShell(),
           ),
         ),
       ),
@@ -303,7 +294,8 @@ class _WorkspaceState extends ConsumerState<Workspace> with WidgetsBindingObserv
 
   @override
   Widget build(BuildContext context) {
-    final doc = ref.watch(documentProvider);
+    final doc = ref.read(documentProvider);
+    final shell = ref.watch(documentWorkspaceShellProvider);
 
     Future<void> closeEditor() async {
       if (doc.busy || _closing) return;
@@ -440,15 +432,15 @@ class _WorkspaceState extends ConsumerState<Workspace> with WidgetsBindingObserv
             child: BlocBuilder<WorkspaceLayoutCubit, WorkspaceLayoutState>(
               builder: (context, layout) {
                 final isLandscape = MediaQuery.orientationOf(context) == Orientation.landscape;
-                final landscapePlay = doc.livePreview && isLandscape;
-                final fullDark = layout.focused || doc.livePreview;
+                final landscapePlay = shell.livePreview && isLandscape;
+                final fullDark = layout.focused || shell.livePreview;
                 final phoneViewport = MediaQuery.sizeOf(context).width < 670;
                 final phoneDark = fullDark || phoneViewport;
                 return Scaffold(
                   key: _scaffoldKey,
                   backgroundColor: phoneDark ? SkinCanvas.compactBackground : null,
                   drawer: phoneViewport && !fullDark
-                      ? _buildMobileDrawer(context, doc, closeEditor)
+                      ? _buildMobileDrawer(context, doc, shell, closeEditor)
                       : null,
                   body: Stack(
                     fit: StackFit.expand,
@@ -475,6 +467,7 @@ class _WorkspaceState extends ConsumerState<Workspace> with WidgetsBindingObserv
                             onMinimizeAgent: _minimizeAgent,
                             contentBuilder: (content, phoneAgent) => _workspaceContent(
                               doc,
+                              shell,
                               layout,
                               content,
                               bounds,
@@ -498,6 +491,7 @@ class _WorkspaceState extends ConsumerState<Workspace> with WidgetsBindingObserv
 
   Widget _workspaceContent(
     StudioDocument doc,
+    WorkspaceShellState shell,
     WorkspaceLayoutState layout,
     BoxConstraints size,
     BoxConstraints viewport,
@@ -505,24 +499,19 @@ class _WorkspaceState extends ConsumerState<Workspace> with WidgetsBindingObserv
     VoidCallback back, {
     Widget? phoneAgent,
   }) {
-    final busy = ref.watch(documentBusyProvider);
-    final source = ref.watch(documentSourceProvider);
-    final screen = ref.watch(documentScreenProvider);
-    final projection = ref.watch(documentProjectionProvider);
-    final status = ref.watch(documentStatusProvider);
-    final previewMode = ref.watch(documentPreviewModeProvider);
-
     // The IME shrinks the Scaffold body. Keep the same inspector subtree
     // while typing, even when the remaining height crosses a breakpoint.
     final keyboard = MediaQuery.viewInsetsOf(context).bottom;
     final phone = viewport.maxHeight + keyboard < 530 || viewport.maxWidth < 670;
     final tablet = !phone && size.maxWidth < 1160;
-    final full = layout.focused || previewMode.live;
-    final links = projection?['qlinks']?['Q-Links'] != null;
+    final full = layout.focused || shell.livePreview;
+    final links = shell.hasQLinkStrip;
     Widget icon(String text, IconData shape, VoidCallback? action) =>
         IconButton(tooltip: text, onPressed: action, icon: Icon(shape, size: 21));
-    final play = busy || projection == null ? null : () => _play(doc);
-    final export = busy || source == null ? null : () => showProjectExportDialog(context, doc);
+    final play = shell.busy || !shell.hasProjection ? null : () => _play(doc);
+    final export = shell.busy || shell.source == null
+        ? null
+        : () => showProjectExportDialog(context, doc);
     final menu = WorkspaceMenu(
       phone: phone,
       export: export,
@@ -548,7 +537,7 @@ class _WorkspaceState extends ConsumerState<Workspace> with WidgetsBindingObserv
     }
 
     void openPlaceSheet({Offset? origin}) {
-      if (!mounted || busy || doc.generic || projection?['editablePage'] != true) return;
+      if (!mounted || doc.busy || doc.generic || doc.projection?['editablePage'] != true) return;
       showModalBottomSheet<void>(
         context: context,
         isScrollControlled: true,
@@ -640,9 +629,9 @@ class _WorkspaceState extends ConsumerState<Workspace> with WidgetsBindingObserv
                         Icons.keyboard_hide,
                         () => FocusManager.instance.primaryFocus?.unfocus(),
                       ),
-                    icon('Undo', Icons.undo, busy || !status.canUndo ? null : doc.undo),
-                    icon('Redo', Icons.redo, busy || !status.canRedo ? null : doc.redo),
-                    if (!doc.generic && projection != null)
+                    icon('Undo', Icons.undo, shell.busy || !shell.canUndo ? null : doc.undo),
+                    icon('Redo', Icons.redo, shell.busy || !shell.canRedo ? null : doc.redo),
+                    if (!shell.generic && shell.hasProjection)
                       icon('Place element', Icons.add_box_outlined, openPlaceSheet),
                     icon('Play screen', Icons.play_arrow, play),
                   ],
@@ -695,7 +684,7 @@ class _WorkspaceState extends ConsumerState<Workspace> with WidgetsBindingObserv
                     Expanded(
                       child: Column(
                         children: [
-                          if (!left && doc.screens.length > 1)
+                          if (!left && shell.hasMultipleScreens)
                             SizedBox(
                               width: 300,
                               height: 44,
@@ -703,7 +692,7 @@ class _WorkspaceState extends ConsumerState<Workspace> with WidgetsBindingObserv
                                 doc,
                                 Center(
                                   child: Text(
-                                    screen?['name']?.toString() ?? 'Screens',
+                                    shell.screenName ?? 'Screens',
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                   ),
@@ -780,11 +769,12 @@ class _WorkspaceState extends ConsumerState<Workspace> with WidgetsBindingObserv
   Widget _buildMobileDrawer(
     BuildContext context,
     StudioDocument doc,
+    WorkspaceShellState shell,
     VoidCallback onCloseEditor,
   ) {
     final tokens = context.studio;
-    final projectName = (doc.activeProject?['name'] ?? 'TUISkinDeck').toString();
-    final busy = doc.busy;
+    final projectName = shell.activeProjectName;
+    final busy = shell.busy;
 
     void closeAndRun(VoidCallback action) {
       Navigator.of(context).pop();
@@ -834,10 +824,10 @@ class _WorkspaceState extends ConsumerState<Workspace> with WidgetsBindingObserv
             ListTile(
               leading: Icon(Icons.sync_alt_rounded, color: tokens.textSecondary),
               title: Text('Connections & Sync…', style: tokens.body),
-              enabled: !busy && doc.source != null,
+              enabled: !busy && shell.source != null,
               onTap: () => closeAndRun(() => showConnectionsDialog(context, doc)),
             ),
-            if (doc.projection?['qlinks'] != null)
+            if (shell.hasQLinks)
               ListTile(
                 leading: Icon(Icons.link_rounded, color: tokens.textSecondary),
                 title: Text('Q-Link assignments…', style: tokens.body),

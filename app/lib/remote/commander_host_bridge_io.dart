@@ -82,7 +82,7 @@ class CommanderHostBridge {
       }
       if (Platform.isWindows) {
         final result = appPath == null
-            ? await Process.run('cmd', ['/c', 'start', '', filePath])
+            ? await Process.run('rundll32', ['url.dll,FileProtocolHandler', filePath])
             : await Process.run(appPath, [filePath]);
         return result.exitCode == 0;
       }
@@ -114,7 +114,6 @@ class CommanderHostBridge {
   final Stopwatch _clock = Stopwatch();
   int _fallbackDurationMs = 0;
   String? _fallbackPath;
-  bool _fallbackPaused = false;
 
   Future<int> audioPlay(String filePath) async {
     if (_nativeChannel) {
@@ -160,7 +159,6 @@ class CommanderHostBridge {
       throw const CoreError('No audio player is available on this computer.');
     }
     _fallbackPath = filePath;
-    _fallbackPaused = false;
     _fallbackDurationMs = _wavDurationMs(filePath);
     _clock
       ..reset()
@@ -176,14 +174,45 @@ class CommanderHostBridge {
 
   int _wavDurationMs(String path) {
     try {
-      final raf = File(path).openSync();
+      final file = File(path);
+      final fileLength = file.lengthSync();
+      if (fileLength < 12) return 0;
+      final raf = file.openSync();
       try {
-        final head = raf.readSync(44);
-        if (head.length < 44) return 0;
-        final data = ByteData.sublistView(Uint8List.fromList(head));
-        final byteRate = data.getUint32(28, Endian.little);
+        final riffHead = raf.readSync(12);
+        if (riffHead.length < 12 ||
+            String.fromCharCodes(riffHead.sublist(0, 4)) != 'RIFF' ||
+            String.fromCharCodes(riffHead.sublist(8, 12)) != 'WAVE') {
+          return 0;
+        }
+        var byteRate = 0;
+        int? dataSize;
+        var offset = 12;
+        while (offset + 8 <= fileLength) {
+          raf.setPositionSync(offset);
+          final chunkHead = raf.readSync(8);
+          if (chunkHead.length < 8) break;
+          final chunkId = String.fromCharCodes(chunkHead.sublist(0, 4));
+          final chunkSize = ByteData.sublistView(chunkHead).getUint32(4, Endian.little);
+          final chunkDataOffset = offset + 8;
+          final available = fileLength - chunkDataOffset;
+          if (chunkId == 'fmt ' && chunkSize >= 16 && available >= 16) {
+            final fmtBytes = raf.readSync(16);
+            if (fmtBytes.length >= 16) {
+              byteRate = ByteData.sublistView(fmtBytes).getUint32(8, Endian.little);
+            }
+          } else if (chunkId == 'data') {
+            dataSize = chunkSize <= available ? chunkSize : available;
+          }
+          if (byteRate > 0 && dataSize != null) break;
+          final nextOffset = chunkDataOffset + chunkSize + (chunkSize.isOdd ? 1 : 0);
+          if (nextOffset <= offset || nextOffset > fileLength) break;
+          offset = nextOffset;
+        }
         if (byteRate == 0) return 0;
-        return ((File(path).lengthSync() - 44) * 1000 / byteRate).round();
+        final effectiveDataBytes = dataSize ?? (fileLength > 44 ? fileLength - 44 : 0);
+        if (effectiveDataBytes <= 0) return 0;
+        return (effectiveDataBytes * 1000 / byteRate).round();
       } finally {
         raf.closeSync();
       }
@@ -227,7 +256,7 @@ class CommanderHostBridge {
         filePath: map['filePath'] as String?,
       );
     }
-    final running = _process != null && !_fallbackPaused;
+    final running = _process != null;
     return CommanderAudioState(
       playing: running,
       positionMs: _clock.elapsedMilliseconds.clamp(0, _fallbackDurationMs == 0 ? 1 << 30 : _fallbackDurationMs),
