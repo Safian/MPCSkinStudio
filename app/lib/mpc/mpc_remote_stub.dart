@@ -137,6 +137,7 @@ Future<int> downloadMpcEntriesToLocal({
   required String destinationDir,
   MpcProgressCallback? onProgress,
   BatchCancelToken? cancelToken,
+  bool requireComplete = false,
 }) async => throw UnsupportedError(_unsupported);
 
 Future<int> downloadMpcEntriesForSharing({
