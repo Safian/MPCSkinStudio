@@ -289,7 +289,8 @@ ${all ? 'The user wants to decide everything: cover era and materials, colours, 
     const encoder = JsonEncoder.withIndent(' ');
     final text = encoder.convert(source);
     final scene = Scene.parse(text, schema);
-    return SceneProposal(scene, text, object['note'] as String? ?? '', scene.review());
+    final note = object['note'];
+    return SceneProposal(scene, text, note is String ? note : '', scene.review());
   }
 
   /// The user's slots win. A knob that held one of them gets a slot the fixed knob gave up.

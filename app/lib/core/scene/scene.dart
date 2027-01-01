@@ -27,6 +27,10 @@ const vuSize = (width: 234, height: 156);
 const needleSize = (width: 210, height: 132);
 const needleFrames = 64, reelFrames = 16;
 
+/// Pixels of all film strips together: about 100 MB decoded, five times the example scene. It bounds render
+/// time and memory in the editor and on the device.
+const maxStripPixels = 24000000;
+
 const _looks = {'knob': 'knurled-aluminium', 'key': 'lamp-key'};
 
 double _num(Object? value) => (value as num).toDouble();
@@ -207,7 +211,36 @@ class Scene {
         if (element.data['color'] != null) scene.colour(element.string('color'));
       }
     }
+    final pixels = scene.stripPixels;
+    if (pixels > maxStripPixels) {
+      throw CoreError(
+        'Film strips need $pixels pixels, over the limit of $maxStripPixels. '
+        'Share knob styles, or use fewer or smaller knobs and reels.',
+      );
+    }
     return scene;
+  }
+
+  /// What the renderer will draw for moving parts. Knobs of one style and size share a strip.
+  int get stripPixels {
+    final strips = <String, int>{};
+    for (final page in pages) {
+      for (final e in page.elements) {
+        switch (e.kind) {
+          case 'knob':
+            final size = e.number('size').round(), frames = e.number('frames').round();
+            strips['knob ${e.data['style']} $size $frames'] = size * size * frames;
+          case 'reel':
+            final side = 2 * e.number('radius').round();
+            strips['reel ${e.id}'] = side * side * reelFrames;
+          case 'vu':
+            strips['needle'] = needleSize.width * needleSize.height * needleFrames;
+          case 'key':
+            strips['key ${e.id}'] = 2 * (e.rect.width * e.rect.height).round();
+        }
+      }
+    }
+    return strips.values.fold(0, (sum, pixels) => sum + pixels);
   }
 
   /// A failed `oneOf` only says that nothing matched, so a bad element is checked again against the schema
