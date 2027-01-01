@@ -1,0 +1,53 @@
+name: Windows release package
+on:
+  push:
+    branches: [@BRANCH@]
+permissions:
+  contents: write
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: @TAG@
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: @FLUTTER@
+      - uses: astral-sh/setup-uv@v6
+      - uses: msys2/setup-msys2@v2
+        id: msys2
+        with:
+          msystem: UCRT64
+          install: mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-ninja
+      - name: Windows native compiler on PATH
+        shell: pwsh
+        env:
+          MSYS2_LOCATION: ${{ steps.msys2.outputs.msys2-location }}
+        run: |
+          Join-Path $env:MSYS2_LOCATION 'ucrt64/bin' | Out-File -FilePath $env:GITHUB_PATH -Append
+      - name: Build-time reference generator dependencies
+        shell: bash
+        run: |
+          uv python install 3.13
+          PY="$(uv python find 3.13 --managed-python)"
+          SITE="$("$PY" -c 'import sysconfig; print(sysconfig.get_path("purelib"))')"
+          uv pip install --python "$PY" --target "$SITE" -r tools/reference/requirements.txt
+          echo "STUDIO_PY=$PY" >> "$GITHUB_ENV"
+      - name: Build, package and check startup
+        shell: bash
+        run: |
+          cc="$(cygpath -m "$(command -v gcc)")"
+          cxx="$(cygpath -m "$(command -v g++)")"
+          cmake -S . -B build-studio -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            "-DCMAKE_C_COMPILER=$cc" "-DCMAKE_CXX_COMPILER=$cxx" -DCMAKE_EXE_LINKER_FLAGS=-static
+          cmake --build build-studio --target synthyboy_skin_preview --parallel 4
+          "$STUDIO_PY" tools/release/release.py --output studio-dist \
+            --renderer "$(cygpath -w "$PWD/build-studio/native/preview/synthyboy_skin_preview.exe")"
+          "$STUDIO_PY" tools/release/smoke_release.py studio-dist
+      - name: Add to the release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload @TAG@ studio-dist/TUISkinDeck-windows.zip studio-dist/TUISkinDeck-windows.zip.sha256 --clobber

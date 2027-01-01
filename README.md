@@ -11,7 +11,7 @@ Available on **macOS, Windows, Linux, iOS, Android, and Web** (all built from on
 | Platform | Download / Availability | Notes |
 |---|---|---|
 | **macOS** (Apple Silicon / Intel) | [TUISkinDeck-macos.zip](https://github.com/Safian/TUISkinDeck/releases/download/v0.2.0/TUISkinDeck-macos.zip) | Portable `.app` bundle (alpha, signed and notarized) |
-| **Windows** (x64) | [MPC-Skin-Studio-windows.zip](https://github.com/Safian/TUISkinDeck/releases/download/v0.1.0/MPC-Skin-Studio-windows.zip) | Still the older `v0.1.0` build (previous app name, fewer features) |
+| **Windows** (x64) | [TUISkinDeck-windows.zip](https://github.com/Safian/TUISkinDeck/releases/download/v0.2.0/TUISkinDeck-windows.zip) | Portable desktop bundle |
 | **Linux** (x64) | [TUISkinDeck-linux.tar.gz](https://github.com/Safian/TUISkinDeck/releases/download/v0.2.0/TUISkinDeck-linux.tar.gz) | Portable desktop bundle (GTK 3 / libsecret) |
 | **Android** | [TUISkinDeck-android.apk](https://github.com/Safian/TUISkinDeck/releases/download/v0.2.0/TUISkinDeck-android.apk) | Direct APK download · Google Play submission pending |
 | **iOS** | [TestFlight (Public Alpha)](https://testflight.apple.com/join/mUcFjkkV) | `v0.2.0 (3)`, waiting for Apple beta review · or build from source with Xcode |
