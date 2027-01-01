@@ -102,6 +102,41 @@ class _DocumentHistory {
     cursor++;
   }
 
+  /// Folds the edits recorded after [from] into one undo step.
+  Future<void> squash(int from, String label) async {
+    final last = cursor;
+    if (from < 0 || last - from < 2) return;
+    _syncLabels();
+    final step = from + 1;
+    final dropped = [for (var i = step; i < last; i++) entries[i].$1];
+
+    var settingsAt = last;
+    while (settingsAt > from && !settingsByIndex.containsKey(settingsAt)) {
+      settingsAt--;
+    }
+    final settings = settingsAt > from ? settingsByIndex[settingsAt] : null;
+    settingsByIndex.removeWhere((index, _) => index > from);
+    if (settings != null) settingsByIndex[step] = settings;
+
+    final moves = _layerMoves.where((move) => move > from).toList()..sort();
+    final before = moves.isEmpty ? null : _layers[moves.first - 1];
+    final after = moves.isEmpty ? null : _layers[moves.last];
+    _layers.removeWhere((index, _) => index > from);
+    _layerMoves.removeWhere((index) => index > from);
+
+    entries.removeRange(step, last);
+    labels.removeRange(step, last);
+    labels[step] = label;
+    cursor = step;
+    if (before != null && after != null) recordLayerMove(before, after);
+
+    if (workspace != null) await checkpoint();
+    final kept = {for (final entry in entries) entry.$1, savedSource, document.source};
+    for (final path in dropped) {
+      if (!kept.contains(path)) await appStore.delete(path);
+    }
+  }
+
   Future<void> _saveSettings(Json record) async {
     if (identical(document.preview.settings, savedSettings)) return;
     final path = p.posix.join(

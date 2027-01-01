@@ -693,12 +693,24 @@ extension DocumentEdits on StudioDocument {
     if (count < 1 || rectangle == null || projection?['editablePage'] != true) return;
     const margin = 40.0, gap = 40.0, width = 1280.0, height = 628.0;
     final panel = (width - 2 * margin - (count - 1) * gap) / count;
-    for (var i = 0; i < count; i++) {
-      await insertCatalogue(
-        rectangle,
-        at: Offset(margin + i * (panel + gap), margin),
-        size: Size(panel, height - 2 * margin),
-      );
+    await _asOneStep('Screen layout', () async {
+      for (var i = 0; i < count; i++) {
+        await insertCatalogue(
+          rectangle,
+          at: Offset(margin + i * (panel + gap), margin),
+          size: Size(panel, height - 2 * margin),
+        );
+      }
+    });
+  }
+
+  /// Runs [edits] so that one undo takes all of them back, also when one of them fails.
+  Future<void> _asOneStep(String label, Future<void> Function() edits) async {
+    final from = _timeline.cursor;
+    try {
+      await edits();
+    } finally {
+      await _timeline.squash(from, label);
     }
   }
 
@@ -760,17 +772,20 @@ extension DocumentEdits on StudioDocument {
     };
     if (indices.isEmpty) return;
     final sortedDesc = indices.toList()..sort((a, b) => b.compareTo(a));
-    await _run(() async {
-      for (final idx in sortedDesc) {
-        await _applyNow(
-          [
-            {'op': 'removeInstance', 'index': idx},
-          ],
-          selection: {},
-          label: 'Remove',
-        );
-      }
-    }, label: 'Remove');
+    await _run(
+      () => _asOneStep('Remove', () async {
+        for (final idx in sortedDesc) {
+          await _applyNow(
+            [
+              {'op': 'removeInstance', 'index': idx},
+            ],
+            selection: {},
+            label: 'Remove',
+          );
+        }
+      }),
+      label: 'Remove',
+    );
   }
 
   Future<void> duplicateSelected() async {
@@ -791,7 +806,8 @@ extension DocumentEdits on StudioDocument {
         board is List && board.length == 4 && board.every((v) => v is num && v.isFinite);
     final boardW = hasBoard ? (board[2] as num).toDouble() : null;
     final boardH = hasBoard ? (board[3] as num).toDouble() : null;
-    await _run(() async {
+    await _run(
+      () => _asOneStep('Duplicate', () async {
       for (var i = sortedAsc.length - 1; i >= 0; i--) {
         final idx = sortedAsc[i];
         final rect = nodeRect(byIndex[idx]!);
@@ -811,7 +827,9 @@ extension DocumentEdits on StudioDocument {
           label: 'Duplicate',
         );
       }
-    }, label: 'Duplicate');
+      }),
+      label: 'Duplicate',
+    );
   }
 
   Future<void> batchEditLabels({int? fontSize, String? colour}) async {
