@@ -200,6 +200,7 @@ class DeckAgentExecutor {
           endpoint: endpoint,
           targetDir: dest,
           localPaths: step.sourcePaths,
+          checkSource: requireAgentLocalPath,
           onProgress: (p) => onStatus?.call(
             'Uploading (${p.filesDone}/${p.filesTotal}): ${p.currentName}',
           ),

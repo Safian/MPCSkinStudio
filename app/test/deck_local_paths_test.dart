@@ -40,6 +40,8 @@ void main() {
       p.join(home.path, 'Library', 'LaunchAgents'),
       p.join(home.path, 'Samples', '..', '.ssh'),
       p.join(home.path, 'Samples', 'keys', 'id_rsa'),
+      '/etc/hosts',
+      '/usr/local/bin/tool',
     ]) {
       await expectLater(check(path), throwsA(isA<CoreError>()), reason: path);
     }
