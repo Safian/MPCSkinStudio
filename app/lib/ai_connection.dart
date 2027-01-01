@@ -168,9 +168,12 @@ Future<CloudAi?> checkAiConnection({CloudAi? alsoCheck}) async {
   if (generation != _validationGeneration || profile == null) return null;
   final keys = _profileKeys(profile);
   final preferred = CloudAi.fromName(_defaultAgent(profile)) ?? CloudAi.fromName(profile['cloud']);
+  // A chosen command line agent is never replaced by a provider that bills an API key. A key that
+  // was just entered is still checked, without connecting it.
+  final chosenCli = preferred?.cli == null ? null : preferred;
   final providers = [
     if (preferred != null) preferred,
-    ...CloudAi.keyed.where((value) => value != preferred),
+    if (chosenCli != null) ?alsoCheck else ...CloudAi.keyed.where((value) => value != preferred),
   ];
   CloudAi? connected;
   for (final provider in providers) {
@@ -197,7 +200,7 @@ Future<CloudAi?> checkAiConnection({CloudAi? alsoCheck}) async {
       final status = await client.status(provider, value.trim());
       if (generation != _validationGeneration) return null;
       _keyChecks[provider] = _keyStatus(status);
-      if (status == 200 && connected == null) {
+      if (status == 200 && connected == null && chosenCli == null) {
         connected = provider;
         aiConnection.value = provider;
       }
