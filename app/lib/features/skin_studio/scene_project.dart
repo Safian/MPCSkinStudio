@@ -25,6 +25,7 @@ import '../../scene/scene_renderer.dart';
 import '../../tool_bridge.dart';
 
 const _maxSceneParameters = 2048;
+const _maxVersions = 100;
 
 Future<String> loadSceneSchema() => rootBundle.loadString('assets/scene/scene.schema.json');
 
@@ -266,6 +267,22 @@ class SceneProject {
     }
     versions.add(SceneVersion(label, next));
     cursor++;
+    if (versions.length > _maxVersions) {
+      versions.removeAt(0);
+      cursor--;
+      for (var i = 0; i < messages.length; i++) {
+        final m = messages[i];
+        if (m.version != null) {
+          messages[i] = SceneMessage(
+            m.mine,
+            m.text,
+            element: m.element,
+            elementId: m.elementId,
+            version: m.version! > 0 ? m.version! - 1 : null,
+          );
+        }
+      }
+    }
     scene = parsed;
     await save();
   }

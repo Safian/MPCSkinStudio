@@ -58,6 +58,15 @@ class SceneEditorScreen extends ConsumerStatefulWidget {
 }
 
 class _SceneEditorScreenState extends ConsumerState<SceneEditorScreen> {
+  /// Bumped on every change, for the properties sheet, which is a route of its own.
+  final _changes = ValueNotifier(0);
+
+  @override
+  void setState(VoidCallback fn) {
+    super.setState(fn);
+    _changes.value++;
+  }
+
   SceneProject get project => widget.project;
   Scene get scene => project.scene;
 
@@ -105,6 +114,7 @@ class _SceneEditorScreenState extends ConsumerState<SceneEditorScreen> {
   void dispose() {
     _provider?.cancel();
     _input.dispose();
+    _changes.dispose();
     super.dispose();
   }
 
@@ -939,17 +949,11 @@ class _SceneEditorScreenState extends ConsumerState<SceneEditorScreen> {
       isScrollControlled: true,
       useSafeArea: true,
       showDragHandle: true,
-      builder: (sheet) => StatefulBuilder(
-        builder: (_, update) => SizedBox(
-          height: MediaQuery.sizeOf(sheet).height * .7,
-          // Edits change the screen's state, so the sheet follows them itself.
-          child: Listener(
-            onPointerUp: (_) => Future<void>.delayed(
-              const Duration(milliseconds: 200),
-              () => sheet.mounted ? update(() {}) : null,
-            ),
-            child: _inspector(),
-          ),
+      builder: (sheet) => SizedBox(
+        height: MediaQuery.sizeOf(sheet).height * .7,
+        child: ValueListenableBuilder(
+          valueListenable: _changes,
+          builder: (_, _, _) => _inspector(),
         ),
       ),
     ),
