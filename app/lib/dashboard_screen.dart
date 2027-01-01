@@ -3,15 +3,10 @@
 
 import 'dart:async';
 
-import 'package:flutter/foundation.dart'
-    as platform
-    show kIsWeb, defaultTargetPlatform, TargetPlatform;
-import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'issue_report.dart';
 import 'mpc/lan_stub.dart' if (dart.library.io) 'mpc/lan_dialog.dart' as lan;
 import 'mpc/mpc_device_assets.dart';
 import 'mpc/mpc_discovery_stub.dart'
@@ -24,24 +19,8 @@ import 'mpc/mpc_remote_models.dart';
 import 'mpc/mpc_remote_stub.dart'
     if (dart.library.io) 'mpc/mpc_remote_projects.dart'
     as remote_mpc;
-import 'github_accounts.dart' show savedGitHubRepoCount;
-import 'github_picker_dialog.dart' show showAddGitHubRepoFlow;
-import 'platform/platform_info.dart';
-import 'platform/project_share.dart';
-import 'projects.dart';
-import 'remote/mpc_file_browser_screen.dart';
-import 'remote/remote_tools_screen.dart';
 import 'state/project_library_cubit.dart';
-import 'state/ui_effect_cubit.dart';
 import 'studio_theme.dart';
-import 'widgets/app_menu.dart';
-import 'widgets/onboarding_dialog.dart';
-import 'widgets/studio_chrome.dart';
-import 'widgets/studio_settings_dialog.dart';
-import 'widgets/workspace_dialogs.dart' show StudioMark;
-
-bool get _iosFolderPicker =>
-    !platform.kIsWeb && platform.defaultTargetPlatform == platform.TargetPlatform.iOS;
 
 class _CarouselDevice {
   const _CarouselDevice({
@@ -84,28 +63,25 @@ class _CarouselDevice {
 class DashboardScreen extends ConsumerStatefulWidget {
   const DashboardScreen({
     super.key,
-    this.embedded = false,
     this.activeEndpoint,
-    this.onSelectDevice,
-    this.onOpenWorkspace,
+    required this.onSelectDevice,
+    required this.onOpenWorkspace,
   });
 
-  final bool embedded;
   final String? activeEndpoint;
-  final void Function(String endpoint, String title)? onSelectDevice;
+  final void Function(String endpoint, String title) onSelectDevice;
   final void Function(
     int tabIndex, {
     String? endpoint,
     String? title,
     bool? openSamples,
-  })? onOpenWorkspace;
+  }) onOpenWorkspace;
 
   @override
   ConsumerState<DashboardScreen> createState() => _DashboardScreenState();
 }
 
 class _DashboardScreenState extends ConsumerState<DashboardScreen> {
-  VoidCallback? _stopSharedProjects;
   List<mpc_picker.MpcDeviceEntry> _savedEntries = const [];
   final Map<String, DiscoveredMpc> _discoveredByEndpoint = {};
   bool _scanning = false;
@@ -118,74 +94,19 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     lan.lanStatus.addListener(_onLanChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      if (!widget.embedded) {
-        context.read<ProjectLibraryCubit>().refresh();
-        unawaited(_openOnboarding(auto: true));
-      }
       unawaited(_loadAndScan());
     });
-    if (!widget.embedded) {
-      _stopSharedProjects = listenForSharedProjects(
-        (name, bytes) async {
-          if (!mounted) return;
-          await context.read<ProjectLibraryCubit>().importSharedArchive(name, bytes);
-        },
-        onError: (failure) {
-          if (!mounted) return;
-          context.read<UiEffectCubit>().showError(
-            failure,
-            prefix: 'Could not import the shared skin:',
-          );
-        },
-      );
-    }
   }
 
   @override
   void dispose() {
     lan.lanStatus.removeListener(_onLanChanged);
-    _stopSharedProjects?.call();
     super.dispose();
   }
 
   void _onLanChanged() {
     if (!mounted) return;
     unawaited(_refreshSavedEntries());
-  }
-
-  Future<void> _openOnboarding({required bool auto}) {
-    final onAddMpc = lan.lanAvailable
-        ? () async {
-            await mpc_picker.showAddMpcFlow(context);
-            if (mounted) await _refreshSavedEntries();
-          }
-        : null;
-    final onAddGitHub = !platform.kIsWeb
-        ? () async {
-            await showAddGitHubRepoFlow(context);
-          }
-        : null;
-    return auto
-        ? maybeShowOnboarding(
-            context,
-            onAddMpc: onAddMpc,
-            onAddGitHub: onAddGitHub,
-            savedMpcCount: mpc_picker.savedMpcCount,
-            savedGitHubCount: savedGitHubRepoCount,
-            showMpc: lan.lanAvailable,
-            showGitHub: !platform.kIsWeb,
-            showFolder: isDesktop || _iosFolderPicker,
-          )
-        : showOnboarding(
-            context,
-            onAddMpc: onAddMpc,
-            onAddGitHub: onAddGitHub,
-            savedMpcCount: mpc_picker.savedMpcCount,
-            savedGitHubCount: savedGitHubRepoCount,
-            showMpc: lan.lanAvailable,
-            showGitHub: !platform.kIsWeb,
-            showFolder: isDesktop || _iosFolderPicker,
-          );
   }
 
   Future<void> _refreshSavedEntries() async {
@@ -299,11 +220,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   Future<void> _onTapDevice(_CarouselDevice device) async {
     if (_connectingEndpoint != null) return;
     if (device.connected) {
-      if (widget.embedded) {
-        widget.onSelectDevice?.call(device.endpoint, device.title);
-      } else {
-        await _showDeviceActionsModal(device);
-      }
+      widget.onSelectDevice(device.endpoint, device.title);
       return;
     }
 
@@ -324,64 +241,28 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     if (!mounted || !connectedNow) return;
     final (items, _) = _buildCarouselItems();
     final updated = items.where((d) => d.endpoint == device.endpoint && d.connected).firstOrNull;
-    if (updated != null) {
-      if (widget.embedded) {
-        widget.onSelectDevice?.call(updated.endpoint, updated.title);
-      } else {
-        await _showDeviceActionsModal(updated);
-      }
-    }
+    if (updated != null) widget.onSelectDevice(updated.endpoint, updated.title);
   }
 
   void _openFiles(_CarouselDevice device) {
-    if (widget.onOpenWorkspace != null) {
-      widget.onOpenWorkspace!(1, endpoint: device.endpoint, title: device.title);
-      return;
-    }
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => MpcFileBrowserScreen(
-          endpoint: device.endpoint,
-          deviceTitle: device.title,
-        ),
-      ),
-    );
+    widget.onOpenWorkspace(1, endpoint: device.endpoint, title: device.title);
   }
 
   void _openRemote(_CarouselDevice device) {
-    if (widget.onOpenWorkspace != null) {
-      widget.onOpenWorkspace!(
-        2,
-        endpoint: device.endpoint,
-        title: device.title,
-        openSamples: false,
-      );
-      return;
-    }
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => remote_mpc.buildMpcRemoteControlPage(device.endpoint),
-      ),
+    widget.onOpenWorkspace(
+      2,
+      endpoint: device.endpoint,
+      title: device.title,
+      openSamples: false,
     );
   }
 
   void _openSamples(_CarouselDevice device) {
-    if (widget.onOpenWorkspace != null) {
-      widget.onOpenWorkspace!(
-        2,
-        endpoint: device.endpoint,
-        title: device.title,
-        openSamples: true,
-      );
-      return;
-    }
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => RemoteToolsScreen(
-          initialEndpoint: device.endpoint,
-          standalone: true,
-        ),
-      ),
+    widget.onOpenWorkspace(
+      2,
+      endpoint: device.endpoint,
+      title: device.title,
+      openSamples: true,
     );
   }
 
@@ -398,122 +279,16 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     }
   }
 
-  Future<void> _showDeviceActionsModal(_CarouselDevice device) async {
-    final tokens = context.studio;
-    await showDialog<void>(
-      context: context,
-      builder: (dialogContext) => StudioModal(
-        title: device.title,
-        titleIcon: Icons.speaker_group_outlined,
-        width: 440,
-        headerTrailing: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-          decoration: BoxDecoration(
-            color: tokens.success.withValues(alpha: 0.14),
-            borderRadius: BorderRadius.circular(tokens.radiusPill),
-            border: Border.all(color: tokens.success.withValues(alpha: 0.35)),
-          ),
-          child: Text(
-            'Connected',
-            style: tokens.caption.copyWith(color: tokens.success, fontWeight: FontWeight.w600),
-          ),
-        ),
-        footer: Row(
-          children: [
-            TextButton.icon(
-              onPressed: () async {
-                Navigator.of(dialogContext).pop();
-                await remote_mpc.disconnectMpcEndpoint(device.endpoint);
-                if (mounted) await _refreshSavedEntries();
-              },
-              icon: Icon(Icons.link_off, size: 16, color: tokens.danger),
-              label: Text('Disconnect', style: TextStyle(color: tokens.danger)),
-            ),
-            const Spacer(),
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              child: const Text('Close'),
-            ),
-          ],
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(device.endpoint, style: tokens.mono.copyWith(color: tokens.textSecondary)),
-            SizedBox(height: tokens.spaceMd),
-            _DeviceActionTile(
-              icon: Icons.touch_app_outlined,
-              title: 'Remote Control',
-              subtitle: 'Live screen mirror, touch control, screenshots & video recording',
-              onTap: () {
-                Navigator.of(dialogContext).pop();
-                Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => remote_mpc.buildMpcRemoteControlPage(device.endpoint),
-                  ),
-                );
-              },
-            ),
-            SizedBox(height: tokens.spaceSm),
-            _DeviceActionTile(
-              icon: Icons.graphic_eq,
-              title: 'Projects & Samples',
-              subtitle: 'Batch normalize, set BPM / root note, and export WAVs',
-              onTap: () {
-                Navigator.of(dialogContext).pop();
-                Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => RemoteToolsScreen(
-                      initialEndpoint: device.endpoint,
-                      standalone: true,
-                    ),
-                  ),
-                );
-              },
-            ),
-            SizedBox(height: tokens.spaceSm),
-            _DeviceActionTile(
-              icon: Icons.folder_outlined,
-              title: 'File Commander',
-              subtitle: 'Move loops and samples, edit files with auto-save to the MPC',
-              onTap: () {
-                Navigator.of(dialogContext).pop();
-                Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => MpcFileBrowserScreen(
-                      endpoint: device.endpoint,
-                      deviceTitle: device.title,
-                    ),
-                  ),
-                );
-              },
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  void _openSkinEditor() {
-    if (widget.onOpenWorkspace != null) {
-      widget.onOpenWorkspace!(3);
-      return;
-    }
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (_) => const ProjectsScreen()),
-    );
-  }
+  void _openSkinEditor() => widget.onOpenWorkspace(3);
 
   @override
   Widget build(BuildContext context) {
     final tokens = context.studio;
-    final colours = Theme.of(context).colorScheme;
     final narrow = MediaQuery.sizeOf(context).width < 600;
     final hPad = narrow ? 16.0 : 32.0;
     final (carouselItems, otherLanCount) = _buildCarouselItems();
 
-    final bodyContent = Align(
+    return Align(
       alignment: Alignment.topCenter,
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 1384),
@@ -608,120 +383,6 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           ),
         ),
       ),
-    );
-
-    if (widget.embedded) return bodyContent;
-
-    final scaffold = Scaffold(
-      backgroundColor: colours.surfaceContainerLow,
-      appBar: AppBar(
-        centerTitle: false,
-        titleSpacing: hPad,
-        title: Row(
-          children: [
-            StudioMark(),
-            const SizedBox(width: 10),
-            const Flexible(
-              child: Text(
-                'TUISkinDeck',
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          if (!narrow && !isMacOs)
-            IconButton(
-              tooltip: 'Setup guide',
-              onPressed: () => unawaited(_openOnboarding(auto: false)),
-              icon: const Icon(Icons.help_outline, size: 20),
-            ),
-          if (!isMacOs)
-          IconButton(
-            tooltip: 'Settings',
-            onPressed: () => showStudioSettings(
-              context,
-              onOpenOnboarding: () => unawaited(_openOnboarding(auto: false)),
-            ),
-            icon: const Icon(Icons.settings_outlined, size: 20),
-          ),
-          if (!narrow && !isMacOs)
-            IconButton(
-              tooltip: 'Report a problem',
-              onPressed: () => showIssueReporter(context),
-              icon: const Icon(Icons.bug_report_outlined, size: 20),
-            ),
-          if (!isMacOs) const StudioThemeButton(),
-          SizedBox(width: narrow ? 8 : 20),
-        ],
-      ),
-      body: SafeArea(child: bodyContent),
-    );
-    if (!isMacOs) return scaffold;
-    final appearance = StudioAppearance.of(context);
-    return ScreenMenus(
-      menus: [
-        PlatformMenu(
-          label: 'TUISkinDeck',
-          menus: [
-            if (PlatformProvidedMenuItem.hasMenu(PlatformProvidedMenuItemType.about))
-              const PlatformProvidedMenuItem(type: PlatformProvidedMenuItemType.about),
-            PlatformMenuItem(
-              label: 'Settings…',
-              shortcut: const SingleActivator(LogicalKeyboardKey.comma, meta: true),
-              onSelected: () => showStudioSettings(
-                context,
-                onOpenOnboarding: () => unawaited(_openOnboarding(auto: false)),
-              ),
-            ),
-            if (PlatformProvidedMenuItem.hasMenu(PlatformProvidedMenuItemType.quit))
-              const PlatformProvidedMenuItem(type: PlatformProvidedMenuItemType.quit),
-          ],
-        ),
-        PlatformMenu(
-          label: 'File',
-          menus: [
-            PlatformMenuItem(
-              label: 'Open Skin Editor',
-              onSelected: _openSkinEditor,
-            ),
-            PlatformMenuItem(
-              label: 'Add MPC Device…',
-              onSelected: _connectingEndpoint != null ? null : () => unawaited(_addManualMpc()),
-            ),
-            PlatformMenuItem(
-              label: 'Scan LAN for MPCs',
-              shortcut: const SingleActivator(LogicalKeyboardKey.keyR, meta: true),
-              onSelected: discovery.discoverySupported && !_scanning ? () => unawaited(_scanLan()) : null,
-            ),
-          ],
-        ),
-        if (appearance != null)
-          PlatformMenu(
-            label: 'View',
-            menus: [
-              PlatformMenuItem(
-                label: appearance.dark ? 'Switch to Light Mode' : 'Switch to Dark Mode',
-                onSelected: appearance.onToggle,
-              ),
-            ],
-          ),
-        PlatformMenu(
-          label: 'Help',
-          menus: [
-            PlatformMenuItem(
-              label: 'Setup Guide',
-              onSelected: () => unawaited(_openOnboarding(auto: false)),
-            ),
-            PlatformMenuItem(
-              label: 'Report a Problem…',
-              onSelected: () => showIssueReporter(context),
-            ),
-          ],
-        ),
-      ],
-      child: scaffold,
     );
   }
 }
@@ -1063,61 +724,6 @@ class _AddMpcCard extends StatelessWidget {
               textAlign: TextAlign.center,
               style: tokens.caption,
             ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _DeviceActionTile extends StatelessWidget {
-  const _DeviceActionTile({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = context.studio;
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(tokens.radiusMd),
-      child: Container(
-        padding: EdgeInsets.all(tokens.spaceMd),
-        decoration: BoxDecoration(
-          color: tokens.surface2,
-          borderRadius: BorderRadius.circular(tokens.radiusMd),
-          border: Border.all(color: tokens.borderSubtle),
-        ),
-        child: Row(
-          children: [
-            Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                color: tokens.accent.withValues(alpha: 0.14),
-                borderRadius: BorderRadius.circular(tokens.radiusSm),
-              ),
-              child: Icon(icon, color: tokens.accent, size: 20),
-            ),
-            SizedBox(width: tokens.spaceMd),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(title, style: tokens.bodyStrong),
-                  Text(subtitle, style: tokens.caption),
-                ],
-              ),
-            ),
-            Icon(Icons.chevron_right, color: tokens.textMuted),
           ],
         ),
       ),

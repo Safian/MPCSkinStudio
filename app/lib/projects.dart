@@ -1,7 +1,6 @@
 // Copyright (C) 2026 Safian Szabolcs
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import 'dart:async' show unawaited;
 import 'dart:convert';
 import 'dart:math' as math;
 
@@ -11,21 +10,16 @@ import 'mpc/mpc_picker_stub.dart' if (dart.library.io) 'mpc/mpc_picker_dialog.da
 import 'mpc/project_link.dart';
 import 'mpc/lan_backup.dart';
 import 'core/plugin_export_layout.dart' show PluginFiles;
-import 'issue_report.dart';
-import 'github_accounts.dart' show savedGitHubRepoCount;
-import 'github_picker_dialog.dart' show showAddGitHubRepoFlow, showGitHubImportPicker;
+import 'github_picker_dialog.dart' show showGitHubImportPicker;
 import 'project_export_dialog.dart';
 import 'widgets/add_project_dialog.dart';
-import 'widgets/app_menu.dart';
-import 'widgets/onboarding_dialog.dart';
 import 'widgets/studio_chrome.dart';
-import 'widgets/studio_settings_dialog.dart';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart'
     as platform
     show kIsWeb, defaultTargetPlatform, TargetPlatform;
-import 'package:flutter/services.dart' show LogicalKeyboardKey, MethodChannel;
+import 'package:flutter/services.dart' show MethodChannel;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -53,9 +47,7 @@ bool get _iosFolderPicker =>
 
 /// Start a blank skin, import an existing one, or return to an earlier project.
 class ProjectsScreen extends ConsumerStatefulWidget {
-  const ProjectsScreen({super.key, this.embedded = false});
-
-  final bool embedded;
+  const ProjectsScreen({super.key});
 
   @override
   ConsumerState<ProjectsScreen> createState() => _ProjectsScreenState();
@@ -126,42 +118,6 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
       invalidateProjectThumbnail(path);
     }
     if (mounted) await _library.refresh();
-  }
-
-  Future<void> _openOnboarding({required bool auto}) {
-    final onAddMpc = lan.lanAvailable
-        ? () async {
-            await mpc_picker.showAddMpcFlow(context);
-          }
-        : null;
-    final onAddGitHub = !platform.kIsWeb
-        ? () async {
-            await showAddGitHubRepoFlow(context);
-          }
-        : null;
-    return auto
-        ? maybeShowOnboarding(
-            context,
-            onAddMpc: onAddMpc,
-            onAddGitHub: onAddGitHub,
-            savedMpcCount: mpc_picker.savedMpcCount,
-            savedGitHubCount: savedGitHubRepoCount,
-            showMpc: lan.lanAvailable,
-            showGitHub: !platform.kIsWeb,
-            showFolder: isDesktop || _iosFolderPicker,
-            onImport: _runChoice,
-          )
-        : showOnboarding(
-            context,
-            onAddMpc: onAddMpc,
-            onAddGitHub: onAddGitHub,
-            savedMpcCount: mpc_picker.savedMpcCount,
-            savedGitHubCount: savedGitHubRepoCount,
-            showMpc: lan.lanAvailable,
-            showGitHub: !platform.kIsWeb,
-            showFolder: isDesktop || _iosFolderPicker,
-            onImport: _runChoice,
-          );
   }
 
   Future<void> _newSkin() async {
@@ -760,103 +716,7 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
       ),
     );
 
-    if (widget.embedded) return body;
-
-    final scaffold = Scaffold(
-      backgroundColor: colours.surfaceContainerLow,
-      appBar: AppBar(
-        centerTitle: false,
-        titleSpacing: hPad,
-        title: const Text(
-          'Skin Editor',
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
-        ),
-        actions: [
-          if (!narrow && !isMacOs)
-            IconButton(
-              tooltip: 'Setup guide',
-              onPressed: () => unawaited(_openOnboarding(auto: false)),
-              icon: const Icon(Icons.help_outline, size: 20),
-            ),
-          if (!isMacOs)
-          IconButton(
-            tooltip: 'Settings',
-            onPressed: () => showStudioSettings(
-              context,
-              onOpenOnboarding: () => unawaited(_openOnboarding(auto: false)),
-            ),
-            icon: const Icon(Icons.settings_outlined, size: 20),
-          ),
-          if (!narrow && !isMacOs)
-            IconButton(
-              tooltip: 'Report a problem',
-              onPressed: () => showIssueReporter(context),
-              icon: const Icon(Icons.bug_report_outlined, size: 20),
-            ),
-          if (!isMacOs) const StudioThemeButton(),
-          SizedBox(width: narrow ? 8 : 20),
-        ],
-      ),
-      body: SafeArea(child: body),
-    );
-    if (!isMacOs) return scaffold;
-    final appearance = StudioAppearance.of(context);
-    return ScreenMenus(
-      menus: [
-        PlatformMenu(
-          label: 'TUISkinDeck',
-          menus: [
-            if (PlatformProvidedMenuItem.hasMenu(PlatformProvidedMenuItemType.about))
-              const PlatformProvidedMenuItem(type: PlatformProvidedMenuItemType.about),
-            PlatformMenuItem(
-              label: 'Settings…',
-              shortcut: const SingleActivator(LogicalKeyboardKey.comma, meta: true),
-              onSelected: () => showStudioSettings(
-                context,
-                onOpenOnboarding: () => unawaited(_openOnboarding(auto: false)),
-              ),
-            ),
-            if (PlatformProvidedMenuItem.hasMenu(PlatformProvidedMenuItemType.quit))
-              const PlatformProvidedMenuItem(type: PlatformProvidedMenuItemType.quit),
-          ],
-        ),
-        PlatformMenu(
-          label: 'File',
-          menus: [
-            PlatformMenuItem(
-              label: 'Add / Import Project…',
-              shortcut: const SingleActivator(LogicalKeyboardKey.keyN, meta: true),
-              onSelected: working ? null : _add,
-            ),
-          ],
-        ),
-        if (appearance != null)
-          PlatformMenu(
-            label: 'View',
-            menus: [
-              PlatformMenuItem(
-                label: appearance.dark ? 'Switch to Light Mode' : 'Switch to Dark Mode',
-                onSelected: appearance.onToggle,
-              ),
-            ],
-          ),
-        PlatformMenu(
-          label: 'Help',
-          menus: [
-            PlatformMenuItem(
-              label: 'Setup Guide',
-              onSelected: () => unawaited(_openOnboarding(auto: false)),
-            ),
-            PlatformMenuItem(
-              label: 'Report a Problem…',
-              onSelected: () => showIssueReporter(context),
-            ),
-          ],
-        ),
-      ],
-      child: scaffold,
-    );
+    return body;
   }
 }
 

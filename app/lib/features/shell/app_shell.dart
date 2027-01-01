@@ -344,7 +344,6 @@ class _AppShellState extends ConsumerState<AppShell> {
       children: [
         // Tab 0: Devices
         DashboardScreen(
-          embedded: true,
           activeEndpoint: endpoint,
           onSelectDevice: _setActiveDevice,
           onOpenWorkspace: (tabIndex, {endpoint, title, openSamples}) {
@@ -398,7 +397,7 @@ class _AppShellState extends ConsumerState<AppShell> {
         if (!_activatedTabs.contains(ShellTab.skins))
           const SizedBox.shrink()
         else
-          const ProjectsScreen(embedded: true),
+          const ProjectsScreen(),
       ],
     );
   }
@@ -422,7 +421,6 @@ class _AppShellState extends ConsumerState<AppShell> {
         RemoteToolsScreen(
           key: ValueKey('samples-$endpoint'),
           initialEndpoint: endpoint,
-          standalone: false,
           embedded: true,
         ),
       ],
