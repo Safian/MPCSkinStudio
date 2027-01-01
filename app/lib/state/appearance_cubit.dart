@@ -3,31 +3,38 @@
 
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:flutter/foundation.dart' show Brightness, debugPrint;
 import 'package:flutter_bloc/flutter_bloc.dart';
+
+import '../studio_theme.dart' show StudioThemeMode;
 
 /// Immutable app appearance state.
 class AppearanceState {
-  const AppearanceState({required this.dark});
-  final bool dark;
+  const AppearanceState({required this.mode});
+  final StudioThemeMode mode;
+
+  /// The appearance to show while the system is in [system] brightness.
+  bool darkFor(Brightness system) => switch (mode) {
+    StudioThemeMode.system => system == Brightness.dark,
+    StudioThemeMode.dark => true,
+    StudioThemeMode.light => false,
+  };
 }
 
-/// Manages light/dark appearance and serializes persistence writes cleanly.
+/// Manages the System, Dark or Light choice and serializes persistence writes cleanly.
 class AppearanceCubit extends Cubit<AppearanceState> {
-  AppearanceCubit({required bool initialDark, this.saveAppearance})
-    : super(AppearanceState(dark: initialDark));
+  AppearanceCubit({required StudioThemeMode initialMode, this.saveAppearance})
+    : super(AppearanceState(mode: initialMode));
 
-  final Future<void> Function(bool dark)? saveAppearance;
+  final Future<void> Function(StudioThemeMode mode)? saveAppearance;
   Future<void> _pendingSave = Future<void>.value();
 
-  void toggle() => setDark(!state.dark);
-
-  void setDark(bool dark) {
-    if (state.dark == dark || isClosed) return;
-    emit(AppearanceState(dark: dark));
+  void setMode(StudioThemeMode mode) {
+    if (state.mode == mode || isClosed) return;
+    emit(AppearanceState(mode: mode));
     final save = saveAppearance;
     if (save == null) return;
-    _pendingSave = _pendingSave.then((_) => save(dark)).catchError((Object error) {
+    _pendingSave = _pendingSave.then((_) => save(mode)).catchError((Object error) {
       debugPrint('Could not save the Studio appearance: $error');
     });
   }

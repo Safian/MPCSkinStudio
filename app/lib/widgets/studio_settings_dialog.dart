@@ -15,6 +15,7 @@ import '../ai_connection.dart';
 import '../app_name.dart';
 import '../diagnostic_log_dialog.dart';
 import '../document.dart';
+import '../features/shell/shell_sidebar.dart' show ShellTab;
 import '../github_accounts.dart';
 import '../github_picker_dialog.dart';
 import '../issue_report.dart';
@@ -25,6 +26,7 @@ import '../mpc/mpc_picker_stub.dart'
 import '../platform/platform_info.dart';
 import '../platform/skin_store_default.dart';
 import '../app_version.dart';
+import '../state/start_preferences.dart';
 import '../studio_theme.dart';
 import '../studio_vault.dart';
 import 'midi_cc_dialog.dart';
@@ -245,20 +247,67 @@ class _StudioSettingsDialogState extends State<_StudioSettingsDialog> {
           _SettingsGroup(
             title: 'APPEARANCE',
             children: [
-              _SettingsRow(
-                icon: appearance.dark ? Icons.dark_mode_outlined : Icons.light_mode_outlined,
-                title: 'Dark appearance',
-                subtitle: 'Switch between light and dark studio themes',
-                trailing: Switch.adaptive(
-                  value: appearance.dark,
-                  onChanged: (_) => appearance.onToggle(),
+              Padding(
+                padding: const EdgeInsets.all(12),
+                child: SegmentedButton<StudioThemeMode>(
+                  showSelectedIcon: false,
+                  segments: const [
+                    ButtonSegment(value: StudioThemeMode.system, label: Text('System')),
+                    ButtonSegment(value: StudioThemeMode.dark, label: Text('Dark')),
+                    ButtonSegment(value: StudioThemeMode.light, label: Text('Light')),
+                  ],
+                  selected: {appearance.mode},
+                  onSelectionChanged: (next) => appearance.onMode(next.first),
                 ),
-                onTap: appearance.onToggle,
               ),
             ],
           ),
           const SizedBox(height: 14),
         ],
+        ValueListenableBuilder(
+          valueListenable: startPreferences,
+          builder: (context, start, _) => _SettingsGroup(
+            title: 'ON START',
+            children: [
+              _SettingsRow(
+                icon: Icons.home_outlined,
+                title: 'Open on start',
+                trailing: DropdownButton<ShellTab>(
+                  value: start.openOn,
+                  isDense: true,
+                  underline: const SizedBox.shrink(),
+                  items: [
+                    for (final tab in ShellTab.values)
+                      DropdownMenuItem(value: tab, child: Text(tab.title)),
+                  ],
+                  onChanged: (tab) {
+                    if (tab == null) return;
+                    unawaited(
+                      saveStartPreferences(
+                        StartPreferences(openOn: tab, connectLastMpc: start.connectLastMpc),
+                      ),
+                    );
+                  },
+                ),
+              ),
+              if (lan.lanAvailable)
+                _SettingsRow(
+                  icon: Icons.link_rounded,
+                  title: 'Connect to last MPC',
+                  subtitle: 'At start and when you come back to the app',
+                  trailing: Switch.adaptive(
+                    value: start.connectLastMpc,
+                    onChanged: (on) => unawaited(
+                      saveStartPreferences(
+                        StartPreferences(openOn: start.openOn, connectLastMpc: on),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
         _SettingsGroup(
           title: 'SUPPORT & DIAGNOSTICS',
           children: [

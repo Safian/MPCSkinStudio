@@ -37,6 +37,7 @@ import 'state/busy_cubit.dart';
 import 'state/document_providers.dart';
 import 'state/mpc_session_cubit.dart';
 import 'state/project_library_cubit.dart';
+import 'state/start_preferences.dart';
 import 'state/ui_effect_cubit.dart';
 import 'state/workspace_layout_cubit.dart';
 import 'studio_theme.dart';
@@ -63,51 +64,61 @@ Future<void> main() async {
   final kit = SdkKit.parse(await rootBundle.loadString('assets/sdk_widgets.json'));
   const appearanceVaultKey = 'studio.appearance.v1';
   final appearancePath = p.posix.join(storeRoot(), 'studio-appearance.txt');
-  var dark = true;
+  var mode = StudioThemeMode.dark;
   try {
     final vaultSaved = await StudioVault.read(appearanceVaultKey);
     if (vaultSaved != null) {
-      dark = vaultSaved.trim() == 'dark';
+      mode =
+          StudioThemeMode.values.where((m) => m.name == vaultSaved.trim()).firstOrNull ??
+          StudioThemeMode.light;
     } else {
       final saved = await store.read(appearancePath);
       if (saved != null) {
-        dark = utf8.decode(saved).trim() == 'dark';
-        await StudioVault.write(appearanceVaultKey, dark ? 'dark' : 'light');
+        mode = utf8.decode(saved).trim() == 'dark' ? StudioThemeMode.dark : StudioThemeMode.light;
+        await StudioVault.write(appearanceVaultKey, mode.name);
       }
     }
   } catch (error) {
     debugPrint('Could not read the Studio appearance: $error');
   }
+  await loadStartPreferences();
   runApp(
     ProviderScope(
       overrides: [bridgeProvider.overrideWithValue(createBridge(store, kit))],
       child: StudioApp(
-        dark: dark,
-        saveAppearance: (dark) => StudioVault.write(appearanceVaultKey, dark ? 'dark' : 'light'),
+        mode: mode,
+        saveAppearance: (mode) => StudioVault.write(appearanceVaultKey, mode.name),
       ),
     ),
   );
 }
 
 class StudioApp extends ConsumerStatefulWidget {
-  const StudioApp({super.key, this.dark = true, this.saveAppearance});
-  final bool dark;
-  final Future<void> Function(bool)? saveAppearance;
+  const StudioApp({super.key, this.mode = StudioThemeMode.dark, this.saveAppearance});
+  final StudioThemeMode mode;
+  final Future<void> Function(StudioThemeMode)? saveAppearance;
   @override
   ConsumerState<StudioApp> createState() => _StudioAppState();
 }
 
 class _StudioAppState extends ConsumerState<StudioApp> with WidgetsBindingObserver {
   late final AppearanceCubit _appearanceCubit = AppearanceCubit(
-    initialDark: widget.dark,
+    initialMode: widget.mode,
     saveAppearance: widget.saveAppearance,
   );
+
+  void _reconnect() {
+    if (startPreferences.value.connectLastMpc) unawaited(lan.reconnectLastMpc());
+  }
+
+  @override
+  void didChangePlatformBrightness() => setState(() {});
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    unawaited(lan.reconnectLastMpc());
+    _reconnect();
     unawaited(ref.read(documentProvider).loadLiveControlConfigOnce());
   }
 
@@ -115,7 +126,7 @@ class _StudioAppState extends ConsumerState<StudioApp> with WidgetsBindingObserv
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       unawaited(refreshAppleAgent());
-      unawaited(lan.reconnectLastMpc());
+      _reconnect();
     }
   }
 
@@ -144,26 +155,32 @@ class _StudioAppState extends ConsumerState<StudioApp> with WidgetsBindingObserv
         BlocProvider<ProjectLibraryCubit>.value(value: libraryCubit),
       ],
       child: BlocBuilder<AppearanceCubit, AppearanceState>(
-        builder: (context, appearance) => StudioAppearance(
-          dark: appearance.dark,
-          onToggle: _appearanceCubit.toggle,
-          child: MaterialApp(
-            title: appName,
-            debugShowCheckedModeBanner: false,
-            theme: studioTheme(Brightness.light),
-            darkTheme: studioTheme(Brightness.dark),
-            themeMode: appearance.dark ? ThemeMode.dark : ThemeMode.light,
-            scrollBehavior: const StudioScrollBehavior(),
-            builder: (_, child) => UiEffectListener(
-              child: StudioLoaderOverlay(
-                child: AppMenuHost(
-                  child: RepaintBoundary(key: issueScreenshotKey, child: child),
+        builder: (context, appearance) {
+          final dark = appearance.darkFor(
+            WidgetsBinding.instance.platformDispatcher.platformBrightness,
+          );
+          return StudioAppearance(
+            dark: dark,
+            mode: appearance.mode,
+            onMode: _appearanceCubit.setMode,
+            child: MaterialApp(
+              title: appName,
+              debugShowCheckedModeBanner: false,
+              theme: studioTheme(Brightness.light),
+              darkTheme: studioTheme(Brightness.dark),
+              themeMode: dark ? ThemeMode.dark : ThemeMode.light,
+              scrollBehavior: const StudioScrollBehavior(),
+              builder: (_, child) => UiEffectListener(
+                child: StudioLoaderOverlay(
+                  child: AppMenuHost(
+                    child: RepaintBoundary(key: issueScreenshotKey, child: child),
+                  ),
                 ),
               ),
+              home: AppShell(initialTab: startPreferences.value.openOn),
             ),
-            home: const AppShell(),
-          ),
-        ),
+          );
+        },
       ),
     );
   }

@@ -321,9 +321,7 @@ ThemeData studioTheme(Brightness brightness) {
     error: tokens.danger,
     onError: dark ? tokens.onAccent : Colors.white,
   );
-  final controlShape = RoundedRectangleBorder(
-    borderRadius: BorderRadius.circular(tokens.radiusSm),
-  );
+  final controlShape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(tokens.radiusSm));
   final borderSide = BorderSide(color: tokens.borderSubtle);
 
   return ThemeData(
@@ -375,9 +373,7 @@ ThemeData studioTheme(Brightness brightness) {
         textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
       ),
     ),
-    iconButtonTheme: IconButtonThemeData(
-      style: IconButton.styleFrom(shape: controlShape),
-    ),
+    iconButtonTheme: IconButtonThemeData(style: IconButton.styleFrom(shape: controlShape)),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
       fillColor: tokens.surface0,
@@ -400,10 +396,7 @@ ThemeData studioTheme(Brightness brightness) {
       color: tokens.surface4,
       surfaceTintColor: Colors.transparent,
       elevation: 6,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(9),
-        side: borderSide,
-      ),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9), side: borderSide),
       textStyle: tokens.body,
     ),
     dialogTheme: DialogThemeData(
@@ -461,11 +454,7 @@ ThemeData studioTheme(Brightness brightness) {
         borderRadius: BorderRadius.circular(6),
         border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
       ),
-      textStyle: const TextStyle(
-        color: Colors.white,
-        fontSize: 11.5,
-        fontWeight: FontWeight.w500,
-      ),
+      textStyle: const TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.w500),
     ),
     dividerTheme: DividerThemeData(color: tokens.borderSubtle, thickness: 1, space: 1),
     cardTheme: CardThemeData(
@@ -498,21 +487,32 @@ ThemeData studioTheme(Brightness brightness) {
   );
 }
 
+/// The appearance the user chose; [system] follows the operating system.
+enum StudioThemeMode { system, dark, light }
+
 class StudioAppearance extends InheritedWidget {
   const StudioAppearance({
     super.key,
     required this.dark,
-    required this.onToggle,
+    required this.mode,
+    required this.onMode,
     required super.child,
   });
+
+  /// What is shown now.
   final bool dark;
-  final VoidCallback onToggle;
+  final StudioThemeMode mode;
+  final ValueChanged<StudioThemeMode> onMode;
+
+  /// Switches to the other appearance than the one shown.
+  void onToggle() => onMode(dark ? StudioThemeMode.light : StudioThemeMode.dark);
 
   static StudioAppearance? of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<StudioAppearance>();
 
   @override
-  bool updateShouldNotify(StudioAppearance oldWidget) => oldWidget.dark != dark;
+  bool updateShouldNotify(StudioAppearance oldWidget) =>
+      oldWidget.dark != dark || oldWidget.mode != mode;
 }
 
 /// Shared entry point on the project screen and in the editor toolbar.
