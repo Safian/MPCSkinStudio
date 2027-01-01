@@ -733,7 +733,8 @@ class _MobileFileBrowserViewState extends State<MobileFileBrowserView> {
       );
     }
     final visible = c.visible(pane);
-    if (visible.isEmpty) {
+    final showParentRow = c.canGoUp(pane) && pane.activeSearchLabel == null;
+    if (visible.isEmpty && !showParentRow) {
       return Center(
         child: Text(
           pane.entries.isEmpty ? 'This folder is empty.' : 'No matching items.',
@@ -743,16 +744,21 @@ class _MobileFileBrowserViewState extends State<MobileFileBrowserView> {
     }
 
     final selecting = _inSelectionMode(pane);
+    final totalCount = visible.length + (showParentRow ? 1 : 0);
 
     return ListView.separated(
       padding: EdgeInsets.only(bottom: selecting ? 8 : 68),
-      itemCount: visible.length,
+      itemCount: totalCount,
       separatorBuilder: (_, _) => Divider(
         height: 1,
-        indent: selecting ? 52 : 48,
+        indent: selecting ? 52 : 44,
         color: tokens.borderSubtle.withValues(alpha: 0.6),
       ),
-      itemBuilder: (context, i) {
+      itemBuilder: (context, rawIndex) {
+        if (showParentRow && rawIndex == 0) {
+          return _buildParentRow(pane, tokens, dual: dual);
+        }
+        final i = showParentRow ? rawIndex - 1 : rawIndex;
         final entry = visible[i];
         final checked = pane.selected.contains(entry.remotePath);
         final audio = !entry.isDirectory && isMpcAudioFile(entry.name);
@@ -809,6 +815,44 @@ class _MobileFileBrowserViewState extends State<MobileFileBrowserView> {
           builder: (_, candidateData, _) => buildRow(candidateData.isNotEmpty),
         );
       },
+    );
+  }
+
+  Widget _buildParentRow(CommanderPane pane, StudioTokens tokens, {required bool dual}) {
+    final parentDir = pane.dir == null
+        ? null
+        : (pane.isMpc ? p.posix.dirname(pane.dir!) : p.dirname(pane.dir!));
+    Widget row(bool dropHover) => InkWell(
+      onTap: c.transferring ? null : () => c.goUp(pane),
+      child: Container(
+        color: dropHover ? tokens.success.withValues(alpha: 0.16) : Colors.transparent,
+        padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
+        child: Row(
+          children: [
+            SizedBox(
+              width: 28,
+              height: 28,
+              child: Center(
+                child: Icon(Icons.drive_folder_upload_outlined, size: 20, color: tokens.accent),
+              ),
+            ),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                '..',
+                style: tokens.bodyStrong.copyWith(fontSize: 14, color: tokens.textPrimary),
+              ),
+            ),
+            Text('Up', style: tokens.caption.copyWith(color: tokens.textMuted)),
+          ],
+        ),
+      ),
+    );
+    if (!dual || parentDir == null) return row(false);
+    return DragTarget<DragPayload>(
+      onWillAcceptWithDetails: (_) => !c.transferring,
+      onAcceptWithDetails: (details) => unawaited(c.handleDrop(details.data, pane, parentDir)),
+      builder: (_, candidateData, _) => row(candidateData.isNotEmpty),
     );
   }
 

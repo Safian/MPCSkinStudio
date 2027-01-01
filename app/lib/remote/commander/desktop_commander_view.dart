@@ -898,7 +898,8 @@ class DesktopCommanderView extends StatelessWidget {
       );
     }
     final visible = controller.visible(pane);
-    if (visible.isEmpty) {
+    final showParentRow = controller.canGoUp(pane) && pane.activeSearchLabel == null;
+    if (visible.isEmpty && !showParentRow) {
       return Center(
         child: Text(
           pane.entries.isEmpty ? 'This folder is empty.' : 'No matching items.',
@@ -910,9 +911,18 @@ class DesktopCommanderView extends StatelessWidget {
       return _buildCommanderTable(context, pane, visible, tokens, dual: dual);
     }
     return ListView.separated(
-      itemCount: visible.length,
+      itemCount: visible.length + (showParentRow ? 1 : 0),
       separatorBuilder: (_, _) => Divider(height: 1, color: tokens.borderSubtle),
-      itemBuilder: (_, i) {
+      itemBuilder: (_, rawIndex) {
+        if (showParentRow && rawIndex == 0) {
+          return ListTile(
+            dense: true,
+            leading: Icon(Icons.drive_folder_upload_outlined, size: 21, color: tokens.accent),
+            title: Text('..', style: tokens.bodyStrong),
+            onTap: controller.transferring ? null : () => controller.goUp(pane),
+          );
+        }
+        final i = showParentRow ? rawIndex - 1 : rawIndex;
         final entry = visible[i];
         final checked = pane.selected.contains(entry.remotePath);
         final audio = !entry.isDirectory && isMpcAudioFile(entry.name);
@@ -1521,8 +1531,53 @@ class DesktopCommanderView extends StatelessWidget {
             Divider(height: 1, color: tokens.borderSubtle),
             Expanded(
               child: ListView.builder(
-                itemCount: visible.length,
-                itemBuilder: (_, i) {
+                itemCount: visible.length + (controller.canGoUp(pane) && pane.activeSearchLabel == null ? 1 : 0),
+                itemBuilder: (_, rawIndex) {
+                  final showParent = controller.canGoUp(pane) && pane.activeSearchLabel == null;
+                  if (showParent && rawIndex == 0) {
+                    final parentDir = pane.dir == null
+                        ? null
+                        : (pane.isMpc ? p.posix.dirname(pane.dir!) : p.dirname(pane.dir!));
+                    Widget parentRow(bool dropHover) => InkWell(
+                      onTap: controller.transferring ? null : () => controller.goUp(pane),
+                      child: Container(
+                        color: dropHover ? tokens.success.withValues(alpha: 0.16) : Colors.transparent,
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
+                        child: Row(
+                          children: [
+                            const SizedBox(width: 32),
+                            Icon(Icons.drive_folder_upload_outlined, size: 18, color: tokens.accent),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              flex: 5,
+                              child: Text('..', style: tokens.bodyStrong.copyWith(fontSize: 13)),
+                            ),
+                            SizedBox(
+                              width: 78,
+                              child: Text(
+                                '<UP>',
+                                textAlign: TextAlign.right,
+                                style: tokens.caption.copyWith(
+                                  color: tokens.accent,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                            if (showDate) const SizedBox(width: 118),
+                            const SizedBox(width: 68),
+                          ],
+                        ),
+                      ),
+                    );
+                    if (parentDir == null) return parentRow(false);
+                    return DragTarget<DragPayload>(
+                      onWillAcceptWithDetails: (_) => !controller.transferring,
+                      onAcceptWithDetails: (details) =>
+                          unawaited(controller.handleDrop(details.data, pane, parentDir)),
+                      builder: (_, candidateData, _) => parentRow(candidateData.isNotEmpty),
+                    );
+                  }
+                  final i = showParent ? rawIndex - 1 : rawIndex;
                   final entry = visible[i];
                   final checked = pane.selected.contains(entry.remotePath);
                   final audio = !entry.isDirectory && isMpcAudioFile(entry.name);
