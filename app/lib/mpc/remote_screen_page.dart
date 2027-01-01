@@ -22,8 +22,7 @@ Future<void> showRemoteScreen(BuildContext context, {String host = ''}) async {
         onTap: client.tap,
         onDrag: client.drag,
         title: 'MPC Remote Screen',
-        captureHint:
-            'MPC Remote Screen unavailable. Check Preferences > Enhancements on the MPC.',
+        captureHint: 'MPC Remote Screen unavailable. Check Preferences > Enhancements on the MPC.',
       ),
     ),
   );
@@ -51,7 +50,7 @@ class _RemoteScreenDialogState extends State<_RemoteScreenDialog> {
   void _connect() {
     final host = _host.text.trim();
     if (host.isEmpty) return;
-    Navigator.of(context).pop((host, _password.text.trim()));
+    Navigator.of(context).pop((host, _password.text));
   }
 
   @override

@@ -30,10 +30,22 @@ const _codecMask = 0x0b;
 const _maxMessage = 64 * 1024 * 1024;
 
 class RemoteScreenClient {
-  RemoteScreenClient({required this.host, required this.password, this.port = remoteScreenPort});
+  RemoteScreenClient({
+    required this.host,
+    required this.password,
+    this.port = remoteScreenPort,
+    this.silenceLimit = const Duration(seconds: 15),
+    this.firstFrameLimit = const Duration(seconds: 10),
+  });
 
   final String host, password;
   final int port;
+
+  /// The server pings after 5 seconds without traffic, so a longer silence means a dead link.
+  final Duration silenceLimit;
+
+  /// How long a logged-in connection may take to deliver the first picture.
+  final Duration firstFrameLimit;
   _Connection? _connection;
 
   /// One connection per subscription. Emits the whole picture after a change, and once a second
@@ -43,10 +55,18 @@ class RemoteScreenClient {
     try {
       await connection.open(host, port, password);
       _connection = connection;
+      final sinceLogin = Stopwatch()..start();
       while (true) {
         await connection.changed(const Duration(seconds: 1));
+        if (connection.silence > silenceLimit) {
+          throw const CoreError('The MPC stopped answering the screen connection.');
+        }
         final picture = connection.picture();
-        if (picture != null) yield XlScreen(picture);
+        if (picture != null) {
+          yield XlScreen(picture);
+        } else if (sinceLogin.elapsed > firstFrameLimit) {
+          throw const CoreError('The MPC did not send its screen.');
+        }
       }
     } finally {
       if (identical(_connection, connection)) _connection = null;
@@ -75,7 +95,9 @@ class RemoteScreenClient {
 
   _Connection _ready() {
     final connection = _connection;
-    if (connection == null) throw const CoreError('The MPC screen is not connected.');
+    if (connection == null || connection.ended) {
+      throw const CoreError('The MPC screen is not connected.');
+    }
     if (!connection.acceptsTouch) throw const CoreError('The MPC does not accept touch input.');
     return connection;
   }
@@ -85,9 +107,7 @@ class _Connection {
   Socket? _socket;
   final _buffer = _ByteQueue();
   final _ready = Completer<void>();
-  final _clientNonce = Uint8List.fromList(
-    List.generate(16, (_) => Random.secure().nextInt(256)),
-  );
+  final _clientNonce = Uint8List.fromList(List.generate(16, (_) => Random.secure().nextInt(256)));
   String _password = '';
   Uint8List? _key, _serverNonce;
   Uint8List? _pixels;
@@ -95,7 +115,12 @@ class _Connection {
   Object? _error;
   var _dirty = false;
   var _closed = false;
+  var _authenticated = false;
   var acceptsTouch = false;
+  final _sinceReceived = Stopwatch()..start();
+
+  Duration get silence => _sinceReceived.elapsed;
+  bool get ended => _closed || _error != null;
 
   Future<void> open(String host, int port, String password) async {
     _password = password;
@@ -178,6 +203,7 @@ class _Connection {
 
   void _receive(Uint8List chunk) {
     if (_closed || _error != null) return;
+    _sinceReceived.reset();
     try {
       _buffer.add(chunk);
       while (_buffer.length >= 5) {
@@ -200,7 +226,8 @@ class _Connection {
     final data = ByteData.sublistView(payload);
     switch (type) {
       case _hello:
-        if (data.getUint32(0, Endian.little) != 0x52435352 || data.getUint16(4, Endian.little) != 2) {
+        if (data.getUint32(0, Endian.little) != 0x52435352 ||
+            data.getUint16(4, Endian.little) != 2) {
           throw const CoreError('This MPC uses an unsupported screen sharing version.');
         }
         final nonce = _serverNonce = Uint8List.fromList(payload.sublist(8, 24));
@@ -224,17 +251,25 @@ class _Connection {
           final expected = _proof(key, 'RSCR-server', nonce, _clientNonce);
           for (var i = 0; i < expected.length; i++) {
             if (payload[1 + i] != expected[i]) {
-              throw const CoreError('The device at this address did not prove it knows the password.');
+              throw const CoreError(
+                'The device at this address did not prove it knows the password.',
+              );
             }
           }
         }
+        _authenticated = true;
       case _serverInit:
+        _requireLogin();
         final width = data.getUint16(0, Endian.little), height = data.getUint16(2, Endian.little);
         final bits = payload[4];
         final nameLength = payload[11];
         final caps = 12 + nameLength;
         // 32 bits per pixel, blue green red in memory: the only format an MPC sends.
-        if (bits != 32 || payload[5] != 16 || payload[7] != 8 || payload[9] != 0 || payload[caps] != 0) {
+        if (bits != 32 ||
+            payload[5] != 16 ||
+            payload[7] != 8 ||
+            payload[9] != 0 ||
+            payload[caps] != 0) {
           throw const CoreError('Unsupported MPC screen format.');
         }
         if (width != XlScreen.width || height != XlScreen.height) {
@@ -244,6 +279,7 @@ class _Connection {
         _pixels = null;
         if (!_ready.isCompleted) _ready.complete();
       case _frameUpdate:
+        _requireLogin();
         _apply(payload, data);
       case _ping:
         _send(_pong, payload);
@@ -255,6 +291,11 @@ class _Connection {
               : 'The MPC ended the screen sharing: $reason',
         );
     }
+  }
+
+  /// A server that skips the login result must not pass for one that proved the password.
+  void _requireLogin() {
+    if (!_authenticated) throw const CoreError('Invalid MPC screen login.');
   }
 
   void _apply(Uint8List payload, ByteData data) {
