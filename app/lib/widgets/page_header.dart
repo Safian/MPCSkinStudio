@@ -10,10 +10,17 @@ import '../studio_theme.dart';
 /// Title row of a workspace page: the page title, an optional count chip and the
 /// page's actions. On phones it replaces the app bar.
 class PageHeader extends StatelessWidget {
-  const PageHeader({super.key, required this.title, this.chip, this.actions = const []});
+  const PageHeader({
+    super.key,
+    required this.title,
+    this.chip,
+    this.chipColor,
+    this.actions = const [],
+  });
 
   final String title;
   final String? chip;
+  final Color? chipColor;
   final List<Widget> actions;
 
   @override
@@ -44,7 +51,7 @@ class PageHeader extends StatelessWidget {
                   ),
                   if (chip != null) ...[
                     const SizedBox(width: 10),
-                    Flexible(child: StatusChip(label: chip!)),
+                    Flexible(child: StatusChip(label: chip!, color: chipColor)),
                   ],
                 ],
               ),

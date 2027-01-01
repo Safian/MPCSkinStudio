@@ -374,25 +374,27 @@ class _AppShellState extends ConsumerState<AppShell> {
           ),
         if (!_activatedTabs.contains(ShellTab.samples))
           const SizedBox.shrink()
+        else if (endpoint != null)
+          RemoteToolsScreen(
+            key: ValueKey('samples-$endpoint'),
+            initialEndpoint: endpoint,
+            openProject: _projectRequest?.endpoint == endpoint ? _projectRequest : null,
+            standalone: false,
+            embedded: true,
+            deviceTitle: _activeTitle,
+            headerActions: headerActions,
+          )
         else
           _page(
             ShellTab.samples,
             headerActions,
-            endpoint != null
-                ? RemoteToolsScreen(
-                    key: ValueKey('samples-$endpoint'),
-                    initialEndpoint: endpoint,
-                    openProject: _projectRequest?.endpoint == endpoint ? _projectRequest : null,
-                    standalone: false,
-                    embedded: true,
-                  )
-                : _noMpc(
-                    icon: Icons.graphic_eq,
-                    title: 'Connect an MPC to work with samples',
-                    subtitle:
-                        'Browse project samples, normalize them, set BPM and root note, '
-                        'and export WAVs.',
-                  ),
+            _noMpc(
+              icon: Icons.graphic_eq,
+              title: 'Connect an MPC to work with samples',
+              subtitle:
+                  'Browse project samples, normalize them, set BPM and root note, '
+                  'and export WAVs.',
+            ),
           ),
         if (!_activatedTabs.contains(ShellTab.screen))
           const SizedBox.shrink()

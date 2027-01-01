@@ -163,12 +163,7 @@ class _MpcFileBrowserScreenState extends State<MpcFileBrowserScreen>
           modifiedEpochSec: e.modifiedEpochSec,
         ),
     ];
-    final result = await showSampleBatchProcessDialog(
-      context,
-      endpoint: endpoint,
-      projectName: folderLabel,
-      samples: samples,
-    );
+    final result = await showSampleBatchProcessDialog(context, endpoint: endpoint, samples: samples);
     return result != null && result.succeeded > 0;
   }
 

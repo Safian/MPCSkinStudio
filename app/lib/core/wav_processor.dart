@@ -277,8 +277,11 @@ class WavAnalysisResult {
     this.peakDb,
     this.existingBpm,
     this.existingRootNote,
+    this.peaks = const [],
   });
 
+  /// Level (0..1) of consecutive slices of the analysed audio, for a waveform.
+  final List<double> peaks;
   final double? detectedBpm;
   final double bpmConfidence;
   final String? detectedKeyLabel;
@@ -469,7 +472,19 @@ WavAnalysisResult _analyzeWav(
     peakDb: peakDb,
     existingBpm: info.bpm,
     existingRootNote: info.rootNote,
+    peaks: _slicePeaks(mono, 48),
   );
+}
+
+List<double> _slicePeaks(Float64List mono, int slices) {
+  if (mono.isEmpty) return const [];
+  final peaks = List<double>.filled(slices, 0);
+  for (var i = 0; i < mono.length; i++) {
+    final slice = i * slices ~/ mono.length;
+    final level = mono[i].abs();
+    if (level > peaks[slice]) peaks[slice] = level.clamp(0.0, 1.0);
+  }
+  return peaks;
 }
 
 WavProcessResult processWavBytes(Uint8List input, List<SampleProcessOp> ops) {

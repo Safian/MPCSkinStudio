@@ -772,6 +772,79 @@ Future<void> deleteMpcEntries(
 });
 
 // ---------------------------------------------------------------------------
+// Originals kept before a file is processed
+// ---------------------------------------------------------------------------
+
+/// Shell script that copies [path] to the first free name next to it
+/// (`kick_original.wav`, `kick_original_2.wav`, …) and prints that name. The
+/// name is claimed with `noclobber`, so an existing file is never written over.
+String keepOriginalScript(String path) {
+  final ext = p.posix.extension(path);
+  final stem = path.substring(0, path.length - ext.length);
+  return '''
+$_shHeader
+src=${_q(path)}
+stem=${_q('${stem}_original')}
+ext=${_q(ext)}
+[ -f "\$src" ] || fail 'No such file or directory'
+dst="\$stem\$ext"
+n=2
+while [ -e "\$dst" ]; do dst="\${stem}_\$n\$ext"; n=\$((n + 1)); done
+(set -C; : > "\$dst") 2>/dev/null || fail 'Could not create the copy'
+if ! cp -- "\$src" "\$dst" || [ "\$(wc -c < "\$src")" -ne "\$(wc -c < "\$dst")" ]; then
+  rm -f -- "\$dst"
+  fail 'The copy failed (is the drive full?)'
+fi
+sync
+printf '%s\\n' "\$dst"
+''';
+}
+
+/// Keeps a copy of [remotePath] on the MPC and returns the copy's path.
+Future<String> keepMpcOriginal(String endpoint, String remotePath) =>
+    _guard('Keeping the original', endpoint, () async {
+      _requireEditable(remotePath);
+      final device = requireMpcDevice(endpoint);
+      final out = await device.runShell(
+        'sh -s',
+        input: Uint8List.fromList(utf8.encode(keepOriginalScript(remotePath))),
+        limit: 64 * 1024,
+        operationTimeout: const Duration(minutes: 10),
+      );
+      return utf8.decode(out, allowMalformed: true).trim();
+    }, target: p.posix.basename(remotePath));
+
+/// Runs [body] with random access to one MPC file, for reading a few bytes of
+/// it without downloading it.
+Future<T> withMpcFileReader<T>(
+  String endpoint,
+  String remotePath,
+  Future<T> Function(Future<Uint8List> Function(int offset, int length) read) body,
+) async {
+  _requirePath(remotePath);
+  final device = requireMpcDevice(endpoint);
+  final sftp = await _sftpFor(device);
+  if (sftp != null) {
+    final handle = await sftp.open(remotePath).timeout(_sftpTimeout);
+    try {
+      return await body(
+        (offset, length) => handle.readBytes(offset: offset, length: length).timeout(_sftpTimeout),
+      );
+    } finally {
+      await handle.close().timeout(_sftpTimeout);
+    }
+  }
+  return body(
+    (offset, length) => _shell(
+      device,
+      'tail -c +${offset + 1} -- ${_q(remotePath)} | head -c $length',
+      timeout: const Duration(seconds: 20),
+      limit: length + 1024,
+    ),
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Streaming transfers
 // ---------------------------------------------------------------------------
 

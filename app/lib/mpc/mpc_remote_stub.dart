@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/lossless_json.dart' show CoreError;
 import '../core/wav_processor.dart';
+import '../core/wav_summary.dart';
 import 'mpc_remote_models.dart';
 
 const bool remoteMpcSupported = false;
@@ -31,11 +32,14 @@ Future<({WavFormatInfo info, WavAnalysisResult analysis})?> analyzeMpcWav(
   MpcRemoteSample sample,
 ) async => null;
 
+Future<WavSummary?> readMpcSampleSummary(String endpoint, MpcRemoteSample sample) async => null;
+
 Future<BatchRunProgress> batchProcessSamples({
   required String endpoint,
   required List<MpcRemoteSample> samples,
   required List<SampleProcessOp> ops,
   required BatchCancelToken cancelToken,
+  bool keepOriginals = true,
   void Function(BatchRunProgress)? onProgress,
 }) async => throw UnsupportedError('MPC Remote requires desktop or mobile.');
 

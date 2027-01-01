@@ -16,6 +16,7 @@ import 'package:share_plus/share_plus.dart';
 import '../core/lossless_json.dart' show CoreError;
 import '../core/studio_log.dart';
 import '../core/wav_processor.dart';
+import '../core/wav_summary.dart';
 import 'lan_device.dart';
 import 'lan_dialog.dart';
 import 'lan_sessions.dart';
@@ -266,11 +267,20 @@ Future<List<MpcRemoteSample>> listProjectSamples(
   return samples;
 }
 
+/// Length and root note of one sample, read from its chunk headers only.
+Future<WavSummary?> readMpcSampleSummary(String endpoint, MpcRemoteSample sample) =>
+    transport.withMpcFileReader(
+      endpoint,
+      sample.remotePath,
+      (read) => readWavSummary(sample.sizeBytes, read),
+    );
+
 Future<BatchRunProgress> batchProcessSamples({
   required String endpoint,
   required List<MpcRemoteSample> samples,
   required List<SampleProcessOp> ops,
   required BatchCancelToken cancelToken,
+  bool keepOriginals = true,
   void Function(BatchRunProgress)? onProgress,
 }) async {
   _requireDevice(endpoint);
@@ -325,6 +335,8 @@ Future<BatchRunProgress> batchProcessSamples({
         }
 
         await File(workFile).writeAsBytes(result.bytes, flush: true);
+        // A failed copy throws, so a file without its copy is left untouched.
+        if (keepOriginals) await transport.keepMpcOriginal(endpoint, sample.remotePath);
         await transport.uploadLocalFileToMpc(
           endpoint: endpoint,
           localPath: workFile,
