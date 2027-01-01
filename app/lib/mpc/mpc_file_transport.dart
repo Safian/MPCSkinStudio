@@ -997,6 +997,15 @@ Future<int> uploadLocalPathsToMpc({
   }
   // Folders of the same name merge; two files on the same path would lose one of them.
   _rejectSameTargets([for (final item in items) if (!item.isDirectory) item.relativePath]);
+  final folders = {for (final item in items) if (item.isDirectory) item.relativePath.toLowerCase()};
+  for (final item in items) {
+    if (!item.isDirectory && folders.contains(item.relativePath.toLowerCase())) {
+      throw CoreError(
+        'A selected file and folder are both named "${p.posix.basename(item.relativePath)}". '
+        'Do them one at a time.',
+      );
+    }
+  }
   final device = requireMpcDevice(endpoint);
   final files = items.where((i) => !i.isDirectory).toList();
   final meter = _Meter(
@@ -1053,6 +1062,8 @@ Future<void> _downloadOne(
 ) async {
   final part = File('$localPath.tuiskindeck.part');
   await part.parent.create(recursive: true);
+  // A link waiting under the staging name would carry the download somewhere else.
+  if (await FileSystemEntity.isLink(part.path)) await Link(part.path).delete();
   final sink = part.openWrite();
   var closed = false;
   meter.file(p.posix.basename(remotePath));
@@ -1186,6 +1197,14 @@ done
     if (!targets.add(item.local.toLowerCase())) {
       throw CoreError(
         'Two of the selected files are named "${p.basename(item.local)}". Transfer them one at a time.',
+      );
+    }
+  }
+  // A folder and a file cannot share a path either; found now, nothing is half transferred.
+  for (final dir in localDirs) {
+    if (targets.contains(dir.toLowerCase())) {
+      throw CoreError(
+        'A selected file and folder are both named "${p.basename(dir)}". Transfer them one at a time.',
       );
     }
   }
