@@ -1002,6 +1002,8 @@ Future<void> _downloadOne(
 ) async {
   final part = File('$localPath.tuiskindeck.part');
   await part.parent.create(recursive: true);
+  // A link waiting under the staging name would carry the download somewhere else.
+  if (await FileSystemEntity.isLink(part.path)) await Link(part.path).delete();
   final sink = part.openWrite();
   var closed = false;
   meter.file(p.posix.basename(remotePath));
