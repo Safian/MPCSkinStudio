@@ -840,15 +840,12 @@ class CommanderController extends ChangeNotifier {
   }
 
   Future<bool> _confirmIfOpenOnMpc(List<MpcFileEntry> entries, String action) async {
-    final files = [
-      for (final e in entries)
-        if (!e.isDirectory) e,
-    ];
-    if (files.isEmpty) return true;
-    final held = await remote_mpc.checkMpcOpenFiles(endpoint, [for (final f in files) f.remotePath]);
+    // A folder counts too: moving or deleting it takes the files open below it along.
+    if (entries.isEmpty) return true;
+    final held = await remote_mpc.checkMpcOpenFiles(endpoint, [for (final e in entries) e.remotePath]);
     final open = [
-      for (final f in files)
-        if (held.contains(f.remotePath)) f.name,
+      for (final e in entries)
+        if (held.contains(e.remotePath)) e.isDirectory ? 'a file in ${e.name}' : e.name,
     ];
     if (open.isEmpty || _disposed) return true;
     final answer = await prompts.askConfirm(
