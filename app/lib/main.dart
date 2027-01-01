@@ -14,6 +14,8 @@ import 'package:path/path.dart' as p;
 import 'ai_connection.dart';
 import 'canvas.dart';
 import 'core/skin_core.dart' show SdkKit;
+import 'core/studio_log_sink_stub.dart'
+    if (dart.library.io) 'core/studio_log_sink_io.dart';
 import 'document.dart';
 import 'features/shell/app_shell.dart';
 import 'inspector_panel.dart';
@@ -53,6 +55,7 @@ export 'widgets/workspace_dialogs.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  unawaited(initStudioLogFile());
   final store = await openDefaultStore();
 
   final kit = SdkKit.parse(await rootBundle.loadString('assets/sdk_widgets.json'));

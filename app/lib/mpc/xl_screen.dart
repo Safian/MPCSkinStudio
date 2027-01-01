@@ -13,23 +13,28 @@ class XlScreen {
   final Uint8List pixels;
 
   factory XlScreen.decode(Uint8List raw, {Uint8List? overlay, bool key61Rotation = false}) {
-    final (start, stride) = _plane(raw);
-    final (overStart, overStride) = overlay == null ? (0, 0) : _plane(overlay, alpha: true);
+    final host = _plane(raw);
+    final over = overlay == null ? null : _plane(overlay, alpha: true);
     final out = Uint8List(width * height * 4);
     for (var y = 0; y < height; y++) {
-      final column = (key61Rotation ? y : (height - 1 - y)) * 4;
       for (var x = 0; x < width; x++) {
-        final srcX = key61Rotation ? (width - 1 - x) : x;
-        final base = start + srcX * stride + column;
-        final top = overStart + srcX * overStride + column;
+        final base = _pixelOffset(host, x, y, key61Rotation: key61Rotation);
+        final top = over == null ? 0 : _pixelOffset(over, x, y, key61Rotation: key61Rotation);
         final dest = (y * width + x) * 4;
-        final alpha = overlay?[top + 3] ?? 0;
+        final alpha = overlay == null ? 0 : overlay[top + 3];
         for (var c = 0; c < 3; c++) {
-          final under = raw[base + c];
-          // The DRM plane stores premultiplied BGRA, as in the MPC recorder.
-          out[dest + c] = alpha == 0
-              ? under
-              : (overlay![top + c] + (under * (255 - alpha) + 127) ~/ 255).clamp(0, 255);
+          final hostC = host.swapRb ? (2 - c) : c;
+          final under = raw[base + hostC];
+          if (alpha == 0 || over == null || overlay == null) {
+            out[dest + c] = under;
+          } else {
+            final overC = over.swapRb ? (2 - c) : c;
+            // The DRM plane stores premultiplied BGRA, as in the MPC recorder.
+            out[dest + c] = (overlay[top + overC] + (under * (255 - alpha) + 127) ~/ 255).clamp(
+              0,
+              255,
+            );
+          }
         }
         out[dest + 3] = 255;
       }
@@ -37,22 +42,55 @@ class XlScreen {
     return XlScreen(out);
   }
 
-  static (int, int) _plane(Uint8List raw, {bool alpha = false}) {
+  static int _pixelOffset(
+    ({int start, int stride, bool landscape, bool swapRb}) p,
+    int x,
+    int y, {
+    required bool key61Rotation,
+  }) {
+    if (p.landscape) {
+      return p.start + y * p.stride + x * 4;
+    }
+    final column = (key61Rotation ? y : (height - 1 - y)) * 4;
+    final srcX = key61Rotation ? (width - 1 - x) : x;
+    return p.start + srcX * p.stride + column;
+  }
+
+  static ({int start, int stride, bool landscape, bool swapRb}) _plane(
+    Uint8List raw, {
+    bool alpha = false,
+  }) {
     final end = raw.indexOf(10);
     if (end < 0 || end > 100) throw const CoreError('No XL frame available.');
     final fields = ascii.decode(raw.sublist(0, end)).split(' ');
-    if (fields.length < 4 ||
-        fields[0] != '800' ||
-        fields[1] != '1280' ||
-        !(alpha ? fields[3] == 'AR24' : {'XR24', 'AR24'}.contains(fields[3]))) {
-      throw const CoreError('Unsupported XL screen format.');
+    if (fields.length < 4) {
+      throw CoreError('Unsupported MPC screen format (${fields.join(' ')}).');
+    }
+    final isPortraitPanel = fields[0] == '800' && fields[1] == '1280';
+    final isLandscapePanel = fields[0] == '1280' && fields[1] == '800';
+    final fmt = fields[3];
+    final validFmt = alpha
+        ? const {'AR24', 'AB24'}.contains(fmt)
+        : const {'XR24', 'AR24', 'XB24', 'AB24'}.contains(fmt);
+    if ((!isPortraitPanel && !isLandscapePanel) || !validFmt) {
+      throw CoreError('Unsupported MPC screen format (${fields.take(4).join(' ')}).');
     }
     final stride = int.tryParse(fields[2]);
     final start = end + 1;
-    if (stride == null || stride < 3200 || stride > 16384 || raw.length != start + width * stride) {
+    final rows = isLandscapePanel ? height : width;
+    final minStride = (isLandscapePanel ? width : height) * 4;
+    if (stride == null ||
+        stride < minStride ||
+        stride > 16384 ||
+        raw.length != start + rows * stride) {
       throw const CoreError('Incomplete XL screen.');
     }
-    return (start, stride);
+    return (
+      start: start,
+      stride: stride,
+      landscape: isLandscapePanel,
+      swapRb: fmt == 'AB24' || fmt == 'XB24',
+    );
   }
 
   Future<ui.Image> image() async {
