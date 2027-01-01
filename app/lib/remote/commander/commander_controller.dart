@@ -357,10 +357,39 @@ class CommanderController extends ChangeNotifier {
     }
   }
 
+  final Map<String, List<MpcFileEntry>> _dirCache = <String, List<MpcFileEntry>>{};
+
+  String _cacheKey(CommanderPane pane, String path) => '${pane.isMpc ? 'mpc' : 'local'}:$path';
+
+  String? parentDirOf(CommanderPane pane) {
+    if (!canGoUp(pane)) return null;
+    final dir = pane.dir;
+    if (dir == null) return null;
+    return pane.isMpc ? p.posix.dirname(dir) : p.dirname(dir);
+  }
+
+  /// Returns cached, sorted/filtered entries for the parent folder of [pane]
+  /// so interactive swipe-back can render the real parent folder underneath immediately.
+  List<MpcFileEntry>? cachedParentEntries(CommanderPane pane) {
+    final parent = parentDirOf(pane);
+    if (parent == null) return null;
+    final cached = _dirCache[_cacheKey(pane, parent)];
+    if (cached == null) return null;
+    final temp = CommanderPane(isMpc: pane.isMpc)
+      ..dir = parent
+      ..root = pane.root
+      ..entries = cached;
+    return temp.visibleEntries(sortBy: _sortBy, sortAsc: _sortAsc, showHidden: _showHidden);
+  }
+
   Future<void> openDir(CommanderPane pane, String path, {String? root}) async {
     pane.dir = path;
     if (root != null) pane.root = root;
-    pane.loading = true;
+    final cached = _dirCache[_cacheKey(pane, path)];
+    pane.loading = cached == null;
+    if (cached != null) {
+      pane.entries = cached;
+    }
     pane.error = null;
     pane.selected.clear();
     pane.anchor = null;
@@ -374,6 +403,7 @@ class CommanderController extends ChangeNotifier {
           : await local_fs.listLocalDirectory(path, includeHidden: _showHidden);
       if (_disposed || pane.dir != path) return;
       final mode = pane.isMpc ? remote_mpc.getMpcTransportMode(endpoint) : _mode;
+      _dirCache[_cacheKey(pane, path)] = entries;
       pane.entries = entries;
       pane.loading = false;
       _mode = mode;
@@ -381,7 +411,7 @@ class CommanderController extends ChangeNotifier {
     } catch (error) {
       if (_disposed || pane.dir != path) return;
       pane.loading = false;
-      pane.entries = const [];
+      if (cached == null) pane.entries = const [];
       pane.error = error.toString();
       _notify();
     }

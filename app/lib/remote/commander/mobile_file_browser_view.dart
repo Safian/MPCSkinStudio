@@ -32,8 +32,21 @@ class MobileFileBrowserView extends StatefulWidget {
   State<MobileFileBrowserView> createState() => _MobileFileBrowserViewState();
 }
 
-class _MobileFileBrowserViewState extends State<MobileFileBrowserView> {
+class _MobileFileBrowserViewState extends State<MobileFileBrowserView>
+    with SingleTickerProviderStateMixin {
   bool _selectionMode = false;
+  late final AnimationController _swipeAnim = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 220),
+  );
+  double _swipeOffset = 0.0;
+  bool _swipingBack = false;
+
+  @override
+  void dispose() {
+    _swipeAnim.dispose();
+    super.dispose();
+  }
 
   CommanderController get c => widget.controller;
 
@@ -404,13 +417,239 @@ class _MobileFileBrowserViewState extends State<MobileFileBrowserView> {
   // -- Pane layouts ----------------------------------------------------------
 
   Widget _buildSinglePaneBody(BuildContext context, CommanderPane pane, StudioTokens tokens) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _buildBreadcrumbStrip(pane, tokens),
-        Divider(height: 1, color: tokens.borderSubtle),
-        Expanded(child: _buildEntries(context, pane, tokens, dual: false)),
-      ],
+    final colours = Theme.of(context).colorScheme;
+    final currentLayer = Material(
+      color: colours.surfaceContainerLow,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _buildBreadcrumbStrip(pane, tokens),
+          Divider(height: 1, color: tokens.borderSubtle),
+          Expanded(child: _buildEntries(context, pane, tokens, dual: false)),
+        ],
+      ),
+    );
+
+    return LayoutBuilder(
+      builder: (context, bounds) {
+        final width = bounds.maxWidth <= 0 ? 1.0 : bounds.maxWidth;
+        final progress = (_swipeOffset / width).clamp(0.0, 1.0);
+
+        void animateSwipeTo(double target, {required bool completePop}) {
+          final start = _swipeOffset;
+          void tick() {
+            if (!mounted) return;
+            setState(() {
+              _swipeOffset = start + (target - start) * Curves.easeOutCubic.transform(_swipeAnim.value);
+            });
+          }
+
+          _swipeAnim
+            ..stop()
+            ..reset()
+            ..addListener(tick);
+          unawaited(
+            _swipeAnim.forward().whenComplete(() {
+              _swipeAnim.removeListener(tick);
+              if (!mounted) return;
+              if (completePop) {
+                c.goUp(pane);
+              }
+              setState(() {
+                _swipeOffset = 0.0;
+                _swipingBack = false;
+              });
+            }),
+          );
+        }
+
+        return GestureDetector(
+          behavior: HitTestBehavior.translucent,
+          onHorizontalDragStart: (details) {
+            if (details.localPosition.dx <= 44 &&
+                c.canGoUp(pane) &&
+                !c.transferring &&
+                !_inSelectionMode(pane)) {
+              _swipeAnim.stop();
+              setState(() {
+                _swipingBack = true;
+                _swipeOffset = 0.0;
+              });
+            }
+          },
+          onHorizontalDragUpdate: (details) {
+            if (!_swipingBack) return;
+            setState(() {
+              _swipeOffset = (_swipeOffset + details.delta.dx).clamp(0.0, width);
+            });
+          },
+          onHorizontalDragEnd: (details) {
+            if (!_swipingBack) return;
+            final velocity = details.primaryVelocity ?? 0.0;
+            final shouldPop = _swipeOffset > width * 0.30 || velocity > 420.0;
+            animateSwipeTo(shouldPop ? width : 0.0, completePop: shouldPop);
+          },
+          onHorizontalDragCancel: () {
+            if (!_swipingBack) return;
+            animateSwipeTo(0.0, completePop: false);
+          },
+          child: _swipeOffset <= 0.5
+              ? currentLayer
+              : Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    // Underneath: real parent folder contents with iOS parallax & scrim
+                    Transform.translate(
+                      offset: Offset(-width * 0.28 * (1.0 - progress), 0),
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          _buildParentPreviewUnderlay(pane, tokens),
+                          IgnorePointer(
+                            child: ColoredBox(
+                              color: Colors.black.withValues(alpha: 0.22 * (1.0 - progress)),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    // On top: current folder sliding right with edge shadow
+                    Transform.translate(
+                      offset: Offset(_swipeOffset, 0),
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.32 * (1.0 - progress * 0.5)),
+                              blurRadius: 18,
+                              offset: const Offset(-4, 0),
+                            ),
+                          ],
+                        ),
+                        child: currentLayer,
+                      ),
+                    ),
+                  ],
+                ),
+        );
+      },
+    );
+  }
+
+  Widget _buildParentPreviewUnderlay(CommanderPane pane, StudioTokens tokens) {
+    final colours = Theme.of(context).colorScheme;
+    final parentPath = c.parentDirOf(pane);
+    final entries = c.cachedParentEntries(pane);
+    final parentName = parentPath == null
+        ? 'Parent'
+        : (pane.isMpc ? p.posix.basename(parentPath) : p.basename(parentPath));
+
+    return Material(
+      color: colours.surfaceContainerLow,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            height: 24,
+            color: tokens.surface1,
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            alignment: Alignment.centerLeft,
+            child: Row(
+              children: [
+                Icon(Icons.folder_outlined, size: 14, color: tokens.textSecondary),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    parentName.isEmpty ? _currentDriveLabel(pane) : parentName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: tokens.caption.copyWith(
+                      fontWeight: FontWeight.w600,
+                      color: tokens.textPrimary,
+                    ),
+                  ),
+                ),
+                if (entries != null)
+                  Text(
+                    '${entries.length} ${entries.length == 1 ? 'item' : 'items'}',
+                    style: tokens.caption.copyWith(fontSize: 11, color: tokens.textMuted),
+                  ),
+              ],
+            ),
+          ),
+          Divider(height: 1, color: tokens.borderSubtle),
+          Expanded(
+            child: entries == null
+                ? Center(
+                    child: Text(
+                      'Release to open $parentName',
+                      style: tokens.caption.copyWith(color: tokens.textMuted),
+                    ),
+                  )
+                : ListView.separated(
+                    physics: const NeverScrollableScrollPhysics(),
+                    itemCount: entries.length,
+                    separatorBuilder: (_, _) => Divider(
+                      height: 1,
+                      indent: 44,
+                      color: tokens.borderSubtle.withValues(alpha: 0.6),
+                    ),
+                    itemBuilder: (_, i) {
+                      final entry = entries[i];
+                      return Container(
+                        padding: const EdgeInsets.fromLTRB(8, 5, 8, 5),
+                        child: Row(
+                          children: [
+                            SizedBox(
+                              width: 28,
+                              height: 28,
+                              child: Center(
+                                child: Icon(
+                                  entry.isDirectory
+                                      ? Icons.folder
+                                      : (isMpcAudioFile(entry.name)
+                                            ? Icons.audio_file_outlined
+                                            : Icons.insert_drive_file_outlined),
+                                  size: 20,
+                                  color: entry.isDirectory
+                                      ? tokens.accent
+                                      : tokens.textSecondary,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    entry.name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: (entry.isDirectory ? tokens.bodyStrong : tokens.body)
+                                        .copyWith(fontSize: 14),
+                                  ),
+                                  Text(
+                                    _subtitleFor(entry),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: tokens.caption.copyWith(
+                                      fontSize: 11.5,
+                                      color: tokens.textMuted,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+          ),
+        ],
+      ),
     );
   }
 
