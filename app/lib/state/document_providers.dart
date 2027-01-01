@@ -5,7 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/midi_cc_map.dart';
 import '../document.dart';
-import '../projects.dart' show projectStore;
+import '../platform/project_store.dart';
 import '../runtime/resource_orchestrator.dart';
 import '../tool_bridge.dart';
 import 'busy_cubit.dart';

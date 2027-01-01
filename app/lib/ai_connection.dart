@@ -182,22 +182,6 @@ Future<void> showAiSettings(BuildContext context, {bool setup = false}) async {
   );
 }
 
-/// Check available providers after launch; interrupt only when none works.
-Future<void> startupAiSetup(BuildContext context) async {
-  if (!supportsAiConnection || !context.mounted) return;
-  final apple = refreshAppleAgent();
-  final connection = checkAiConnection();
-  final generation = _validationGeneration;
-  await apple;
-  final provider = await connection;
-  if (!context.mounted ||
-      generation != _validationGeneration ||
-      (provider != null || appleAgentSelected.value)) {
-    return;
-  }
-  await showAiSettings(context, setup: true);
-}
-
 class _AiConnectionSettings extends StatefulWidget {
   const _AiConnectionSettings({required this.setup});
   final bool setup;

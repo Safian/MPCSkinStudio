@@ -21,7 +21,7 @@ import 'recent_skins.dart';
 
 /// The skin library page. [headerActions] follow the page's own actions.
 Widget skinStudioHome({List<Widget> headerActions = const []}) =>
-    ProjectsScreen(embedded: true, headerActions: headerActions);
+    ProjectsScreen(headerActions: headerActions);
 
 /// Loads the saved skins.
 void refreshSkins(BuildContext context) {

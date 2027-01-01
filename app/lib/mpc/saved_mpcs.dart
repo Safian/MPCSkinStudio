@@ -167,7 +167,7 @@ Future<void> saveMpcDevice(SavedMpcDevice device) => _synchronized(() async {
   await _writeSavedList(reordered);
 });
 
-Future<void> updateSavedMpcName(String endpoint, String modelName) => _synchronized(() async {
+Future<void> updateSavedMpcModel(String endpoint, String modelName) => _synchronized(() async {
   final trimmed = modelName.trim();
   if (trimmed.isEmpty) return;
   final target = endpoint.trim().toLowerCase();

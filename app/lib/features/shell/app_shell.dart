@@ -5,7 +5,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart'
     as platform
-    show kIsWeb, defaultTargetPlatform, TargetPlatform;
+    show kIsWeb;
 import 'package:flutter/services.dart' show LogicalKeyboardKey, SystemUiOverlayStyle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -38,8 +38,6 @@ import 'shell_sidebar.dart';
 
 export 'shell_sidebar.dart' show ShellTab;
 
-bool get _iosFolderPicker =>
-    !platform.kIsWeb && platform.defaultTargetPlatform == platform.TargetPlatform.iOS;
 
 /// The root shell: Devices, Files, Samples and Screen for the active MPC, and
 /// Skins for Skin Studio. A sidebar on wide windows, bottom tabs on phones.
@@ -274,7 +272,7 @@ class _AppShellState extends ConsumerState<AppShell> {
             savedGitHubCount: savedSkinRepositoryCount,
             showMpc: lan.lanAvailable,
             showGitHub: !platform.kIsWeb,
-            showFolder: isDesktop || _iosFolderPicker,
+            showFolder: isDesktop || isIos,
           )
         : showOnboarding(
             context,
@@ -284,7 +282,7 @@ class _AppShellState extends ConsumerState<AppShell> {
             savedGitHubCount: savedSkinRepositoryCount,
             showMpc: lan.lanAvailable,
             showGitHub: !platform.kIsWeb,
-            showFolder: isDesktop || _iosFolderPicker,
+            showFolder: isDesktop || isIos,
           );
   }
 
@@ -380,7 +378,6 @@ class _AppShellState extends ConsumerState<AppShell> {
             key: ValueKey('samples-$endpoint'),
             initialEndpoint: endpoint,
             openProject: _projectRequest?.endpoint == endpoint ? _projectRequest : null,
-            standalone: false,
             embedded: true,
             deviceTitle: _activeTitle,
             headerActions: headerActions,

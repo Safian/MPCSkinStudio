@@ -13,6 +13,7 @@ import 'core/skin_document.dart' as document;
 import 'core/skin_files.dart' as files;
 import 'core/skin_store.dart';
 import 'core/skin_store_io.dart';
+import 'render_support.dart';
 
 part 'desktop_artwork.dart';
 part 'desktop_foreign_gpu.dart';
@@ -90,39 +91,4 @@ class DesktopRender {
   }
 
   Future<List<Json>> gpuCatalogue(String source, Json report) => _gpuCatalogue(source, report);
-
-  Future<String> _assetRoot(String source) async =>
-      await _store.read(storeJoin(source, 'layout.json')) == null
-      ? source
-      : storeJoin(source, 'resources');
-}
-
-Future<Uint8List> _encodePng(ui.Image image) async {
-  final png = await image.toByteData(format: ui.ImageByteFormat.png);
-  if (png == null) throw const BridgeException('PNG encoding failed.');
-  return Uint8List.sublistView(png);
-}
-
-Future<ui.Image> _decodePremultiplied(Uint8List rgba, int width, int height) async {
-  final buffer = await ui.ImmutableBuffer.fromUint8List(rgba);
-  try {
-    final descriptor = ui.ImageDescriptor.raw(
-      buffer,
-      width: width,
-      height: height,
-      pixelFormat: ui.PixelFormat.rgba8888,
-    );
-    try {
-      final codec = await descriptor.instantiateCodec();
-      try {
-        return (await codec.getNextFrame()).image;
-      } finally {
-        codec.dispose();
-      }
-    } finally {
-      descriptor.dispose();
-    }
-  } finally {
-    buffer.dispose();
-  }
 }

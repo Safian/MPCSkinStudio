@@ -37,7 +37,6 @@ class RemoteToolsScreen extends StatefulWidget {
   const RemoteToolsScreen({
     super.key,
     this.initialEndpoint,
-    this.standalone = false,
     this.embedded = false,
     this.openProject,
     this.deviceTitle,
@@ -51,7 +50,6 @@ class RemoteToolsScreen extends StatefulWidget {
   final List<Widget> headerActions;
 
   final String? initialEndpoint;
-  final bool standalone;
   final bool embedded;
 
   @override
@@ -472,24 +470,7 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
       ],
     );
 
-    if (!widget.standalone || widget.embedded) return content;
-
-    final deviceTitle = active?.displayTitle;
-    return Scaffold(
-      backgroundColor: Theme.of(context).colorScheme.surfaceContainerLow,
-      appBar: AppBar(
-        centerTitle: false,
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text('Projects & Samples', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-            if (deviceTitle != null)
-              Text(deviceTitle, style: tokens.caption),
-          ],
-        ),
-      ),
-      body: SafeArea(child: content),
-    );
+    return content;
   }
 
   Widget _buildSearchField() => TextField(

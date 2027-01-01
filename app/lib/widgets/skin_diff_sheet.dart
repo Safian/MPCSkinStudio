@@ -5,7 +5,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/skin_connection.dart';
 import '../studio_theme.dart';
-import 'studio_chrome.dart';
 
 class SkinDiffList extends StatelessWidget {
   const SkinDiffList({
@@ -166,61 +165,3 @@ class _CountBadge extends StatelessWidget {
     );
   }
 }
-
-Future<bool?> showSkinDiffDialog(
-  BuildContext context, {
-  required String title,
-  required SkinDiff diff,
-  String? subtitle,
-  String? warning,
-  String confirmLabel = 'Continue',
-  String cancelLabel = 'Cancel',
-  bool showConfirm = true,
-  bool showUnchanged = false,
-}) => showDialog<bool>(
-  context: context,
-  barrierDismissible: false,
-  builder: (dialogContext) {
-    final tokens = dialogContext.studio;
-    return StudioModal(
-      title: title,
-      titleIcon: Icons.difference_outlined,
-      width: 460,
-      onClose: () => Navigator.pop(dialogContext, false),
-      footer: Row(
-        mainAxisAlignment: MainAxisAlignment.end,
-        children: [
-          TextButton(
-            autofocus: true,
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: Text(cancelLabel),
-          ),
-          if (showConfirm) ...[
-            SizedBox(width: tokens.spaceSm),
-            FilledButton(
-              onPressed: () => Navigator.pop(dialogContext, true),
-              child: Text(confirmLabel),
-            ),
-          ],
-        ],
-      ),
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (subtitle != null) ...[
-              SelectableText(subtitle, style: tokens.body),
-              SizedBox(height: tokens.spaceMd),
-            ],
-            SkinDiffList(diff: diff, showUnchanged: showUnchanged),
-            if (warning != null) ...[
-              SizedBox(height: tokens.spaceMd),
-              Text(warning, style: tokens.body.copyWith(color: tokens.danger)),
-            ],
-          ],
-        ),
-      ),
-    );
-  },
-);
