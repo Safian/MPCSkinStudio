@@ -29,7 +29,7 @@ import 'xl_remote_view.dart';
 export 'remote_screen_page.dart' show showRemoteScreen;
 export 'mpc_file_transport.dart'
     show
-        checkMpcOpenFile,
+        checkMpcOpenFiles,
         copyMpcEntries,
         createMpcDirectory,
         deleteMpcEntries,

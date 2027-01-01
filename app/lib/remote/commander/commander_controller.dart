@@ -845,12 +845,10 @@ class CommanderController extends ChangeNotifier {
         if (!e.isDirectory) e,
     ];
     if (files.isEmpty) return true;
-    final results = await Future.wait([
-      for (final f in files) remote_mpc.checkMpcOpenFile(endpoint, f.remotePath),
-    ]);
+    final held = await remote_mpc.checkMpcOpenFiles(endpoint, [for (final f in files) f.remotePath]);
     final open = [
-      for (var i = 0; i < files.length; i++)
-        if (results[i]) files[i].name,
+      for (final f in files)
+        if (held.contains(f.remotePath)) f.name,
     ];
     if (open.isEmpty || _disposed) return true;
     final answer = await prompts.askConfirm(
