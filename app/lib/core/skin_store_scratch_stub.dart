@@ -19,7 +19,8 @@ class UndoFolders {
 
   /// Deletes the folders once their edits are saved, except the one that is opened next.
   Future<void> release({required bool saved, String? nextPath}) async {
-    if (!saved) return;
+    // Unsaved edits keep their snapshots; a later save of another project must not delete them.
+    if (!saved) return _created.clear();
     for (final folder in [..._created]) {
       if (nextPath != null && storeWithin(folder, nextPath)) continue;
       await appStore.delete(folder);
