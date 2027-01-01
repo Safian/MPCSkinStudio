@@ -23,11 +23,19 @@ def command(args, **kwargs):
     subprocess.run([str(arg) for arg in args], check=True, **kwargs)
 
 
-def seal_macos_bundle(app, renderer):
+def seal_macos_bundle(app, renderer, identity):
     # The Flutter build signs its own files. Seal again after staging the
     # reference resources so the extracted app has a valid resource envelope.
-    command(["codesign", "--force", "--sign", "-", renderer])
-    command(["codesign", "--force", "--sign", "-", "--preserve-metadata=entitlements,flags", app])
+    # A Developer ID identity keeps the granted macOS permissions across updates and
+    # is required for notarisation; "-" is the local ad hoc signature.
+    sign = ["codesign", "--force", "--sign", identity]
+    if identity != "-":
+        sign += ["--options", "runtime", "--timestamp"]
+        for nested in sorted((app / "Contents/Frameworks").iterdir()):
+            command([*sign, nested])
+    command([*sign, renderer])
+    # The build adds get-task-allow, which notarisation rejects; sign with the release entitlements.
+    command([*sign, "--entitlements", APP / "macos/Runner/Release.entitlements", app])
     command(["codesign", "--verify", "--deep", "--strict", app])
 
 
@@ -84,6 +92,8 @@ def main():
     parser.add_argument("--flutter", default="flutter")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--offline", action="store_true")
+    parser.add_argument("--sign-identity", default="-", help="macOS codesign identity; default is ad hoc")
+    parser.add_argument("--notary-profile", help="notarytool keychain profile; notarises and staples the app")
     args = parser.parse_args()
     # Dead or private links in the published tree stop the release.
     command([sys.executable, ROOT / "tools/release/check-public-links.py", "--root", ROOT, "--self", "Safian/TUISkinDeck",
@@ -127,7 +137,12 @@ def main():
         renderer = runtime / EXE
         shutil.copy2(args.renderer, renderer)
         if PLATFORM == "macos":
-            seal_macos_bundle(app, renderer)
+            seal_macos_bundle(app, renderer, args.sign_identity)
+            if args.notary_profile:
+                upload = temp / "notarize.zip"
+                command(["ditto", "-c", "-k", "--keepParent", app, upload])
+                command(["xcrun", "notarytool", "submit", upload, "--keychain-profile", args.notary_profile, "--wait"])
+                command(["xcrun", "stapler", "staple", app])
 
         output.mkdir()
         if PLATFORM == "macos":
