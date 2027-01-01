@@ -200,6 +200,7 @@ class DeckAgentExecutor {
           endpoint: endpoint,
           targetDir: dest,
           localPaths: step.sourcePaths,
+          checkSource: requireAgentLocalPath,
           onProgress: (p) => onStatus?.call(
             'Uploading (${p.filesDone}/${p.filesTotal}): ${p.currentName}',
           ),
@@ -219,6 +220,7 @@ class DeckAgentExecutor {
           endpoint: endpoint,
           entries: entries,
           destinationDir: dest,
+          checkTarget: (target) => requireInsideLocalFolder(dest, target),
           onProgress: (p) => onStatus?.call(
             'Downloading (${p.filesDone}/${p.filesTotal}): ${p.currentName}',
           ),

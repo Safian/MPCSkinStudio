@@ -1042,12 +1042,19 @@ Future<int> uploadLocalPathsToMpc({
   required String endpoint,
   required String targetDir,
   required List<String> localPaths,
+  Future<void> Function(String source)? checkSource,
   MpcProgressCallback? onProgress,
   BatchCancelToken? cancelToken,
 }) => _guard('Uploading', endpoint, () async {
   _requirePath(targetDir);
   final items = await _walkLocal(localPaths);
   if (items.isEmpty) return 0;
+  // Every file and folder of the walk is checked before the first byte is sent.
+  if (checkSource != null) {
+    for (final item in items) {
+      await checkSource(item.localPath);
+    }
+  }
   final device = requireMpcDevice(endpoint);
   final files = items.where((i) => !i.isDirectory).toList();
   final meter = _Meter(
@@ -1171,6 +1178,7 @@ Future<int> downloadMpcEntriesToLocal({
   required String endpoint,
   required List<MpcFileEntry> entries,
   required String destinationDir,
+  Future<void> Function(String target)? checkTarget,
   MpcProgressCallback? onProgress,
   BatchCancelToken? cancelToken,
   bool requireComplete = false,
@@ -1237,6 +1245,12 @@ done
       throw CoreError(
         'Two of the selected files are named "${p.basename(item.local)}". Transfer them one at a time.',
       );
+    }
+  }
+  // Checked before anything is created, so a refused target leaves the computer untouched.
+  if (checkTarget != null) {
+    for (final target in [...localDirs, for (final item in localPlan) item.local]) {
+      await checkTarget(target);
     }
   }
   for (final dir in localDirs) {

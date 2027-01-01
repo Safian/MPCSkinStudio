@@ -121,6 +121,7 @@ Future<int> uploadLocalPathsToMpc({
   required String endpoint,
   required String targetDir,
   required List<String> localPaths,
+  Future<void> Function(String source)? checkSource,
   MpcProgressCallback? onProgress,
   BatchCancelToken? cancelToken,
 }) async => throw UnsupportedError(_unsupported);
@@ -145,6 +146,7 @@ Future<int> downloadMpcEntriesToLocal({
   required String endpoint,
   required List<MpcFileEntry> entries,
   required String destinationDir,
+  Future<void> Function(String target)? checkTarget,
   MpcProgressCallback? onProgress,
   BatchCancelToken? cancelToken,
   bool requireComplete = false,
