@@ -17,6 +17,12 @@ class UndoFolders {
 
   void markSaved(bool saved) {}
 
+  // A closed tab cannot be told apart from an open one, so nothing is recovered in the browser.
+  Future<void> noteUnsaved(String snapshot, String name) async {}
+  static Future<List<({String folder, String snapshot, String name})>> orphans(String root) async =>
+      const [];
+  static Future<void> discard(String folder) async {}
+
   /// Deletes the folders once their edits are saved, except the one that is opened next.
   Future<void> release({required bool saved, String? nextPath}) async {
     // Unsaved edits keep their snapshots; a later save of another project must not delete them.
