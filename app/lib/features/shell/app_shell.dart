@@ -31,6 +31,7 @@ import '../../remote/remote_tools_screen.dart';
 import '../../state/project_library_cubit.dart';
 import '../../state/ui_effect_cubit.dart';
 import '../../studio_theme.dart';
+import '../../widgets/app_menu.dart';
 import '../../widgets/onboarding_dialog.dart';
 import '../../widgets/studio_settings_dialog.dart';
 import '../../widgets/workspace_dialogs.dart' show StudioMark;
@@ -366,6 +367,7 @@ class _AppShellState extends ConsumerState<AppShell> {
             endpoint: endpoint,
             deviceTitle: _activeTitle,
             embedded: true,
+            active: _tab == ShellTab.files,
           )
         else
           _NoMpcEmptyState(
@@ -674,7 +676,8 @@ class _AppShellState extends ConsumerState<AppShell> {
 
     if (!isMacOs) return scaffold;
     final appearance = StudioAppearance.of(context);
-    return PlatformMenuBar(
+    return ScreenMenus(
+      base: true,
       menus: [
         PlatformMenu(
           label: 'TUISkinDeck',

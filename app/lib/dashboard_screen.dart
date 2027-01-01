@@ -34,6 +34,7 @@ import 'remote/remote_tools_screen.dart';
 import 'state/project_library_cubit.dart';
 import 'state/ui_effect_cubit.dart';
 import 'studio_theme.dart';
+import 'widgets/app_menu.dart';
 import 'widgets/onboarding_dialog.dart';
 import 'widgets/studio_chrome.dart';
 import 'widgets/studio_settings_dialog.dart';
@@ -659,7 +660,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     );
     if (!isMacOs) return scaffold;
     final appearance = StudioAppearance.of(context);
-    return PlatformMenuBar(
+    return ScreenMenus(
       menus: [
         PlatformMenu(
           label: 'TUISkinDeck',

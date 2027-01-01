@@ -216,8 +216,13 @@ class _LanDialog extends StatefulWidget {
 }
 
 class _LanDialogState extends State<_LanDialog> {
+  // A new device is not the one that is already connected, so its address starts empty then.
   late final _host = TextEditingController(
-    text: widget.prefill?.host ?? lastMpcAddress?.host ?? '',
+    text:
+        widget.prefill?.host ??
+        (sessions.any((s) => s.address.host == lastMpcAddress?.host && !s.device.isClosed)
+            ? ''
+            : lastMpcAddress?.host ?? ''),
   );
   late final _port = TextEditingController(
     text: (widget.prefill?.port ?? lastMpcAddress?.port)?.toString() ?? '22',
