@@ -47,6 +47,17 @@ planes() {
                 fallback_pid = pid
             }
         }
+        /crtc-pos=/ {
+            pos = $0
+            sub(/^.*crtc-pos=/, "", pos)
+            sub(/[[:space:]].*$/, "", pos)
+            if (match(pos, /\+[0-9]+\+[0-9]+$/)) {
+                xy = substr(pos, RSTART + 1, RLENGTH - 1)
+                split(xy, coords, "+")
+                pos_x[pid] = coords[1] + 0
+                pos_y[pid] = coords[2] + 0
+            }
+        }
         END {
             if (primary !~ /^[0-9]+$/) exit 1
             if ((overlay == "" || overlay + 0 == 0) && fallback_fb != "") {
@@ -57,7 +68,9 @@ planes() {
                 overlay = 0
                 overlay_pid = 0
             }
-            print primary, overlay, overlay_pid
+            ox = (overlay_pid in pos_x) ? pos_x[overlay_pid] : 0
+            oy = (overlay_pid in pos_y) ? pos_y[overlay_pid] : 0
+            print primary, overlay, overlay_pid, ox, oy
         }' "$1"
 }
 
@@ -77,16 +90,22 @@ capture() {
     primary_before=$1
     overlay_fb=$2
     active_overlay=$3
+    overlay_x=${4:-0}
+    overlay_y=${5:-0}
     test "$primary_before" -gt 0 || return 1
     /tmp/drmgrab "$card" >host 2>/dev/null || return 1
     if test "$overlay_fb" -gt 0 && test "$active_overlay" -gt 0; then
         if ! /tmp/pgrab "$card" "$active_overlay" >overlay 2>/dev/null || ! test -s overlay; then
             : >overlay
             overlay_fb=0
+            overlay_x=0
+            overlay_y=0
         fi
     else
         : >overlay
         overlay_fb=0
+        overlay_x=0
+        overlay_y=0
     fi
     after=$(planes "$state") || return 1
     set -- $after
@@ -106,7 +125,7 @@ capture() {
         read -r brightness <"$level" || brightness=-1
         break
     done
-    printf '%s %s %s %s\n' "$(wc -c <frame)" "$host_size" "$overlay_fb" "$brightness"
+    printf '%s %s %s %s %s %s\n' "$(wc -c <frame)" "$host_size" "$overlay_fb" "$brightness" "$overlay_x" "$overlay_y"
     cat frame
 }
 

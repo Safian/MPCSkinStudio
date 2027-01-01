@@ -45,10 +45,12 @@ class XlFrames {
       header.add(byte);
     }
     final fields = ascii.decode(header).split(' ').map(int.tryParse).toList();
-    if (fields.length != 4 || fields.contains(null)) {
+    if ((fields.length != 4 && fields.length != 6) || fields.contains(null)) {
       throw const CoreError('Invalid MPC screen frame header.');
     }
     final length = fields[0]!, hostSize = fields[1]!, overlayId = fields[2]!;
+    final overlayX = fields.length >= 6 ? fields[4]! : 0;
+    final overlayY = fields.length >= 6 ? fields[5]! : 0;
     if (length == 0 && hostSize == 0 && overlayId == 0) return null;
     if (length <= 0 ||
         length > 2 * _maxPlane ||
@@ -86,7 +88,13 @@ class XlFrames {
         : Uint8List.fromList(Uint8List.sublistView(bytes, hostSize));
     final rotate = key61Rotation;
     final pixels = await Isolate.run(
-      () => XlScreen.decode(host, overlay: overlayBytes, key61Rotation: rotate).pixels,
+      () => XlScreen.decode(
+        host,
+        overlay: overlayBytes,
+        key61Rotation: rotate,
+        overlayX: overlayX,
+        overlayY: overlayY,
+      ).pixels,
     );
     return XlScreen(pixels);
   }

@@ -12,16 +12,35 @@ class XlScreen {
   static const width = 1280, height = 800;
   final Uint8List pixels;
 
-  factory XlScreen.decode(Uint8List raw, {Uint8List? overlay, bool key61Rotation = false}) {
+  factory XlScreen.decode(
+    Uint8List raw, {
+    Uint8List? overlay,
+    bool key61Rotation = false,
+    int overlayX = 0,
+    int overlayY = 0,
+  }) {
     final host = _plane(raw);
     final over = overlay == null ? null : _plane(overlay, alpha: true);
     final out = Uint8List(width * height * 4);
     for (var y = 0; y < height; y++) {
       for (var x = 0; x < width; x++) {
-        final base = _pixelOffset(host, x, y, key61Rotation: key61Rotation);
-        final top = over == null ? 0 : _pixelOffset(over, x, y, key61Rotation: key61Rotation);
+        final px = host.landscape ? x : (key61Rotation ? y : (height - 1 - y));
+        final py = host.landscape ? y : (key61Rotation ? (width - 1 - x) : x);
+        final base = host.start + py * host.stride + px * 4;
         final dest = (y * width + x) * 4;
-        final alpha = overlay == null ? 0 : overlay[top + 3];
+
+        var alpha = 0;
+        var top = 0;
+        if (over != null &&
+            overlay != null &&
+            px >= overlayX &&
+            px < overlayX + over.w &&
+            py >= overlayY &&
+            py < overlayY + over.h) {
+          top = over.start + (py - overlayY) * over.stride + (px - overlayX) * 4;
+          alpha = overlay[top + 3];
+        }
+
         for (var c = 0; c < 3; c++) {
           final hostC = host.swapRb ? (2 - c) : c;
           final under = raw[base + hostC];
@@ -42,21 +61,7 @@ class XlScreen {
     return XlScreen(out);
   }
 
-  static int _pixelOffset(
-    ({int start, int stride, bool landscape, bool swapRb}) p,
-    int x,
-    int y, {
-    required bool key61Rotation,
-  }) {
-    if (p.landscape) {
-      return p.start + y * p.stride + x * 4;
-    }
-    final column = (key61Rotation ? y : (height - 1 - y)) * 4;
-    final srcX = key61Rotation ? (width - 1 - x) : x;
-    return p.start + srcX * p.stride + column;
-  }
-
-  static ({int start, int stride, bool landscape, bool swapRb}) _plane(
+  static ({int start, int stride, int w, int h, bool landscape, bool swapRb}) _plane(
     Uint8List raw, {
     bool alpha = false,
   }) {
@@ -66,28 +71,34 @@ class XlScreen {
     if (fields.length < 4) {
       throw CoreError('Unsupported MPC screen format (${fields.join(' ')}).');
     }
-    final isPortraitPanel = fields[0] == '800' && fields[1] == '1280';
-    final isLandscapePanel = fields[0] == '1280' && fields[1] == '800';
+    final w = int.tryParse(fields[0]);
+    final h = int.tryParse(fields[1]);
+    final stride = int.tryParse(fields[2]);
     final fmt = fields[3];
     final validFmt = alpha
         ? const {'AR24', 'AB24'}.contains(fmt)
         : const {'XR24', 'AR24', 'XB24', 'AB24'}.contains(fmt);
-    if ((!isPortraitPanel && !isLandscapePanel) || !validFmt) {
+    if (w == null || h == null || stride == null || !validFmt) {
       throw CoreError('Unsupported MPC screen format (${fields.take(4).join(' ')}).');
     }
-    final stride = int.tryParse(fields[2]);
+    final isPortraitPanel = w == 800 && h == 1280;
+    final isLandscapePanel = w == 1280 && h == 800;
+    if (!alpha && !isPortraitPanel && !isLandscapePanel) {
+      throw CoreError('Unsupported MPC screen format (${fields.take(4).join(' ')}).');
+    }
+    if (alpha && (w < 1 || w > 1280 || h < 1 || h > 1280)) {
+      throw CoreError('Unsupported MPC overlay size (${fields.take(4).join(' ')}).');
+    }
     final start = end + 1;
-    final rows = isLandscapePanel ? height : width;
-    final minStride = (isLandscapePanel ? width : height) * 4;
-    if (stride == null ||
-        stride < minStride ||
-        stride > 16384 ||
-        raw.length != start + rows * stride) {
+    final minStride = w * 4;
+    if (stride < minStride || stride > 16384 || raw.length != start + h * stride) {
       throw const CoreError('Incomplete XL screen.');
     }
     return (
       start: start,
       stride: stride,
+      w: w,
+      h: h,
       landscape: isLandscapePanel,
       swapRb: fmt == 'AB24' || fmt == 'XB24',
     );
