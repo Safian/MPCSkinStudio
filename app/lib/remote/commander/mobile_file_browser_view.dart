@@ -88,45 +88,49 @@ class _MobileFileBrowserViewState extends State<MobileFileBrowserView> {
     final showFab =
         remote_mpc.remoteMpcSupported && !anySelecting && !c.transferring && activePane.dir != null;
 
+    final hideSubAppBar = widget.embedded && dual;
+
     return Scaffold(
       backgroundColor: colours.surfaceContainerLow,
-      appBar: AppBar(
-        automaticallyImplyLeading: !widget.embedded,
-        toolbarHeight: tokens.toolbarHeightMobile,
-        titleSpacing: widget.embedded ? 10 : 0,
-        centerTitle: false,
-        title: _buildTopSelector(context, activePane, tokens),
-        actions: [
-          if (!dual && local_fs.localFsSupported) _buildMpcPhoneToggle(tokens),
-          IconButton(
-            tooltip: 'Search in folder & subfolders',
-            visualDensity: VisualDensity.compact,
-            padding: const EdgeInsets.symmetric(horizontal: 6),
-            constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-            onPressed: c.transferring ? null : widget.onShowSearchPopup,
-            icon: const Icon(Icons.search, size: 20),
-          ),
-          IconButton(
-            tooltip: 'Refresh',
-            visualDensity: VisualDensity.compact,
-            padding: const EdgeInsets.symmetric(horizontal: 6),
-            constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-            onPressed: c.transferring
-                ? null
-                : () {
-                    unawaited(c.refresh(c.mpc));
-                    if (dual) {
-                      unawaited(c.refresh(c.leftPane));
-                    } else if (!c.mpcActive) {
-                      unawaited(c.refresh(c.local));
-                    }
-                  },
-            icon: const Icon(Icons.refresh, size: 20),
-          ),
-          _buildOverflowMenu(activePane, tokens, dual: dual),
-          const SizedBox(width: 2),
-        ],
-      ),
+      appBar: hideSubAppBar
+          ? null
+          : AppBar(
+              automaticallyImplyLeading: !widget.embedded,
+              toolbarHeight: widget.embedded ? 36 : tokens.toolbarHeightMobile,
+              titleSpacing: widget.embedded ? 8 : 0,
+              centerTitle: false,
+              title: _buildTopSelector(context, activePane, tokens),
+              actions: [
+                if (!dual && local_fs.localFsSupported) _buildMpcPhoneToggle(tokens),
+                IconButton(
+                  tooltip: 'Search in folder & subfolders',
+                  visualDensity: VisualDensity.compact,
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                  onPressed: c.transferring ? null : widget.onShowSearchPopup,
+                  icon: const Icon(Icons.search, size: 19),
+                ),
+                IconButton(
+                  tooltip: 'Refresh',
+                  visualDensity: VisualDensity.compact,
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                  onPressed: c.transferring
+                      ? null
+                      : () {
+                          unawaited(c.refresh(c.mpc));
+                          if (dual) {
+                            unawaited(c.refresh(c.leftPane));
+                          } else if (!c.mpcActive) {
+                            unawaited(c.refresh(c.local));
+                          }
+                        },
+                  icon: const Icon(Icons.refresh, size: 19),
+                ),
+                _buildOverflowMenu(activePane, tokens, dual: dual),
+                const SizedBox(width: 2),
+              ],
+            ),
       floatingActionButton: showFab
           ? FloatingActionButton.small(
               tooltip: 'Add',
@@ -152,14 +156,14 @@ class _MobileFileBrowserViewState extends State<MobileFileBrowserView> {
                   Expanded(
                     child: dual
                         ? Padding(
-                            padding: const EdgeInsets.fromLTRB(6, 4, 6, 4),
+                            padding: const EdgeInsets.fromLTRB(4, 2, 4, 2),
                             child: Row(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
                                 Expanded(
                                   child: _buildDualPaneCard(context, c.leftPane, tokens),
                                 ),
-                                _buildLandscapeCenterButtons(tokens),
+                                const SizedBox(width: 6),
                                 Expanded(
                                   child: _buildDualPaneCard(context, c.mpc, tokens),
                                 ),
@@ -518,81 +522,41 @@ class _MobileFileBrowserViewState extends State<MobileFileBrowserView> {
                   ),
                 ),
               ),
-            ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildLandscapeCenterButtons(StudioTokens tokens) {
-    if (!c.leftIsLocal) {
-      final modeLabel = c.dragMoves ? 'Move' : 'Copy';
-      return Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 3),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            IconButton.filledTonal(
+            )
+          else if (widget.embedded) ...[
+            IconButton(
+              tooltip: 'Search in folder & subfolders',
               visualDensity: VisualDensity.compact,
-              tooltip: '$modeLabel selected to right MPC pane',
-              onPressed: c.transferring || c.mpc2.selectedEntries.isEmpty || c.mpc.dir == null
-                  ? null
-                  : () => unawaited(
-                      c.executeMpcMoveOrCopy(
-                        c.mpc2,
-                        c.mpc2.selectedEntries,
-                        c.mpc.dir!,
-                        move: c.dragMoves,
-                        refreshAlso: c.mpc,
-                      ),
-                    ),
-              icon: const Icon(Icons.arrow_forward, size: 16),
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
+              onPressed: c.transferring ? null : widget.onShowSearchPopup,
+              icon: const Icon(Icons.search, size: 17),
             ),
-            const SizedBox(height: 6),
-            IconButton.filledTonal(
+            IconButton(
+              tooltip: 'Refresh',
               visualDensity: VisualDensity.compact,
-              tooltip: '$modeLabel selected to left MPC pane',
-              onPressed: c.transferring || c.mpc.selectedEntries.isEmpty || c.mpc2.dir == null
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
+              onPressed: c.transferring
                   ? null
-                  : () => unawaited(
-                      c.executeMpcMoveOrCopy(
-                        c.mpc,
-                        c.mpc.selectedEntries,
-                        c.mpc2.dir!,
-                        move: c.dragMoves,
-                        refreshAlso: c.mpc2,
-                      ),
-                    ),
-              icon: const Icon(Icons.arrow_back, size: 16),
+                  : () {
+                      unawaited(c.refresh(c.mpc));
+                      unawaited(c.refresh(c.leftPane));
+                    },
+              icon: const Icon(Icons.refresh, size: 17),
+            ),
+            SizedBox(
+              width: 26,
+              height: 26,
+              child: _buildOverflowMenu(c.activePane, tokens, dual: true),
             ),
           ],
-        ),
-      );
-    }
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 3),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          IconButton.filledTonal(
-            visualDensity: VisualDensity.compact,
-            tooltip: 'Upload selected to MPC',
-            onPressed: c.transferring ? null : () => unawaited(c.uploadFromLocalPane()),
-            icon: const Icon(Icons.arrow_forward, size: 16),
-          ),
-          const SizedBox(height: 6),
-          IconButton.filledTonal(
-            visualDensity: VisualDensity.compact,
-            tooltip: 'Download selected to Phone',
-            onPressed: c.transferring ? null : () => unawaited(c.downloadSelected(isDual: true)),
-            icon: const Icon(Icons.arrow_back, size: 16),
-          ),
         ],
       ),
     );
   }
 
-  // -- Ultra-thin Breadcrumb Strip (~28px) -----------------------------------
+  // -- Ultra-thin Breadcrumb Strip (~24px) -----------------------------------
 
   Widget _buildBreadcrumbStrip(CommanderPane pane, StudioTokens tokens) {
     final visible = c.visible(pane);
@@ -604,17 +568,17 @@ class _MobileFileBrowserViewState extends State<MobileFileBrowserView> {
         : '${visible.length} ${visible.length == 1 ? 'item' : 'items'}';
 
     return Container(
-      height: 28,
+      height: 24,
       color: tokens.surface1,
-      padding: const EdgeInsets.symmetric(horizontal: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 2),
       child: Row(
         children: [
           IconButton(
             tooltip: 'Up one folder',
             padding: EdgeInsets.zero,
-            constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+            constraints: const BoxConstraints(minWidth: 24, minHeight: 24),
             onPressed: c.canGoUp(pane) && !c.transferring ? () => c.goUp(pane) : null,
-            icon: const Icon(Icons.arrow_upward, size: 15),
+            icon: const Icon(Icons.arrow_upward, size: 14),
           ),
           Expanded(child: _buildBreadcrumbs(pane, tokens)),
           if (pane.activeSearchLabel != null)
@@ -890,15 +854,15 @@ class _MobileFileBrowserViewState extends State<MobileFileBrowserView> {
             ),
           )
         : SizedBox(
-            width: 34,
-            height: 34,
+            width: 28,
+            height: 28,
             child: Center(
               child: _maybeDraggableIcon(
                 pane,
                 entry,
                 tokens,
                 dual: dual,
-                size: 22,
+                size: 20,
               ),
             ),
           );
@@ -925,13 +889,13 @@ class _MobileFileBrowserViewState extends State<MobileFileBrowserView> {
           : () => _enterSelectionMode(pane, selectPath: entry.remotePath),
       child: Container(
         color: bg,
-        padding: const EdgeInsets.fromLTRB(10, 8, 4, 8),
+        padding: const EdgeInsets.fromLTRB(8, 5, 2, 5),
         child: Row(
           children: [
             if (selecting)
               SizedBox(
-                width: 32,
-                height: 32,
+                width: 28,
+                height: 28,
                 child: Checkbox(
                   value: checked,
                   visualDensity: VisualDensity.compact,
@@ -947,7 +911,7 @@ class _MobileFileBrowserViewState extends State<MobileFileBrowserView> {
               )
             else
               leadingIcon,
-            const SizedBox(width: 8),
+            const SizedBox(width: 6),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
