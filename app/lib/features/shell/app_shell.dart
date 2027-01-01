@@ -25,12 +25,14 @@ import '../../mpc/mpc_remote_stub.dart'
     as remote_mpc;
 import '../../platform/platform_info.dart';
 import '../../platform/project_share.dart';
+import '../../mpc/mpc_plugin_guard.dart';
 import '../../projects.dart';
 import '../../remote/mpc_file_browser_screen.dart';
 import '../../remote/remote_tools_screen.dart';
 import '../../state/project_library_cubit.dart';
 import '../../state/ui_effect_cubit.dart';
 import '../../studio_theme.dart';
+import '../../widgets/mpc_stop_consent_dialog.dart';
 import '../../widgets/app_menu.dart';
 import '../../widgets/onboarding_dialog.dart';
 import '../../widgets/studio_settings_dialog.dart';
@@ -73,6 +75,7 @@ class _AppShellState extends ConsumerState<AppShell> {
     _tab = widget.initialTab;
     _activatedTabs.add(_tab);
     _registerDeckAgent();
+    mpcStopConsent = (_, folders) async => mounted && await showMpcStopConsent(context, folders);
     lan.lanStatus.addListener(_onLanChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -98,6 +101,7 @@ class _AppShellState extends ConsumerState<AppShell> {
   @override
   void dispose() {
     _unregisterDeckAgent();
+    mpcStopConsent = null;
     lan.lanStatus.removeListener(_onLanChanged);
     _stopSharedProjects?.call();
     super.dispose();
