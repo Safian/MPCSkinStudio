@@ -352,25 +352,26 @@ class _AppShellState extends ConsumerState<AppShell> {
         // Files and the later pages are built on the first visit.
         if (!_activatedTabs.contains(ShellTab.files))
           const SizedBox.shrink()
+        else if (endpoint != null)
+          MpcFileBrowserScreen(
+            key: ValueKey('files-$endpoint'),
+            endpoint: endpoint,
+            deviceTitle: _activeTitle,
+            embedded: true,
+            active: _tab == ShellTab.files,
+            headerActions: headerActions,
+          )
         else
           _page(
             ShellTab.files,
             headerActions,
-            endpoint != null
-                ? MpcFileBrowserScreen(
-                    key: ValueKey('files-$endpoint'),
-                    endpoint: endpoint,
-                    deviceTitle: _activeTitle,
-                    embedded: true,
-                    active: _tab == ShellTab.files,
-                  )
-                : _noMpc(
-                    icon: Icons.folder_outlined,
-                    title: 'Connect an MPC to browse files',
-                    subtitle:
-                        'Browse drives, move loops and samples, upload folders, and edit files '
-                        'with auto-save back to your MPC.',
-                  ),
+            _noMpc(
+              icon: Icons.folder_outlined,
+              title: 'Connect an MPC to browse files',
+              subtitle:
+                  'Browse drives, move loops and samples, upload folders, and edit files '
+                  'with auto-save back to your MPC.',
+            ),
           ),
         if (!_activatedTabs.contains(ShellTab.samples))
           const SizedBox.shrink()

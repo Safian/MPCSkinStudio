@@ -24,11 +24,15 @@ class MpcFileBrowserScreen extends StatefulWidget {
     this.deviceTitle,
     this.embedded = false,
     this.active = true,
+    this.headerActions = const [],
   });
 
   final String endpoint;
   final String? deviceTitle;
   final bool embedded;
+
+  /// The shell's own buttons, shown in this screen's page header.
+  final List<Widget> headerActions;
 
   /// False while the screen is kept alive in a hidden tab.
   final bool active;
@@ -283,12 +287,14 @@ class _MpcFileBrowserScreenState extends State<MpcFileBrowserScreen>
             focusNode: _focus,
             embedded: widget.embedded,
             active: widget.active,
+            headerActions: widget.headerActions,
             onShowSearchPopup: () => unawaited(_showSearchPopup()),
           );
         }
         return MobileFileBrowserView(
           controller: _controller,
           embedded: widget.embedded,
+          headerActions: widget.headerActions,
           onShowSearchPopup: () => unawaited(_showSearchPopup()),
         );
       },
