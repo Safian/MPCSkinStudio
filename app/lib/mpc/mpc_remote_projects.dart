@@ -25,7 +25,7 @@ import 'xl_remote_view.dart';
 
 export 'mpc_file_transport.dart'
     show
-        checkMpcOpenFile,
+        checkMpcOpenFiles,
         copyMpcEntries,
         createMpcDirectory,
         deleteMpcEntries,
