@@ -61,9 +61,10 @@ class _SampleBatchDialogState extends State<_SampleBatchDialog> {
   int _noteOctave = 3; // C3
   String _keyScale = ''; // '', 'major', or 'minor'
 
-  // Existing metadata from the sample (pre-filled like on MPC)
+  // Existing metadata + live auto-detect preview from the sample
   bool _loadingInfo = false;
   WavFormatInfo? _existingInfo;
+  WavAnalysisResult? _detectedAnalysis;
 
   // Execution state
   bool _running = false;
@@ -85,15 +86,20 @@ class _SampleBatchDialogState extends State<_SampleBatchDialog> {
 
   Future<void> _loadExistingMetadata() async {
     setState(() => _loadingInfo = true);
-    final info = await remote_mpc.inspectMpcWavInfo(widget.endpoint, widget.samples.first);
+    final result = await remote_mpc.analyzeMpcWav(widget.endpoint, widget.samples.first);
     if (!mounted) return;
     setState(() {
       _loadingInfo = false;
-      _existingInfo = info;
+      _existingInfo = result?.info;
+      _detectedAnalysis = result?.analysis;
+      final info = result?.info;
+      final analysis = result?.analysis;
       if (info != null) {
         if (info.bpm != null && info.bpm! > 0) {
           _bpmController.text = info.bpm!.toStringAsFixed(1);
           _autoDetectBpm = false;
+        } else if (analysis?.detectedBpm != null) {
+          _bpmController.text = analysis!.detectedBpm!.toStringAsFixed(1);
         }
         if (info.rootNote != null) {
           final clamped = info.rootNote!.clamp(0, 127);
@@ -106,6 +112,13 @@ class _SampleBatchDialogState extends State<_SampleBatchDialog> {
             _keyScale = 'major';
           }
           _autoDetectKey = false;
+        } else if (analysis?.suggestedMidiNote != null) {
+          final clamped = analysis!.suggestedMidiNote!.clamp(0, 127);
+          _notePitchClass = clamped % 12;
+          _noteOctave = ((clamped ~/ 12) - 2).clamp(-2, 8);
+          if (analysis.isMinor != null) {
+            _keyScale = analysis.isMinor! ? 'minor' : 'major';
+          }
         }
       }
     });
@@ -525,13 +538,32 @@ class _SampleBatchDialogState extends State<_SampleBatchDialog> {
           ),
         ),
         SizedBox(height: tokens.spaceLg),
-        if (_autoDetectBpm)
-          Text(
-            'Detects tempo automatically and saves it to the sample.',
-            textAlign: TextAlign.center,
-            style: tokens.body.copyWith(color: tokens.textSecondary),
-          )
-        else
+        if (_autoDetectBpm) ...[
+          if (_isSingleSample && _detectedAnalysis?.detectedBpm != null) ...[
+            Text(
+              '${_detectedAnalysis!.detectedBpm!.toStringAsFixed(1)} BPM',
+              textAlign: TextAlign.center,
+              style: tokens.heading.copyWith(
+                fontSize: 24,
+                color: tokens.accent,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+            SizedBox(height: tokens.spaceXs),
+            Text(
+              'Detected tempo — tap Do It to save, or switch to Manual to adjust.',
+              textAlign: TextAlign.center,
+              style: tokens.caption.copyWith(color: tokens.textSecondary),
+            ),
+          ] else
+            Text(
+              _loadingInfo
+                  ? 'Detecting tempo…'
+                  : 'Detects tempo automatically and saves it to the sample.',
+              textAlign: TextAlign.center,
+              style: tokens.body.copyWith(color: tokens.textSecondary),
+            ),
+        ] else ...[
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
@@ -568,6 +600,22 @@ class _SampleBatchDialogState extends State<_SampleBatchDialog> {
               ),
             ],
           ),
+          if (_isSingleSample && _detectedAnalysis?.detectedBpm != null) ...[
+            SizedBox(height: tokens.spaceMd),
+            Center(
+              child: ActionChip(
+                avatar: Icon(Icons.auto_awesome, size: 15, color: tokens.accent),
+                label: Text(
+                  'Use detected: ${_detectedAnalysis!.detectedBpm!.toStringAsFixed(1)} BPM',
+                  style: tokens.caption.copyWith(fontWeight: FontWeight.w600),
+                ),
+                onPressed: () => setState(() {
+                  _bpmController.text = _detectedAnalysis!.detectedBpm!.toStringAsFixed(1);
+                }),
+              ),
+            ),
+          ],
+        ],
       ],
     );
   }
@@ -592,13 +640,28 @@ class _SampleBatchDialogState extends State<_SampleBatchDialog> {
           ),
         ),
         SizedBox(height: tokens.spaceLg),
-        if (_autoDetectKey)
-          Text(
-            'Detects the root note automatically and saves it to the sample.',
-            textAlign: TextAlign.center,
-            style: tokens.body.copyWith(color: tokens.textSecondary),
-          )
-        else ...[
+        if (_autoDetectKey) ...[
+          if (_isSingleSample && _detectedAnalysis?.detectedKeyLabel != null) ...[
+            Text(
+              _detectedAnalysis!.detectedKeyLabel!,
+              textAlign: TextAlign.center,
+              style: tokens.heading.copyWith(fontSize: 24, color: tokens.accent),
+            ),
+            SizedBox(height: tokens.spaceXs),
+            Text(
+              'Detected key — tap Do It to save, or switch to Manual to adjust.',
+              textAlign: TextAlign.center,
+              style: tokens.caption.copyWith(color: tokens.textSecondary),
+            ),
+          ] else
+            Text(
+              _loadingInfo
+                  ? 'Detecting root note…'
+                  : 'Detects the root note automatically and saves it to the sample.',
+              textAlign: TextAlign.center,
+              style: tokens.body.copyWith(color: tokens.textSecondary),
+            ),
+        ] else ...[
           Text(
             _selectedNoteDisplay,
             textAlign: TextAlign.center,
@@ -651,6 +714,28 @@ class _SampleBatchDialogState extends State<_SampleBatchDialog> {
               ),
             ],
           ),
+          if (_isSingleSample &&
+              _detectedAnalysis?.suggestedMidiNote != null &&
+              _detectedAnalysis?.detectedKeyLabel != null) ...[
+            SizedBox(height: tokens.spaceMd),
+            Center(
+              child: ActionChip(
+                avatar: Icon(Icons.auto_awesome, size: 15, color: tokens.accent),
+                label: Text(
+                  'Use detected: ${_detectedAnalysis!.detectedKeyLabel!}',
+                  style: tokens.caption.copyWith(fontWeight: FontWeight.w600),
+                ),
+                onPressed: () => setState(() {
+                  final midi = _detectedAnalysis!.suggestedMidiNote!.clamp(0, 127);
+                  _notePitchClass = midi % 12;
+                  _noteOctave = ((midi ~/ 12) - 2).clamp(-2, 8);
+                  if (_detectedAnalysis!.isMinor != null) {
+                    _keyScale = _detectedAnalysis!.isMinor! ? 'minor' : 'major';
+                  }
+                }),
+              ),
+            ),
+          ],
         ],
       ],
     );

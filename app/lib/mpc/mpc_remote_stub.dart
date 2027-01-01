@@ -24,6 +24,11 @@ Future<List<MpcRemoteSample>> listProjectSamples(
 
 Future<WavFormatInfo?> inspectMpcWavInfo(String endpoint, MpcRemoteSample sample) async => null;
 
+Future<({WavFormatInfo info, WavAnalysisResult analysis})?> analyzeMpcWav(
+  String endpoint,
+  MpcRemoteSample sample,
+) async => null;
+
 Future<BatchRunProgress> batchProcessSamples({
   required String endpoint,
   required List<MpcRemoteSample> samples,

@@ -576,6 +576,22 @@ Future<String> prepareMpcPreviewFile({
 /// Best-effort read of an existing MPC WAV file's format, BPM, and Root Note
 /// metadata (reusing the preview cache so repeated opens are instant).
 Future<WavFormatInfo?> inspectMpcWavInfo(String endpoint, MpcRemoteSample sample) async {
+  final analyzed = await analyzeMpcWav(endpoint, sample);
+  return analyzed?.info;
+}
+
+({WavFormatInfo info, WavAnalysisResult analysis}) _parseAndAnalyzeWavBytes(Uint8List bytes) {
+  final wav = WavFile.parse(bytes);
+  final analysis = analyzeWavBytes(bytes);
+  return (info: wav.info, analysis: analysis);
+}
+
+/// Reads an MPC WAV file's existing metadata AND runs pure-Dart BPM/Key
+/// detection off the UI thread (reusing the preview cache when unchanged).
+Future<({WavFormatInfo info, WavAnalysisResult analysis})?> analyzeMpcWav(
+  String endpoint,
+  MpcRemoteSample sample,
+) async {
   const maxInspectBytes = 32 * 1024 * 1024;
   if (sample.sizeBytes > maxInspectBytes) return null;
   try {
@@ -591,7 +607,7 @@ Future<WavFormatInfo?> inspectMpcWavInfo(String endpoint, MpcRemoteSample sample
         );
     final localPath = await prepareMpcPreviewFile(endpoint: endpoint, entry: entry);
     final bytes = await File(localPath).readAsBytes();
-    return WavFile.parse(bytes).info;
+    return await compute(_parseAndAnalyzeWavBytes, bytes);
   } catch (_) {
     return null;
   }
