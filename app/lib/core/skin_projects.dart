@@ -19,18 +19,18 @@ import 'skin_document.dart';
 import 'skin_kit.dart';
 import 'skin_edits.dart' show nativeImageKeys;
 import 'skin_files.dart' as files;
+import 'skin_files.dart' show isIgnoredSkinPath;
 import 'skin_pages.dart';
 import 'skin_package.dart' show studioManifest, studioMaxBytes, studioMaxFiles, verifyStudioPackage;
 import 'skin_store.dart';
 import 'parameter_catalogue.dart';
 
+export 'skin_files.dart' show isIgnoredSkinPath;
+
 const skinByteLimit = 256 * 1024 * 1024;
 const skinFileLimit = 8192;
 const skinSearchDepth = 6;
 const _themeFile = 'theme.json';
-
-bool isIgnoredSkinPath(String relative) =>
-    relative.split('/').any((part) => part == '.DS_Store' || part == '__MACOSX' || part == '.git');
 
 String _slug(String name) {
   var slug = name

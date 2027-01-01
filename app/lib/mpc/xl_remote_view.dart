@@ -62,6 +62,7 @@ class _XlRemoteViewState extends State<XlRemoteView> {
   Offset? _lastTouchMarker;
   bool _sending = false;
   bool _framesPausedForTouch = false;
+  bool _decoding = false;
   bool _touchEnabled = true;
   bool _immersive = false;
   bool _loggedFirstFrame = false;
@@ -105,23 +106,35 @@ class _XlRemoteViewState extends State<XlRemoteView> {
       },
     );
     final capture = _capture!;
+    _decoding = false;
     capture.onData((frame) {
-      capture.pause();
+      _decoding = true;
+      _syncCapturePause();
       unawaited(
         _show(frame, generation).whenComplete(() {
-          if (!_framesPausedForTouch && identical(_capture, capture)) {
-            capture.resume();
-          }
+          if (!identical(_capture, capture)) return;
+          _decoding = false;
+          _syncCapturePause();
         }),
       );
     });
+  }
+
+  /// Frames wait while one is decoding and while the screen is touched. Both share one pause of
+  /// the subscription: pauses are counted, so two of them would need two resumes.
+  void _syncCapturePause() {
+    final capture = _capture;
+    if (capture == null) return;
+    final wanted = _decoding || _framesPausedForTouch;
+    if (wanted == capture.isPaused) return;
+    wanted ? capture.pause() : capture.resume();
   }
 
   void _pauseFramesForInteraction() {
     _resumeFramesTimer?.cancel();
     if (_framesPausedForTouch) return;
     _framesPausedForTouch = true;
-    _capture?.pause();
+    _syncCapturePause();
     _frameExpiry?.cancel();
   }
 
@@ -130,7 +143,7 @@ class _XlRemoteViewState extends State<XlRemoteView> {
     _resumeFramesTimer = Timer(const Duration(milliseconds: 180), () {
       if (!mounted || _press != null || _sending) return;
       _framesPausedForTouch = false;
-      _capture?.resume();
+      _syncCapturePause();
     });
   }
 

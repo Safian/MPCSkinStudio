@@ -27,7 +27,8 @@ def configure_ios_signing(root):
     if not project.is_file():
         return
     original = project.read_text(encoding="utf-8")
-    bundle = "org.synthyboy.synthyboySkinStudio"
+    # Existing runners keep the first bundle ID, so that app data stays; new ones get the second.
+    bundles = ("org.synthyboy.synthyboySkinStudio", "hu.safian.tuiskindeck")
     # Match the three Runner configurations by bundle ID. Keep signing choices
     # local to the app target so other projects still use their own identities.
     settings = re.compile(r"(\t{3}buildSettings = \{\n)(.*?)(^\t{3}\};)",
@@ -37,7 +38,8 @@ def configure_ios_signing(root):
     def sign_runner(match):
         nonlocal configured
         body = match[2]
-        if not re.search(rf'^\t{{4}}PRODUCT_BUNDLE_IDENTIFIER = "?{re.escape(bundle)}"?;$',
+        names = "|".join(map(re.escape, bundles))
+        if not re.search(rf'^\t{{4}}PRODUCT_BUNDLE_IDENTIFIER = "?(?:{names})"?;$',
                          body, re.MULTILINE):
             return match[0]
         configured += 1
