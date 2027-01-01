@@ -106,6 +106,10 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
       'open this skin',
       () async {
         await doc.openSkinProject(project);
+        // Opening reports failures on the document; the editor must not open on the old skin.
+        if (!identical(doc.activeProject, project)) {
+          throw BridgeException(doc.error ?? 'The project did not open.');
+        }
         if (incoming is PluginFiles && link is MpcProjectLink) {
           await doc.takeMpcSkin(incoming, expectedRevision: doc.inspection!['revision'] as String);
           await saveMpcLink(project['path'] as String, link);

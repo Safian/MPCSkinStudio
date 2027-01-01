@@ -28,6 +28,19 @@ const _resourceSuffixes = {
   '.webp',
 };
 
+const _ignoredNames = {'.DS_Store', '__MACOSX', '.git', '.gitignore', 'Thumbs.db', 'desktop.ini'};
+
+/// Files that a computer or a repository leaves next to a skin. They are not part of it: they are
+/// not imported, copied or hashed.
+bool isIgnoredSkinPath(String relative) {
+  final parts = relative.split('/');
+  final name = parts.last.toLowerCase();
+  return parts.any(_ignoredNames.contains) ||
+      parts.last.startsWith('._') ||
+      name.endsWith('.md') ||
+      name.endsWith('.txt');
+}
+
 /// A short-lived read view for a single inspection or projection. Reuse
 /// the exact document bytes hashed in this scan. Never cache across edits,
 /// since another editor can change a file without changing its size.
@@ -72,7 +85,10 @@ Future<String> revision(SkinStore store, String source) => _scan(store, storePat
 Future<String> _scan(SkinStore store, String root, _DocumentView? view) async {
   final files = await store.list(root);
   if (files.isEmpty) throw const CoreError('Unsafe or missing document directory');
-  final relative = [for (final file in files) storeRelative(root, file)]..sort(comparePathParts);
+  final relative = [
+    for (final file in files)
+      if (!isIgnoredSkinPath(storeRelative(root, file))) storeRelative(root, file),
+  ]..sort(comparePathParts);
   final digests = <String, List<int>>{};
   await forEachFile(relative, (name) async {
     final path = storeJoin(root, name);
@@ -158,7 +174,7 @@ Future<void> copyResources(
   final entries = <String, String>{};
   for (final file in await store.list(root)) {
     final relative = storeRelative(root, file);
-    if (excluded.contains(relative.split('/').first)) continue;
+    if (excluded.contains(relative.split('/').first) || isIgnoredSkinPath(relative)) continue;
     if (!_resourceSuffixes.contains(p.posix.extension(relative).toLowerCase())) {
       throw CoreError('unexpected skin resource: $file');
     }

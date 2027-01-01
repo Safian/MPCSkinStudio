@@ -151,8 +151,7 @@ extension DocumentProjects on StudioDocument {
       _commit(output, next);
       preview.clear();
       previewParameter = null;
-      _hidden.clear();
-      _locked.clear();
+      _forgetLayers();
       _timeline.recordEdit(output, next.$1['revision'] as String);
       StudioLog.info(
         'import',
@@ -278,8 +277,7 @@ extension DocumentProjects on StudioDocument {
     if (next.$1['revision'] != result['revision']) {
       throw const BridgeException('Page revision mismatch.');
     }
-    _hidden.clear();
-    _locked.clear();
+    _forgetLayers();
     await _refreshSkinCatalogue(output);
     _commit(output, next);
     _timeline.recordEdit(output, result['revision'] as String);

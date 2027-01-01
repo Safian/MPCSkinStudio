@@ -471,15 +471,21 @@ class _WorkspaceState extends ConsumerState<Workspace> with WidgetsBindingObserv
                             viewport: bounds,
                             onOpenAgent: _openAgent,
                             onMinimizeAgent: _minimizeAgent,
-                            contentBuilder: (content, phoneAgent) => _workspaceContent(
-                              doc,
-                              shell,
-                              layout,
-                              content,
-                              bounds,
-                              closeEditor,
-                              back,
-                              phoneAgent: phoneAgent,
+                            // The panels and the canvas read the document directly, so they
+                            // follow every change of it, selection included. The shell above
+                            // rebuilds only for the few values it selects.
+                            contentBuilder: (content, phoneAgent) => ListenableBuilder(
+                              listenable: doc,
+                              builder: (context, _) => _workspaceContent(
+                                doc,
+                                shell,
+                                layout,
+                                content,
+                                bounds,
+                                closeEditor,
+                                back,
+                                phoneAgent: phoneAgent,
+                              ),
                             ),
                           ),
                         ),
