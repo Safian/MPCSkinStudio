@@ -340,6 +340,9 @@ class StudioDocument extends ChangeNotifier {
       ),
   ];
   Future<void> jumpToHistory(int index) => _timeline.jumpTo(index);
+
+  @visibleForTesting
+  Future<void> limitHistory(int steps) => _timeline.prune(limit: steps);
   List<Json> get screens => (inspection?['screens'] as List? ?? []).cast<Json>();
   List<Json> get nodes => (projection?['nodes'] as List? ?? []).cast<Json>();
   Json? get selected {
@@ -369,6 +372,7 @@ class StudioDocument extends ChangeNotifier {
     try {
       if (activeProject != null) _undoFolders.markSaved(false);
       await action();
+      if (_timeline.entries.isNotEmpty) await _timeline.prune();
       if (_timeline.workspace != null) await _timeline.checkpoint();
       final savedBefore = _timeline.savedSource;
       await _timeline.autosave();

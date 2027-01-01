@@ -126,6 +126,25 @@ void main() {
     expect(document.nodes, hasLength(2));
   });
 
+  test('the oldest steps beyond the limit are forgotten', () async {
+    final document = StudioDocument(bridge);
+    addTearDown(document.dispose);
+    await document.open('input');
+    for (var i = 0; i < 3; i++) {
+      document.selectNode('root/0');
+      await document.removeSelected();
+    }
+    await document.limitHistory(2);
+    expect(document.historyEntries, hasLength(2));
+    expect(document.historyCursor, 1);
+    await document.undo();
+    expect(document.error, isNull);
+    expect(document.nodes, hasLength(2));
+    expect(document.canUndo, isFalse);
+    await document.redo();
+    expect(document.nodes, hasLength(1));
+  });
+
   test('locked layers above an inserted control keep their lock', () async {
     final doc = read('input');
     (controls(doc)[3]['componentData'] as Map)['name'] = 'Touch marker';
