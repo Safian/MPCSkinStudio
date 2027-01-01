@@ -402,68 +402,44 @@ class _AppShellState extends ConsumerState<AppShell> {
   }
 
   Widget _buildRemoteWorkspace(String endpoint) {
-    final tokens = context.studio;
     final showLiveScreen =
         _tab == ShellTab.remote && _remoteSubTab == _RemoteSubTab.liveScreen;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    return IndexedStack(
+      index: _remoteSubTab.index,
       children: [
-        Container(
-          padding: EdgeInsets.symmetric(
-            horizontal: tokens.spaceLg,
-            vertical: tokens.spaceSm,
-          ),
-          decoration: BoxDecoration(
-            color: tokens.surface1,
-            border: Border(bottom: BorderSide(color: tokens.borderSubtle)),
-          ),
-          child: Center(
-            child: SegmentedButton<_RemoteSubTab>(
-              segments: const [
-                ButtonSegment<_RemoteSubTab>(
-                  value: _RemoteSubTab.liveScreen,
-                  icon: Icon(Icons.monitor_outlined, size: 17),
-                  label: Text('Live Screen'),
-                ),
-                ButtonSegment<_RemoteSubTab>(
-                  value: _RemoteSubTab.samples,
-                  icon: Icon(Icons.graphic_eq, size: 17),
-                  label: Text('Samples & Projects'),
-                ),
-              ],
-              selected: {_remoteSubTab},
-              showSelectedIcon: false,
-              onSelectionChanged: (selection) {
-                if (selection.isEmpty) return;
-                setState(() => _remoteSubTab = selection.first);
-              },
-            ),
-          ),
-        ),
-        Expanded(
-          child: IndexedStack(
-            index: _remoteSubTab.index,
-            children: [
-              // Only keep live framebuffer stream active while visible.
-              if (showLiveScreen)
-                _SafeLiveScreenView(
-                  key: ValueKey('live-$endpoint'),
-                  endpoint: endpoint,
-                  onGoToDevices: () => _switchToTab(ShellTab.devices),
-                )
-              else
-                const SizedBox.shrink(),
-              RemoteToolsScreen(
-                key: ValueKey('samples-$endpoint'),
-                initialEndpoint: endpoint,
-                standalone: false,
-                embedded: true,
-              ),
-            ],
-          ),
+        // Only keep live framebuffer stream active while visible.
+        if (showLiveScreen)
+          _SafeLiveScreenView(
+            key: ValueKey('live-$endpoint'),
+            endpoint: endpoint,
+            onGoToDevices: () => _switchToTab(ShellTab.devices),
+          )
+        else
+          const SizedBox.shrink(),
+        RemoteToolsScreen(
+          key: ValueKey('samples-$endpoint'),
+          initialEndpoint: endpoint,
+          standalone: false,
+          embedded: true,
         ),
       ],
+    );
+  }
+
+  Widget _buildRemoteModeToggleIcon(StudioTokens tokens) {
+    final onSamples = _remoteSubTab == _RemoteSubTab.samples;
+    return IconButton(
+      tooltip: onSamples ? 'Switch to Live Screen' : 'Switch to Samples & Projects',
+      onPressed: () => setState(() {
+        _remoteSubTab =
+            onSamples ? _RemoteSubTab.liveScreen : _RemoteSubTab.samples;
+      }),
+      icon: Icon(
+        onSamples ? Icons.monitor_outlined : Icons.graphic_eq,
+        size: 20,
+        color: onSamples ? tokens.accent : null,
+      ),
     );
   }
 
@@ -471,7 +447,9 @@ class _AppShellState extends ConsumerState<AppShell> {
   Widget build(BuildContext context) {
     final tokens = context.studio;
     final colours = Theme.of(context).colorScheme;
-    final width = MediaQuery.sizeOf(context).width;
+    final size = MediaQuery.sizeOf(context);
+    final width = size.width;
+    final compactHeight = size.height < 500;
     final wide = width >= 720;
 
     final Widget scaffold;
@@ -483,11 +461,14 @@ class _AppShellState extends ConsumerState<AppShell> {
             children: [
               NavigationRail(
                 backgroundColor: tokens.surface1,
+                minWidth: compactHeight ? 52 : 72,
                 selectedIndex: _tab.index,
-                labelType: NavigationRailLabelType.all,
+                labelType: compactHeight
+                    ? NavigationRailLabelType.none
+                    : NavigationRailLabelType.all,
                 onDestinationSelected: (index) => _switchToTab(ShellTab.values[index]),
                 leading: Padding(
-                  padding: const EdgeInsets.only(top: 8, bottom: 12),
+                  padding: EdgeInsets.only(top: compactHeight ? 4 : 8, bottom: compactHeight ? 4 : 12),
                   child: Tooltip(
                     message: 'TUISkinDeck',
                     child: StudioMark(),
@@ -554,8 +535,8 @@ class _AppShellState extends ConsumerState<AppShell> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Container(
-                      height: 52,
-                      padding: const EdgeInsets.symmetric(horizontal: 20),
+                      height: compactHeight ? 40 : 52,
+                      padding: EdgeInsets.symmetric(horizontal: compactHeight ? 12 : 20),
                       decoration: BoxDecoration(
                         color: tokens.surface1,
                         border: Border(bottom: BorderSide(color: tokens.borderSubtle)),
@@ -563,12 +544,19 @@ class _AppShellState extends ConsumerState<AppShell> {
                       child: Row(
                         children: [
                           Text(
-                            _tab == ShellTab.devices ? 'TUISkinDeck' : _tabTitle(_tab),
-                            style: tokens.heading,
+                            _tab == ShellTab.devices
+                                ? 'TUISkinDeck'
+                                : (_tab == ShellTab.remote &&
+                                        _remoteSubTab == _RemoteSubTab.samples
+                                    ? 'Samples & Projects'
+                                    : _tabTitle(_tab)),
+                            style: compactHeight ? tokens.title : tokens.heading,
                           ),
                           const Spacer(),
+                          if (_tab == ShellTab.remote && _activeEndpoint != null)
+                            _buildRemoteModeToggleIcon(tokens),
                           IconButton(
-                            tooltip: 'Deck Agent — voice & AI commands',
+                            tooltip: 'Assistant — voice & AI commands',
                             onPressed: () => unawaited(showDeckAgentSheet(context)),
                             icon: Icon(Icons.auto_awesome, size: 20, color: tokens.accent),
                           ),
@@ -581,7 +569,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                             ),
                           if (lan.lanAvailable) ...[
                             const SizedBox(width: 4),
-                            _buildActiveDevicePill(compact: false),
+                            _buildActiveDevicePill(compact: compactHeight),
                           ],
                         ],
                       ),
@@ -614,8 +602,10 @@ class _AppShellState extends ConsumerState<AppShell> {
             ],
           ),
           actions: [
+            if (_tab == ShellTab.remote && _activeEndpoint != null)
+              _buildRemoteModeToggleIcon(tokens),
             IconButton(
-              tooltip: 'Deck Agent — voice & AI commands',
+              tooltip: 'Assistant — voice & AI commands',
               onPressed: () => unawaited(showDeckAgentSheet(context)),
               icon: Icon(Icons.auto_awesome, size: 20, color: tokens.accent),
             ),

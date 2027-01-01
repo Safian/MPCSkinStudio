@@ -411,8 +411,9 @@ class _XlRemoteViewState extends State<XlRemoteView> {
   @override
   Widget build(BuildContext context) {
     final landscape = MediaQuery.orientationOf(context) == Orientation.landscape;
-    final fullscreen = landscape && _touchEnabled;
-    _syncSystemUi(fullscreen);
+    final canPop = Navigator.of(context).canPop();
+    final fullscreen = (landscape && _touchEnabled) || !canPop;
+    _syncSystemUi(landscape && _touchEnabled);
 
     final screenContent = Center(
       child: _image == null
@@ -499,21 +500,22 @@ class _XlRemoteViewState extends State<XlRemoteView> {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
+                      if (canPop)
+                        IconButton(
+                          tooltip: 'Back',
+                          color: Colors.white70,
+                          iconSize: 20,
+                          visualDensity: VisualDensity.compact,
+                          onPressed: () => Navigator.of(context).maybePop(),
+                          icon: const Icon(Icons.arrow_back),
+                        ),
                       IconButton(
-                        tooltip: 'Back',
-                        color: Colors.white70,
+                        tooltip: _touchEnabled ? 'Touch on (tap to disable)' : 'View only (tap to enable touch)',
+                        color: _touchEnabled ? Colors.white : Colors.white54,
                         iconSize: 20,
                         visualDensity: VisualDensity.compact,
-                        onPressed: () => Navigator.of(context).maybePop(),
-                        icon: const Icon(Icons.arrow_back),
-                      ),
-                      IconButton(
-                        tooltip: 'View only (exit fullscreen)',
-                        color: Colors.white70,
-                        iconSize: 20,
-                        visualDensity: VisualDensity.compact,
-                        onPressed: () => setState(() => _touchEnabled = false),
-                        icon: const Icon(Icons.touch_app),
+                        onPressed: () => setState(() => _touchEnabled = !_touchEnabled),
+                        icon: Icon(_touchEnabled ? Icons.touch_app : Icons.touch_app_outlined),
                       ),
                       IconButton(
                         tooltip: 'Save screenshot (PNG)',
