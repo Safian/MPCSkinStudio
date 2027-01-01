@@ -34,7 +34,10 @@ const maxStripPixels = 24000000;
 /// Textured decoration of all pages together, as canvas pixels: twelve full screens.
 const maxDecorationPixels = 12 * 1280 * 628;
 
-const _looks = {'knob': 'knurled-aluminium', 'key': 'lamp-key'};
+const _looks = {
+  'knob': {'knurled-aluminium', 'black-skirt', 'arc-collar', 'white-pot'},
+  'key': {'lamp-key', 'lamp-square', 'toggle'},
+};
 
 double _num(Object? value) => (value as num).toDouble();
 
@@ -61,12 +64,20 @@ class SceneElement {
     return SceneRect(_num(r[0]), _num(r[1]), _num(r[2]), _num(r[3]));
   }
 
+  /// Where a knob's caption is printed, above the knob.
+  SceneRect get labelBounds {
+    final (x, y) = center;
+    final k = number('size') / 104;
+    final width = string('label').length * 11.0;
+    return SceneRect(x - width / 2, y - 59 * k - 8, width, 16);
+  }
+
   /// The area the element occupies, for selection, pointing and overlap review.
   SceneRect get bounds {
     switch (kind) {
-      case 'plate' || 'slots' || 'section' || 'vu' || 'key':
+      case 'plate' || 'slots' || 'section' || 'display' || 'grille' || 'vu' || 'key':
         return rect;
-      case 'screw' || 'roller' || 'reel':
+      case 'screw' || 'roller' || 'reel' || 'led':
         final (x, y) = center;
         final r = number('radius', 6);
         return SceneRect(x - r, y - r, 2 * r, 2 * r);
@@ -176,7 +187,7 @@ class Scene {
           throw CoreError('Duplicate or reserved element id: ${element.id}');
         }
         final look = _looks[element.kind];
-        if (look != null && element.data['look'] != look) {
+        if (look != null && !look.contains(element.data['look'])) {
           throw CoreError('${element.id}: style $styleName is not a ${element.kind} style');
         }
         final parameter = element.data['param'] as String?;
@@ -249,7 +260,7 @@ class Scene {
     var pixels = 0.0;
     for (final page in pages) {
       for (final e in page.elements) {
-        if (const {'plate', 'vu', 'roller'}.contains(e.kind)) {
+        if (const {'plate', 'display', 'grille', 'vu', 'roller'}.contains(e.kind)) {
           pixels += e.bounds.width * e.bounds.height;
         }
       }
@@ -321,6 +332,14 @@ class Scene {
         }
         if (element.isControl && math.min(b.width, b.height) < 44) {
           findings.add('${element.id} is too small to touch reliably');
+        }
+      }
+      for (final knob in controls.where((e) => e.kind == 'knob')) {
+        final label = knob.labelBounds;
+        for (final e in page.elements) {
+          if (const {'screw', 'led', 'text'}.contains(e.kind) && e.bounds.overlaps(label)) {
+            findings.add('${e.id} covers the label of ${knob.id}');
+          }
         }
       }
       for (var i = 0; i < controls.length; i++) {

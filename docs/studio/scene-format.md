@@ -16,13 +16,19 @@ A scene describes a generated skin: which parts sit where, what they are made of
 | `screw`, `roller` | `center`, `radius` | background |
 | `text` | `center`, `text`, `size`, `color`, `tracking` | background |
 | `tape` | `points`, `width` | background |
+| `display` | `rect`, `radius`, `text`, `color`, `arrow` | background: selector face, readout or an area the plugin draws |
+| `grille`, `led` | `rect` or `center`, `radius`, `color` | background |
 | `slots`, `section` | `rect`, `count` or `text` | background |
 | `knob` | `center`, `style`, `param`, `label`, `qlink` | film strip and value label |
 | `key` | `rect`, `style`, `param`, `label`, `radio` | button |
 | `vu` | `rect` (234 × 156), `label`, `param` | background and needle film strip |
 | `reel` | `center`, `radius`, `tapeRadius`, `param` | film strip |
 
-Materials: `wood.walnut`, `paint.olive-hammer`, `paint.black`, `metal.champagne`, `metal.gunmetal`, `solid.dark`.
+Materials: `wood.walnut`, `paint.olive-hammer`, `paint.black`, `paint.cream`, `paint.red`, `metal.champagne`,
+`metal.gunmetal`, `metal.brushed`, `metal.navy`, `solid.dark`.
+
+Looks, set in `styles`: knobs `knurled-aluminium`, `black-skirt`, `arc-collar` (arc in the style `color`),
+`white-pot`; keys `lamp-key`, `lamp-square`, `toggle`. `readout` frames a knob's value text.
 
 ## Rules
 

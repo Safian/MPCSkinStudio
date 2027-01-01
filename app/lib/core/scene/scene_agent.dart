@@ -82,10 +82,14 @@ class SceneProposal {
   final List<String> findings;
 }
 
+// Without a named archetype the three variants come out as recolours of one flat panel.
 const _directions = [
-  'Stay closest to the most natural reading of the request.',
-  'Take a clearly different material and colour direction that still fits the request.',
-  'Take a clearly different layout: change what is the centrepiece and how controls are grouped.',
+  'Build it as a studio rack or desk unit: brushed or painted metal faceplate, black control deck, '
+      'lamp keys, nameplate, screws.',
+  'Build it as a desktop instrument such as a receiver or field unit: enamel body, dark display windows, '
+      'speaker grille, knobs in collars, LEDs, coloured trim.',
+  'Build it as a pedal or compact box: anodized or painted enclosure, white pots, metal bat switches, '
+      'LEDs, framed control groups.',
 ];
 
 class SceneAgent {
@@ -125,6 +129,12 @@ $example
 Rules:
 - Compose an original design. Reference pictures give style, proportion and layout only; never copy artwork,
   brand names or logos.
+- The screen is a photograph of one physical device, never a flat software panel: a body that fills the
+  canvas, raised or recessed parts on it, and an identity (name, model line, lamp) that belongs to it.
+- Selectors, value readouts and areas the plugin draws (curves, spectra) are `display` elements set into
+  the body. Set `readout` on knob styles when the body is light or busy.
+- Use depth and hardware detail where space is free: grille, LEDs, screws, printed section lines,
+  coloured trim. No bare rectangle larger than a control group.
 - Canvas 1280 x 628. Controls never overlap each other, their labels or their value texts. A knob needs about
   132 px of width and its label sits 59 px above its centre, its value text 52 px below it (for size 104).
 - Text of 11 px or more, controls of 44 px or more, strong contrast. Leave no large dead areas.

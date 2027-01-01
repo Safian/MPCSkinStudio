@@ -132,6 +132,24 @@ Future<ui.Image> material(String name, int width, int height, int scale, SceneRa
         1.18,
         .82,
       );
+    case 'metal.brushed' || 'metal.navy':
+      return surface(
+        width,
+        height,
+        name == 'metal.brushed' ? 0xffc2c3c1 : 0xff213a6e,
+        grain(random, width, height, name == 'metal.brushed' ? 17 : 8, cellX: 40),
+        1.14,
+        .76,
+      );
+    case 'paint.cream' || 'paint.red':
+      return surface(
+        width,
+        height,
+        name == 'paint.cream' ? 0xffd9d2bd : 0xff9c3a2d,
+        grain(random, width, height, 4, cellX: 1.5 * scale, cellY: 1.5 * scale),
+        1.08,
+        .86,
+      );
     case 'solid.dark':
       return shade(width, height, (_, _) => (40, 36, 30));
   }

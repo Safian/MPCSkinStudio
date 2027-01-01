@@ -105,7 +105,13 @@ Future<Map<String, Uint8List>> renderScene(Scene scene) async {
           final name = knobImage(e);
           if (files.containsKey(name)) continue;
           final size = e.number('size').round(), frames = e.number('frames').round();
-          final painter = await knobPainter(size.toDouble(), frames, accent, name);
+          final painter = await knobPainter(
+            size.toDouble(),
+            frames,
+            e.data['color'] == null ? accent : ui.Color(scene.colour(e.string('color'))),
+            name,
+            e.string('look'),
+          );
           files[name] = await _strip(size, size, frames, painter);
         case 'reel':
           final radius = e.number('radius').round();
@@ -119,7 +125,7 @@ Future<Map<String, Uint8List>> renderScene(Scene scene) async {
             needlePainter,
           );
         case 'key':
-          final painter = await keyPainter(e, accent);
+          final painter = await keyPainter(e, accent, ui.Color(scene.role('ink', 0xffe9e0c8)));
           final width = e.rect.width.round(), height = e.rect.height.round();
           for (final on in [false, true]) {
             files[keyImage(e, on)] = await _strip(

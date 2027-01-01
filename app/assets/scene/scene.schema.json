@@ -54,7 +54,12 @@
      "look": {
       "enum": [
        "knurled-aluminium",
-       "lamp-key"
+       "black-skirt",
+       "arc-collar",
+       "white-pot",
+       "lamp-key",
+       "lamp-square",
+       "toggle"
       ]
      },
      "size": {
@@ -68,6 +73,13 @@
       "maximum": 128
      },
      "valueText": {
+      "type": "boolean"
+     },
+     "color": {
+      "type": "string",
+      "pattern": "^(#[0-9a-fA-F]{6}|\\$[A-Za-z]+)$"
+     },
+     "readout": {
       "type": "boolean"
      }
     },
@@ -175,7 +187,11 @@
             "paint.black",
             "metal.champagne",
             "metal.gunmetal",
-            "solid.dark"
+            "solid.dark",
+            "metal.brushed",
+            "metal.navy",
+            "paint.cream",
+            "paint.red"
            ]
           },
           "radius": {
@@ -401,6 +417,154 @@
           "kind",
           "rect",
           "count"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "id": {
+           "type": "string",
+           "pattern": "^[A-Za-z0-9-]{1,32}$"
+          },
+          "kind": {
+           "const": "display"
+          },
+          "rect": {
+           "type": "array",
+           "items": [
+            {
+             "type": "number",
+             "minimum": -1280,
+             "maximum": 2560
+            },
+            {
+             "type": "number",
+             "minimum": -1280,
+             "maximum": 2560
+            },
+            {
+             "type": "number",
+             "minimum": 1,
+             "maximum": 1280
+            },
+            {
+             "type": "number",
+             "minimum": 1,
+             "maximum": 1280
+            }
+           ],
+           "minItems": 4,
+           "maxItems": 4
+          },
+          "radius": {
+           "type": "number",
+           "minimum": 0,
+           "maximum": 64
+          },
+          "text": {
+           "type": "string",
+           "maxLength": 80
+          },
+          "color": {
+           "type": "string",
+           "pattern": "^(#[0-9a-fA-F]{6}|\\$[A-Za-z]+)$"
+          },
+          "arrow": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "id",
+          "kind",
+          "rect"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "id": {
+           "type": "string",
+           "pattern": "^[A-Za-z0-9-]{1,32}$"
+          },
+          "kind": {
+           "const": "grille"
+          },
+          "rect": {
+           "type": "array",
+           "items": [
+            {
+             "type": "number",
+             "minimum": -1280,
+             "maximum": 2560
+            },
+            {
+             "type": "number",
+             "minimum": -1280,
+             "maximum": 2560
+            },
+            {
+             "type": "number",
+             "minimum": 1,
+             "maximum": 1280
+            },
+            {
+             "type": "number",
+             "minimum": 1,
+             "maximum": 1280
+            }
+           ],
+           "minItems": 4,
+           "maxItems": 4
+          },
+          "radius": {
+           "type": "number",
+           "minimum": 0,
+           "maximum": 64
+          }
+         },
+         "required": [
+          "id",
+          "kind",
+          "rect"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "id": {
+           "type": "string",
+           "pattern": "^[A-Za-z0-9-]{1,32}$"
+          },
+          "kind": {
+           "const": "led"
+          },
+          "center": {
+           "type": "array",
+           "items": {
+            "type": "number",
+            "minimum": -1280,
+            "maximum": 2560
+           },
+           "minItems": 2,
+           "maxItems": 2
+          },
+          "radius": {
+           "type": "number",
+           "minimum": 3,
+           "maximum": 64
+          },
+          "color": {
+           "type": "string",
+           "pattern": "^(#[0-9a-fA-F]{6}|\\$[A-Za-z]+)$"
+          }
+         },
+         "required": [
+          "id",
+          "kind",
+          "center"
          ],
          "additionalProperties": false
         },

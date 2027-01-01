@@ -152,7 +152,8 @@ void sceneText(
     p.dispose();
   }
 
-  if (engraved) draw(_black(170), 1);
+  // Light ink is cut into a dark surface, dark ink into a light one.
+  if (engraved) draw(color.computeLuminance() > .2 ? _black(170) : const ui.Color(0x80ffffff), 1);
   draw(color, 0);
 }
 
@@ -210,6 +211,108 @@ Future<void> _vuFace(ui.Canvas canvas, SceneElement e, SceneRandom random) async
   }
   sceneText(canvas, 'VU', px, face.bottom - 44, 22, dark);
   sceneText(canvas, e.string('label'), px, face.bottom - 20, 12, _rgb(70, 52, 30));
+}
+
+/// A recessed glass window: a selector face, a value readout or the area a plugin draws itself.
+void _display(ui.Canvas canvas, ui.Rect box, double radius) {
+  final bezel = box.height < 60 ? 3.0 : 7.0;
+  final outer = ui.RRect.fromRectAndRadius(box, ui.Radius.circular(radius));
+  final inner = ui.RRect.fromRectAndRadius(
+    box.deflate(bezel),
+    ui.Radius.circular(math.max(2, radius - bezel)),
+  );
+  canvas.drawRRect(
+    outer,
+    ui.Paint()
+      ..shader = ui.Gradient.linear(
+        box.topCenter,
+        box.bottomCenter,
+        [_rgb(12, 12, 11), _rgb(76, 76, 72), _rgb(190, 188, 180)],
+        [0, .8, 1],
+      ),
+  );
+  canvas.drawRRect(inner, _fill(_rgb(9, 13, 12)));
+  canvas.save();
+  canvas.clipRRect(inner);
+  canvas.drawRect(
+    ui.Rect.fromLTWH(box.left, box.top, box.width, bezel + 7),
+    _fill(_black(170), 4),
+  );
+  canvas.drawPath(
+    ui.Path()..addPolygon([
+      box.topLeft,
+      ui.Offset(box.left + box.width * .55, box.top),
+      ui.Offset(box.left, box.top + box.height * .55),
+    ], true),
+    _fill(const ui.Color(0x0cffffff)),
+  );
+  canvas.restore();
+}
+
+/// A perforated speaker cover.
+void _grille(ui.Canvas canvas, ui.Rect box, double radius) {
+  final shape = ui.RRect.fromRectAndRadius(box, ui.Radius.circular(radius));
+  canvas.drawRRect(
+    shape,
+    ui.Paint()
+      ..shader = ui.Gradient.linear(box.topLeft, box.bottomRight, [
+        _rgb(188, 184, 172),
+        _rgb(112, 108, 98),
+      ]),
+  );
+  canvas.save();
+  canvas.clipRRect(shape.deflate(4));
+  const pitch = 10.0, row = pitch * .866;
+  for (var j = 0; box.top + j * row < box.bottom + row; j++) {
+    for (var i = 0; box.left + i * pitch < box.right + pitch; i++) {
+      final hole = ui.Offset(box.left + i * pitch + (j.isOdd ? pitch / 2 : 0), box.top + j * row);
+      canvas.drawCircle(hole.translate(0, 1), 3.1, _fill(const ui.Color(0x90ffffff)));
+      canvas.drawCircle(hole, 3.1, _fill(_rgb(22, 21, 19)));
+    }
+  }
+  canvas.restore();
+  canvas.drawRRect(shape, _stroke(_black(150), 2));
+}
+
+void _led(ui.Canvas canvas, double x, double y, double r, ui.Color color) {
+  canvas.drawCircle(ui.Offset(x, y), r * 2.1, _fill(color.withAlpha(90), r));
+  canvas.drawCircle(ui.Offset(x, y), r + 2.5, _fill(_rgb(40, 38, 34)));
+  _dome(canvas, x, y, r, ui.Color.lerp(color, _rgb(255, 255, 255), .65)!, color, const ui.Offset(.35, .3));
+}
+
+/// The printed scale or collar around a knob, drawn for a 104 px knob centred on ([x], [y]).
+Future<void> _knobSurround(
+  ui.Canvas canvas,
+  SceneElement e,
+  double x,
+  double y,
+  double k,
+  ui.Color mark,
+  SceneRandom random,
+) async {
+  switch (e.string('look')) {
+    case 'arc-collar':
+      sceneShadow(canvas, _circle(x, y, 50 * k), 50 * k, offset: const ui.Offset(0, 4), blur: 5);
+      final metal = await turnedMetal((100 * k * _scale).round(), 178, 66, -.7, random);
+      _disc(canvas, metal, x, y, 50 * k);
+      metal.dispose();
+      canvas.drawCircle(ui.Offset(x, y), 47 * k, _fill(_rgb(34, 33, 30)));
+    case 'white-pot':
+      for (var i = 0; i <= 10; i++) {
+        canvas.drawCircle(_polar(x, y, _radians(135 + 27.0 * i), 47 * k), i % 5 == 0 ? 2.4 : 1.5, _fill(mark));
+      }
+    default:
+      final skirt = e.string('look') == 'black-skirt';
+      for (var i = 0; i <= 10; i++) {
+        final a = _radians(135 + 27.0 * i);
+        final outer = (i % 5 == 0 ? 51 : 48) * k;
+        canvas.drawLine(
+          _polar(x, y, a, 45 * k),
+          _polar(x, y, a, outer),
+          _stroke(mark, skirt && i % 5 == 0 ? 2.4 : 1.4),
+        );
+      }
+  }
 }
 
 /// Draws the part of [e] that never moves.
@@ -308,21 +411,63 @@ Future<void> drawDecoration(ui.Canvas canvas, Scene scene, SceneElement e) async
       await _vuFace(canvas, e, random);
     case 'knob':
       final (x, y) = e.center;
-      final k = e.number('size') / 104;
-      for (var i = 0; i <= 10; i++) {
-        final a = _radians(135 + 27.0 * i);
-        final outer = (i % 5 == 0 ? 51 : 49) * k;
-        canvas.drawLine(_polar(x, y, a, 46 * k), _polar(x, y, a, outer), _stroke(dim, 1.4));
-      }
+      final size = e.number('size'), k = size / 104;
+      await _knobSurround(canvas, e, x, y, k, dim, random);
       sceneText(canvas, e.string('label'), x, y - 59 * k, 15, ink, engraved: true, tracking: 1.6);
+      if (e.data['readout'] == true && e.data['valueText'] == true) {
+        _display(
+          canvas,
+          ui.Rect.fromCenter(center: ui.Offset(x, y + size / 2 + 5), width: 88, height: 28),
+          6,
+        );
+      }
+    case 'display':
+      final r = e.rect;
+      final box = ui.Rect.fromLTWH(r.x, r.y, r.width, r.height);
+      _display(canvas, box, e.number('radius', 8));
+      final color = ui.Color(
+        e.data['color'] == null ? scene.role('accent', 0xffffaa3c) : scene.colour(e.string('color')),
+      );
+      final arrow = e.data['arrow'] == true;
+      if (e.data['text'] != null) {
+        sceneText(
+          canvas,
+          e.string('text'),
+          box.center.dx - (arrow ? 8 : 0),
+          box.center.dy - 1,
+          math.min(19, box.height * .48),
+          color,
+        );
+      }
+      if (arrow) {
+        final tip = ui.Offset(box.right - 18, box.center.dy + 4);
+        canvas.drawPath(
+          ui.Path()..addPolygon([tip.translate(-7, -7), tip, tip.translate(7, -7)], false),
+          _stroke(color, 2.4),
+        );
+      }
+    case 'grille':
+      final r = e.rect;
+      _grille(canvas, ui.Rect.fromLTWH(r.x, r.y, r.width, r.height), e.number('radius', 12));
+    case 'led':
+      final (x, y) = e.center;
+      final color = e.data['color'] == null ? scene.role('accent', 0xffffaa3c) : scene.colour(e.string('color'));
+      _led(canvas, x, y, e.number('radius', 6), ui.Color(color));
   }
 }
 
 typedef FramePainter = void Function(ui.Canvas canvas, int frame);
 
 /// Draws one knob position in a square of [size] pixels. Knobs are designed at 104 px.
-Future<FramePainter> knobPainter(double size, int frames, ui.Color accent, String seed) async {
+Future<FramePainter> knobPainter(
+  double size,
+  int frames,
+  ui.Color accent,
+  String seed, [
+  String look = 'knurled-aluminium',
+]) async {
   final random = SceneRandom(seed);
+  if (look != 'knurled-aluminium') return _plainKnob(look, size, frames, accent, random);
   final cap = await turnedMetal(54 * _scale, 186, 62, -.8, random);
   return (ui.Canvas canvas, int frame) {
     canvas.scale(size / 104);
@@ -351,6 +496,63 @@ Future<FramePainter> knobPainter(double size, int frames, ui.Color accent, Strin
       _stroke(_rgb(24, 20, 14), 3.6),
     );
     canvas.drawCircle(_polar(mid, mid, a, 38), 3, _fill(accent));
+  };
+}
+
+Future<FramePainter> _plainKnob(
+  String look,
+  double size,
+  int frames,
+  ui.Color accent,
+  SceneRandom random,
+) async {
+  final cap = await turnedMetal(40 * _scale, 190, 66, -.8, random);
+  return (ui.Canvas canvas, int frame) {
+    canvas.scale(size / 104);
+    const mid = 52.0, centre = ui.Offset(mid, mid), light = ui.Offset(.35, .25);
+    final a = _radians(135 + 270 * frame / (frames - 1));
+    void body(double r, ui.Color inner, ui.Color outer) {
+      sceneShadow(canvas, _circle(mid, mid, r), r, offset: const ui.Offset(0, 7), blur: 5, alpha: 180);
+      _dome(canvas, mid, mid, r, inner, outer, light);
+    }
+
+    void pointer(double from, double to, ui.Color color, double width) => canvas.drawLine(
+      _polar(mid, mid, a, from),
+      _polar(mid, mid, a, to),
+      _stroke(color, width)..strokeCap = ui.StrokeCap.round,
+    );
+
+    switch (look) {
+      case 'black-skirt':
+        body(40, _rgb(70, 68, 64), _rgb(9, 9, 8));
+        pointer(31, 38, _rgb(244, 240, 226), 3.4);
+        _dome(canvas, mid, mid, 29, _rgb(96, 92, 86), _rgb(16, 15, 14), light);
+        for (var k = 0; k < 28; k++) {
+          final b = a + k * math.pi / 14;
+          canvas.drawLine(_polar(mid, mid, b, 23), _polar(mid, mid, b, 29), _stroke(_black(190), 2.6));
+        }
+        _disc(canvas, cap, mid, mid, 20);
+        canvas.drawCircle(centre, 20, _stroke(_rgb(30, 28, 24), 1));
+        pointer(6, 19, _rgb(24, 20, 14), 2.8);
+      case 'arc-collar':
+        void arc(double sweep, ui.Color color) => canvas.drawArc(
+          _circle(mid, mid, 42),
+          _radians(135),
+          sweep,
+          false,
+          _stroke(color, 6),
+        );
+        arc(_radians(270), _rgb(70, 68, 62));
+        arc(a - _radians(135), accent);
+        body(34, _rgb(82, 80, 74), _rgb(8, 8, 7));
+        _dome(canvas, mid, mid, 26, _rgb(54, 52, 48), _rgb(20, 20, 18), light);
+        pointer(10, 30, _rgb(246, 243, 232), 4.4);
+      case 'white-pot':
+        body(38, _rgb(66, 64, 60), _rgb(12, 12, 11));
+        _dome(canvas, mid, mid, 33, _rgb(255, 253, 246), _rgb(170, 166, 154), light);
+        _dome(canvas, mid, mid, 24, _rgb(214, 210, 198), _rgb(244, 241, 230), light);
+        pointer(8, 31, _rgb(28, 30, 40), 4.4);
+    }
   };
 }
 
@@ -425,8 +627,69 @@ void needlePainter(ui.Canvas canvas, int frame) {
   );
 }
 
+/// A square push key with a lamp strip, sized by its rectangle.
+FramePainter _squareKey(SceneElement e, ui.Color accent) {
+  final r = e.rect;
+  return (ui.Canvas canvas, int frame) {
+    final on = frame == 1;
+    final face = ui.Rect.fromLTRB(3, on ? 4 : 2, r.width - 3, r.height - (on ? 4 : 6));
+    final shape = ui.RRect.fromRectAndRadius(face, const ui.Radius.circular(5));
+    sceneShadow(canvas, face, 5, offset: ui.Offset(0, on ? 2 : 4), blur: 3);
+    canvas.drawRRect(
+      shape,
+      ui.Paint()
+        ..shader = ui.Gradient.linear(face.topCenter, face.bottomCenter, [
+          on ? _rgb(44, 43, 40) : _rgb(92, 90, 84),
+          on ? _rgb(58, 56, 52) : _rgb(34, 33, 30),
+        ]),
+    );
+    canvas.drawRRect(shape, _stroke(_black(190), 1.4));
+    final lamp = ui.RRect.fromLTRBR(
+      face.left + 9,
+      face.top + 6,
+      face.right - 9,
+      face.top + 12,
+      const ui.Radius.circular(3),
+    );
+    if (on) canvas.drawRRect(lamp.inflate(2), _fill(accent.withAlpha(200), 5));
+    canvas.drawRRect(lamp, _fill(on ? ui.Color.lerp(accent, _rgb(255, 255, 255), .45)! : _rgb(22, 18, 12)));
+    sceneText(
+      canvas,
+      e.string('label'),
+      face.center.dx,
+      face.center.dy + 7,
+      math.min(15, r.height * .3),
+      on ? _rgb(255, 250, 235) : _rgb(196, 192, 180),
+      tracking: 1,
+    );
+  };
+}
+
+/// A chrome bat switch, up when on, with its label below in [ink].
+FramePainter _toggleKey(SceneElement e, ui.Color accent, ui.Color ink) {
+  final r = e.rect;
+  return (ui.Canvas canvas, int frame) {
+    final on = frame == 1;
+    final x = r.width / 2, y = (r.height - 20) / 2;
+    final reach = math.min(y - 5, r.width / 2 - 4);
+    sceneShadow(canvas, _circle(x, y, reach * .62), reach, offset: const ui.Offset(0, 3), blur: 3);
+    _dome(canvas, x, y, reach * .66, _rgb(232, 230, 222), _rgb(92, 90, 84), const ui.Offset(.35, .25));
+    _dome(canvas, x, y, reach * .4, _rgb(30, 28, 25), _rgb(80, 77, 70));
+    final tip = ui.Offset(x, y + (on ? -reach : reach) * .82);
+    canvas.drawLine(
+      ui.Offset(x, y),
+      tip,
+      _stroke(_rgb(196, 194, 186), reach * .34)..strokeCap = ui.StrokeCap.round,
+    );
+    _dome(canvas, tip.dx, tip.dy, reach * .27, _rgb(255, 255, 250), _rgb(120, 118, 110), const ui.Offset(.35, .25));
+    sceneText(canvas, e.string('label'), x, r.height - 9, 13, on ? ink : ink.withAlpha(170), tracking: 1);
+  };
+}
+
 /// Draws a key in its released or pressed state.
-Future<FramePainter> keyPainter(SceneElement e, ui.Color accent) async {
+Future<FramePainter> keyPainter(SceneElement e, ui.Color accent, [ui.Color? ink]) async {
+  if (e.string('look') == 'lamp-square') return _squareKey(e, accent);
+  if (e.string('look') == 'toggle') return _toggleKey(e, accent, ink ?? _rgb(233, 224, 200));
   final r = e.rect;
   final random = SceneRandom(e.id);
   final released = await material(
