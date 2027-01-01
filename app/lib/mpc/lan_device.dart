@@ -634,12 +634,15 @@ if test -r /proc/asound/seq/clients; then head -n 40 /proc/asound/seq/clients; f
     final errors = session.stderr.listen((chunk) {
       StudioLog.warn('remote', 'overlay: ${utf8.decode(chunk, allowMalformed: true).trim()}');
     });
+    RemoteOverlay? shown;
     try {
       while (true) {
         final stopwatch = Stopwatch()..start();
         session.stdin.add(Uint8List.fromList(const [10]));
         final next = await overlays.next().timeout(const Duration(seconds: 8));
-        if (next.changed) yield next.overlay;
+        if (next.changed) shown = next.overlay;
+        // Yield each time, changed or not: a cancelled stream stops only at a yield.
+        yield shown;
         final delay = const Duration(milliseconds: 66) - stopwatch.elapsed;
         if (delay > Duration.zero) await Future<void>.delayed(delay);
       }

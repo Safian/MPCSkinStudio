@@ -89,6 +89,7 @@ Stream<XlScreen> withOverlay(Stream<XlScreen> screens, Stream<RemoteOverlay?> Fu
   StreamSubscription<RemoteOverlay?>? top;
   XlScreen? screen;
   RemoteOverlay? overlay;
+  Timer? retry;
 
   void emit() {
     final current = screen;
@@ -113,6 +114,25 @@ Stream<XlScreen> withOverlay(Stream<XlScreen> screens, Stream<RemoteOverlay?> Fu
     }
   }
 
+  // A failed read hides the graphics only, and is tried again: a page change or an MPC
+  // restart can take the display planes away for a while.
+  void watch() {
+    top = overlays().listen(
+      (next) {
+        if (identical(next?.plane, overlay?.plane)) return;
+        overlay = next;
+        emit();
+      },
+      onError: (Object error) {
+        StudioLog.warn('remote', 'Plugin graphics are unavailable: $error');
+        overlay = null;
+        emit();
+      },
+      onDone: () => retry = Timer(const Duration(seconds: 5), watch),
+    );
+    if (out.isPaused) top?.pause();
+  }
+
   out = StreamController<XlScreen>(
     onListen: () {
       base = screens.listen(
@@ -123,17 +143,7 @@ Stream<XlScreen> withOverlay(Stream<XlScreen> screens, Stream<RemoteOverlay?> Fu
         onError: out.addError,
         onDone: out.close,
       );
-      top = overlays().listen(
-        (next) {
-          overlay = next;
-          emit();
-        },
-        onError: (Object error) {
-          StudioLog.warn('remote', 'Plugin graphics are unavailable: $error');
-          overlay = null;
-          emit();
-        },
-      );
+      watch();
     },
     onPause: () {
       base?.pause();
@@ -144,8 +154,8 @@ Stream<XlScreen> withOverlay(Stream<XlScreen> screens, Stream<RemoteOverlay?> Fu
       top?.resume();
     },
     onCancel: () async {
-      await top?.cancel();
-      await base?.cancel();
+      retry?.cancel();
+      await Future.wait([?base?.cancel(), ?top?.cancel()]);
     },
   );
   return out.stream;
