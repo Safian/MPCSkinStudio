@@ -389,6 +389,7 @@ class _StudioSettingsDialogState extends State<_StudioSettingsDialog> {
       final connected = useApple || cloud != null;
       final statusText = useApple
           ? 'Connected · Apple Intelligence (on device)'
+                '${deckAgentCloudDestination == null ? '' : '. Deck Agent sends requests to $deckAgentCloudDestination.'}'
           : cloud != null
           ? 'Connected · ${cloud.label}'
           : 'Not connected yet';

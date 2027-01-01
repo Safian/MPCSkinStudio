@@ -420,6 +420,7 @@ class _AiAgentStep extends StatelessWidget {
             final cloud = aiConnection.value;
             final statusText = appleAgentSelected.value
                 ? 'Apple Intelligence'
+                      '${deckAgentCloudDestination == null ? '' : ' · Deck Agent uses $deckAgentCloudDestination'}'
                 : cloud?.label ?? 'Not connected yet';
             final isConnected = appleAgentSelected.value || cloud != null;
 

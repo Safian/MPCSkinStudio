@@ -22,7 +22,29 @@ final aiAgentConnections = Listenable.merge([
   aiConnection,
   appleAgentSelected,
   appleAgentReadiness,
+  _profileForDeckAgent,
 ]);
+final _profileForDeckAgent = ValueNotifier<Map<String, dynamic>?>(null);
+
+/// Where Deck Agent sends its requests while the app otherwise shows Apple Intelligence: on
+/// Automatic it prefers a saved cloud key, because long requests do not fit the on-device model.
+/// `null` when it stays on the device.
+String? get deckAgentCloudDestination => appleAgentSelected.value
+    ? deckAgentDestination(_profileForDeckAgent.value, connected: aiConnection.value)
+    : null;
+
+/// The same order as Deck Agent's own choice of provider.
+@visibleForTesting
+String? deckAgentDestination(Map<String, dynamic>? profile, {CloudAi? connected}) {
+  if (_defaultAgent(profile) != 'automatic') return null;
+  final keys = _profileKeys(profile);
+  bool saved(Object? value) => value is String && value.trim().isNotEmpty;
+  final legacy = CloudAi.fromName(profile?['cloud']);
+  for (final service in [?connected, ?legacy, ...CloudAi.values]) {
+    if (saved(keys[service.name])) return service.label;
+  }
+  return saved(profile?['textUrl']) && saved(profile?['textModel']) ? 'your custom endpoint' : null;
+}
 int _appleCheck = 0;
 
 Future<void> refreshAppleAgent({Map<String, dynamic>? profile}) async {
@@ -33,6 +55,7 @@ Future<void> refreshAppleAgent({Map<String, dynamic>? profile}) async {
   final readiness = await model;
   if (check != _appleCheck) return;
   appleAgentReadiness.value = readiness;
+  _profileForDeckAgent.value = saved;
   final preference = _defaultAgent(saved);
   appleAgentSelected.value =
       (preference == 'automatic' || preference == 'apple') && readiness == 'ready';
