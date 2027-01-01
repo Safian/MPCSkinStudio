@@ -4,7 +4,7 @@ SynthyBoy is licensed under AGPL-3.0-or-later (see [LICENSE](LICENSE) and [NOTIC
 
 ## Font
 
-`shell-mpc/overlay/fonts/TitilliumWeb-Regular.ttf` and `TitilliumWeb-Bold.ttf` are Titillium Web Regular and Bold, licensed under the SIL Open Font License 1.1 (`OFL.txt` sits next to them). The distance-field font atlas in `shell-mpc/overlay/sdf_font_data.h` is generated from them; the font keeps its own licence.
+`shell-mpc/overlay/fonts/TitilliumWeb-Regular.ttf` and `TitilliumWeb-Bold.ttf` are Titillium Web Regular and Bold, licensed under the SIL Open Font License 1.1 (`OFL.txt` sits next to them). The distance-field font atlas in `shell-mpc/overlay/sdf_font_data.h` is generated from them; the font keeps its own licence. `app/assets/fonts` holds copies of both files and `OFL.txt`, bundled with the editor for the scene renderer and canvas text.
 
 ## Pictures of the device screen
 

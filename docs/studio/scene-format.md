@@ -1,0 +1,46 @@
+# Scene format (`tuiskindeck-scene` v1)
+
+A scene describes a generated skin: which parts sit where, what they are made of and which parameter each control drives. It is the source the agent writes and the editor changes. The skin files are rendered from it and can be rebuilt at any time.
+
+- Structure and limits: [scene.schema.json](../../app/assets/scene/scene.schema.json)
+- Example: [fieldhand7.scene.json](../../app/assets/scene/fieldhand7.scene.json)
+- Model, cross reference checks and review findings: [scene.dart](../../app/lib/core/scene/scene.dart)
+- MPC files: [scene_skin.dart](../../app/lib/core/scene/scene_skin.dart)
+- Element kit and renderer: [app/lib/scene](../../app/lib/scene/scene_renderer.dart)
+
+## Elements
+
+| `kind` | Fields | On the MPC |
+| --- | --- | --- |
+| `plate` | `rect`, `material`, `radius`, `bevel`, `shadow` | background |
+| `screw`, `roller` | `center`, `radius` | background |
+| `text` | `center`, `text`, `size`, `color`, `tracking` | background |
+| `tape` | `points`, `width` | background |
+| `slots`, `section` | `rect`, `count` or `text` | background |
+| `knob` | `center`, `style`, `param`, `label`, `qlink` | film strip and value label |
+| `key` | `rect`, `style`, `param`, `label`, `radio` | button |
+| `vu` | `rect` (234 × 156), `label`, `param` | background and needle film strip |
+| `reel` | `center`, `radius`, `tapeRadius`, `param` | film strip |
+
+Materials: `wood.walnut`, `paint.olive-hammer`, `paint.black`, `metal.champagne`, `metal.gunmetal`, `solid.dark`.
+
+## Rules
+
+- Array order is paint order. `rect` is `[x, y, width, height]` on a 1280 × 628 canvas.
+- Element ids are stable and unique. Comments and direct edits point at them, and they name the MPC widgets and images.
+- Shared appearance lives in `styles`. Changing a style changes every element using it; a field on an element changes only that one.
+- Material grain is seeded by the element id, so editing one element leaves the others unchanged.
+- `preview` and `previewText` only drive the editor preview. Ranges and value texts on the device come from the plugin.
+- `param` of a needle or reel moves only when the plugin writes that parameter.
+- Reserved palette roles: `ink`, `inkDim`, `accent`.
+
+## Use
+
+```dart
+final scene = Scene.parse(sceneText, schemaText); // throws CoreError naming the element
+final findings = scene.review();                  // off screen, too small to touch, overlapping controls
+final files = await renderScene(scene);           // TUI.json, Q-Links.json, PNGs
+final image = await composePreview(scene, files); // one page with preview values
+```
+
+The kit has one look per control kind so far. The agent flow and the editor screens are not part of this format.
