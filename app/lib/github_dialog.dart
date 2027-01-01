@@ -42,9 +42,9 @@ Future<bool> showGitHubExport(
   required String folder,
   required Future<PluginExportPlan> Function() prepare,
 }) async =>
+    // Escape closes it; the dialog's PopScope holds it while the export runs.
     await showDialog<bool>(
       context: context,
-      barrierDismissible: false,
       builder: (_) =>
           _GitHubDialog(repository: repository, base: base, folder: folder, prepare: prepare),
     ) ??
@@ -185,7 +185,11 @@ class _GitHubDialogState extends State<_GitHubDialog> {
     final result = review;
     final imported = archive;
     return PopScope(
-      canPop: !busy,
+      // After an export, closing by Escape still reports it.
+      canPop: !busy && result == null,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped && !busy) Navigator.pop(context, true);
+      },
       child: StudioModal(
         title: exporting ? 'Export to GitHub' : 'Import from GitHub',
         titleIcon: Icons.hub_outlined,

@@ -10,6 +10,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../ai_assistant.dart';
 import '../ai_connection.dart';
 import '../app_name.dart';
 import '../diagnostic_log_dialog.dart';
@@ -21,6 +22,7 @@ import '../mpc/lan_stub.dart' if (dart.library.io) '../mpc/lan_dialog.dart' as l
 import '../mpc/mpc_picker_stub.dart'
     if (dart.library.io) '../mpc/mpc_picker_dialog.dart'
     as mpc_picker;
+import '../platform/platform_info.dart';
 import '../platform/skin_store_default.dart';
 import '../app_version.dart';
 import '../studio_theme.dart';
@@ -31,20 +33,32 @@ import 'studio_chrome.dart';
 
 const String _appVersionLabel = '$appName v$appVersion (build $appBuildNumber)';
 
-enum _SettingsSection { general, ai, mpc, github }
+enum SettingsTab { general, mpc, assistant, github }
 
+bool _settingsOpen = false;
+
+/// The one settings window; a second request while it is open does nothing.
 Future<void> showStudioSettings(
   BuildContext context, {
-  int initialTab = 0,
+  SettingsTab initialTab = SettingsTab.general,
   VoidCallback? onOpenOnboarding,
-}) => showDialog<void>(
-  context: context,
-  builder: (_) => _StudioSettingsDialog(initialTab: initialTab, onOpenOnboarding: onOpenOnboarding),
-);
+}) async {
+  if (_settingsOpen) return;
+  _settingsOpen = true;
+  try {
+    await showDialog<void>(
+      context: context,
+      builder: (_) =>
+          _StudioSettingsDialog(initialTab: initialTab, onOpenOnboarding: onOpenOnboarding),
+    );
+  } finally {
+    _settingsOpen = false;
+  }
+}
 
 class _StudioSettingsDialog extends StatefulWidget {
-  const _StudioSettingsDialog({this.initialTab = 0, this.onOpenOnboarding});
-  final int initialTab;
+  const _StudioSettingsDialog({required this.initialTab, this.onOpenOnboarding});
+  final SettingsTab initialTab;
   final VoidCallback? onOpenOnboarding;
 
   @override
@@ -52,15 +66,15 @@ class _StudioSettingsDialog extends StatefulWidget {
 }
 
 class _StudioSettingsDialogState extends State<_StudioSettingsDialog> {
-  late final List<_SettingsSection> _sections = [
-    _SettingsSection.general,
-    _SettingsSection.ai,
-    if (lan.lanAvailable) _SettingsSection.mpc,
-    if (!kIsWeb) _SettingsSection.github,
+  late final List<SettingsTab> _sections = [
+    SettingsTab.general,
+    if (lan.lanAvailable) SettingsTab.mpc,
+    SettingsTab.assistant,
+    if (!kIsWeb) SettingsTab.github,
   ];
-  late _SettingsSection _section = widget.initialTab >= 0 && widget.initialTab < _sections.length
-      ? _sections[widget.initialTab]
-      : _SettingsSection.general;
+  late SettingsTab _section = _sections.contains(widget.initialTab)
+      ? widget.initialTab
+      : SettingsTab.general;
 
   bool _loadingMpc = true;
   bool _loadingGitHub = true;
@@ -149,11 +163,11 @@ class _StudioSettingsDialogState extends State<_StudioSettingsDialog> {
     }
   }
 
-  String _sectionLabel(_SettingsSection section) => switch (section) {
-    _SettingsSection.general => 'General',
-    _SettingsSection.ai => 'AI Agent',
-    _SettingsSection.mpc => 'MPC',
-    _SettingsSection.github => 'GitHub',
+  String _sectionLabel(SettingsTab section) => switch (section) {
+    SettingsTab.general => 'General',
+    SettingsTab.assistant => 'Assistant',
+    SettingsTab.mpc => 'MPC',
+    SettingsTab.github => 'GitHub',
   };
 
   Future<void> _exportBackup() async {
@@ -355,6 +369,18 @@ class _StudioSettingsDialogState extends State<_StudioSettingsDialog> {
                   ),
                 ),
               ),
+              if (isDesktop && _documentOrNull() != null)
+                _SettingsRow(
+                  icon: Icons.settings_suggest_outlined,
+                  title: 'Advanced AI settings',
+                  subtitle: 'Local endpoints, image providers and request budget',
+                  trailing: const Icon(Icons.chevron_right, size: 18),
+                  onTap: () => showDialog<void>(
+                    context: context,
+                    builder: (_) =>
+                        AiAssistant(document: _documentOrNull()!, advancedSettings: true),
+                  ),
+                ),
             ],
           ),
         ],
@@ -600,71 +626,78 @@ class _StudioSettingsDialogState extends State<_StudioSettingsDialog> {
   Widget build(BuildContext context) {
     final tokens = context.studio;
     final body = switch (_section) {
-      _SettingsSection.general => _generalTab(),
-      _SettingsSection.ai => _aiTab(),
-      _SettingsSection.mpc => _mpcTab(),
-      _SettingsSection.github => _githubTab(),
+      SettingsTab.general => _generalTab(),
+      SettingsTab.assistant => _aiTab(),
+      SettingsTab.mpc => _mpcTab(),
+      SettingsTab.github => _githubTab(),
     };
 
-    final tabBar = Container(
-      padding: const EdgeInsets.all(3),
-      decoration: BoxDecoration(
-        color: tokens.surface0,
-        borderRadius: BorderRadius.circular(tokens.radiusSm + 2),
-        border: Border.all(color: tokens.borderSubtle),
-      ),
-      child: Row(
-        children: [
-          for (final section in _sections)
-            Expanded(
-              child: GestureDetector(
-                onTap: () => setState(() => _section = section),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 140),
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7),
-                  decoration: BoxDecoration(
-                    color: _section == section ? tokens.surface4 : Colors.transparent,
-                    borderRadius: BorderRadius.circular(tokens.radiusSm - 1),
-                  ),
-                  child: Text(
-                    _sectionLabel(section),
-                    maxLines: 1,
-                    softWrap: false,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: _section == section ? FontWeight.w600 : FontWeight.w500,
-                      color: _section == section ? tokens.textPrimary : tokens.textSecondary,
-                    ),
-                  ),
-                ),
-              ),
+    // A side list on wide windows, a row above the page on phones.
+    final wide = MediaQuery.sizeOf(context).width >= 600;
+    Widget tab(SettingsTab section) => Material(
+      color: _section == section ? tokens.accentSoft : Colors.transparent,
+      borderRadius: BorderRadius.circular(tokens.radiusSm),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(tokens.radiusSm),
+        onTap: () => setState(() => _section = section),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+          child: Text(
+            _sectionLabel(section),
+            maxLines: 1,
+            softWrap: false,
+            overflow: TextOverflow.ellipsis,
+            textAlign: wide ? TextAlign.start : TextAlign.center,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: _section == section ? FontWeight.w600 : FontWeight.w500,
+              color: _section == section ? tokens.textPrimary : tokens.textSecondary,
             ),
-        ],
+          ),
+        ),
       ),
+    );
+    final version = Text(
+      _appVersionLabel,
+      textAlign: TextAlign.center,
+      style: tokens.caption.copyWith(color: tokens.textMuted),
     );
 
     return StudioModal(
       title: 'Settings',
       titleIcon: Icons.settings_outlined,
-      width: 560,
+      width: 680,
       height: 520,
       canClose: !_busy,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          tabBar,
-          SizedBox(height: tokens.spaceMd),
-          Expanded(child: body),
-          SizedBox(height: tokens.spaceSm),
-          Text(
-            _appVersionLabel,
-            textAlign: TextAlign.center,
-            style: tokens.caption.copyWith(color: tokens.textMuted),
-          ),
-        ],
-      ),
+      child: wide
+          ? Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SizedBox(
+                  width: 150,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (final section in _sections) tab(section),
+                      const Spacer(),
+                      version,
+                    ],
+                  ),
+                ),
+                VerticalDivider(width: tokens.spaceXl, color: tokens.borderSubtle),
+                Expanded(child: body),
+              ],
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(children: [for (final section in _sections) Expanded(child: tab(section))]),
+                SizedBox(height: tokens.spaceMd),
+                Expanded(child: body),
+                SizedBox(height: tokens.spaceSm),
+                version,
+              ],
+            ),
     );
   }
 }

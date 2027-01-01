@@ -76,11 +76,8 @@ Future<void> showSavedProjectExportDialog(BuildContext context, Map<String, dyna
 const _openConnectionsSentinel = '__open_connections__';
 
 Future<void> _showExport(BuildContext context, _ExportDialog dialog) async {
-  final message = await showDialog<String>(
-    context: context,
-    barrierDismissible: false,
-    builder: (_) => dialog,
-  );
+  // Escape and the barrier close it; the dialog's PopScope holds it while an export runs.
+  final message = await showDialog<String>(context: context, builder: (_) => dialog);
   if (message == _openConnectionsSentinel && dialog.doc != null && context.mounted) {
     await showConnectionsDialog(context, dialog.doc!);
     return;
@@ -216,7 +213,6 @@ class _ExportDialogState extends State<_ExportDialog> {
     final replace = pending.conflicts > 0 || diff.hasChanges;
     final confirm = await showDialog<bool>(
       context: context,
-      barrierDismissible: false,
       builder: (c) => AlertDialog(
         title: Text(replace ? 'Replace existing skin files?' : 'Write to this plugin project?'),
         scrollable: true,

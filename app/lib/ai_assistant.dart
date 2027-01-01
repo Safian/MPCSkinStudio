@@ -33,6 +33,7 @@ import 'ai_settings.dart';
 import 'assistant_scope.dart';
 import 'issue_report.dart';
 import 'project_chat.dart';
+import 'widgets/studio_settings_dialog.dart';
 import 'runtime/resource_orchestrator.dart';
 import 'state/ai_assistant_cubit.dart';
 
