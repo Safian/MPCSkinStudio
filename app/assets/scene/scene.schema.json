@@ -43,7 +43,7 @@
    "type": "object",
    "additionalProperties": {
     "type": "string",
-    "pattern": "^(#[0-9a-fA-F]{6}|\\$[A-Za-z]+)$"
+    "pattern": "^#[0-9a-fA-F]{6}$"
    }
   },
   "styles": {
@@ -123,7 +123,9 @@
     "type": "object",
     "properties": {
      "name": {
-      "type": "string"
+      "type": "string",
+      "maxLength": 80,
+      "pattern": "\\S"
      },
      "elements": {
       "type": "array",

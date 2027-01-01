@@ -121,8 +121,9 @@ List<Map<String, Object>> sceneEntries(Scene scene, SceneElement e) {
                 'justification': 'horizontallyCentred verticallyCentred',
                 'case': 'Original',
               },
-              'handleName': 'Data',
+              // The SDK fixes the key order of a label.
               'type': 'Value',
+              'handleName': 'Data',
             },
             [x - 55, y + b.height / 2 - 9, 110, 28],
             parameter,
@@ -142,7 +143,8 @@ List<Map<String, Object>> sceneEntries(Scene scene, SceneElement e) {
             'handleName': 'Data',
             'gestureBehaviour': 'Instant',
             'numButtonsInGroup': radio?['count'] as int? ?? 1,
-            'buttonId': radio?['index'] as int? ?? 0,
+            // A toggle is button 1 of 1; radio buttons count from 0 (SDK ui-reference 6.4).
+            'buttonId': radio?['index'] as int? ?? 1,
           },
           [r.x, r.y, r.width, r.height],
           parameter!,

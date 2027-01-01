@@ -132,6 +132,7 @@ Rules:
   132 px of width and its label sits 59 px above its centre, its value text 52 px below it (for size 104).
 - Text of 11 px or more, controls of 44 px or more, strong contrast. Leave no large dead areas.
 - One shared style per kind of control. One light direction: from above.
+- Elements are painted in array order: put decoration before the controls it lies under.
 - Use every parameter the user needs, with the given ids. Do not invent parameters.
 - Give the most used controls Q-Links 1 to 16 in reading order unless the user fixed them.
 - Needles and reels move only if the plugin writes their parameter: use them only for such parameters, or
@@ -294,7 +295,8 @@ ${all ? 'The user wants to decide everything: cover era and materials, colours, 
     const encoder = JsonEncoder.withIndent(' ');
     final text = encoder.convert(source);
     final scene = Scene.parse(text, schema);
-    return SceneProposal(scene, text, object['note'] as String? ?? '', scene.review());
+    final note = object['note'];
+    return SceneProposal(scene, text, note is String ? note : '', scene.review());
   }
 
   /// The user's slots win. A knob that held one of them gets a slot the fixed knob gave up.
