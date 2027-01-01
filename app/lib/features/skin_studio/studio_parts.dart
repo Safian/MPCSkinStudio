@@ -92,34 +92,48 @@ class StudioPromptField extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => Row(
-    crossAxisAlignment: CrossAxisAlignment.end,
-    children: [
-      Expanded(
-        child: CallbackShortcuts(
-          bindings: {const SingleActivator(LogicalKeyboardKey.enter): () => onSend?.call()},
-          child: TextField(
-            controller: controller,
-            minLines: 1,
-            maxLines: 4,
-            textInputAction: TextInputAction.send,
-            onSubmitted: (_) => onSend?.call(),
-            decoration: InputDecoration(hintText: hint),
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final field = CallbackShortcuts(
+        bindings: {const SingleActivator(LogicalKeyboardKey.enter): () => onSend?.call()},
+        child: TextField(
+          controller: controller,
+          minLines: 1,
+          maxLines: 4,
+          textInputAction: TextInputAction.send,
+          onSubmitted: (_) => onSend?.call(),
+          decoration: InputDecoration(hintText: hint),
+        ),
+      );
+      final actions = [
+        for (final item in trailing) ...[const SizedBox(width: 8), item],
+        if (supportsAgentDictation) ...[
+          const SizedBox(width: 8),
+          IconButton(
+            tooltip: 'Dictate',
+            onPressed: () => _dictate(context),
+            icon: const Icon(Icons.mic_none, size: 20),
           ),
-        ),
-      ),
-      for (final item in trailing) ...[const SizedBox(width: 8), item],
-      if (supportsAgentDictation) ...[
+        ],
         const SizedBox(width: 8),
-        IconButton(
-          tooltip: 'Dictate',
-          onPressed: () => _dictate(context),
-          icon: const Icon(Icons.mic_none, size: 20),
-        ),
-      ],
-      const SizedBox(width: 8),
-      FilledButton(onPressed: onSend, child: Text(sendLabel)),
-    ],
+        FilledButton(onPressed: onSend, child: Text(sendLabel)),
+      ];
+      // On a phone the buttons would squeeze the field to a few words per line.
+      if (constraints.maxWidth < 460) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            field,
+            const SizedBox(height: 8),
+            Row(mainAxisAlignment: MainAxisAlignment.end, children: actions),
+          ],
+        );
+      }
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [Expanded(child: field), ...actions],
+      );
+    },
   );
 }
 
