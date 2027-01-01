@@ -6,6 +6,8 @@ import 'dart:convert';
 import 'dart:math' as math;
 
 import 'app_name.dart';
+import 'features/skin_studio/new_skin_screen.dart';
+
 import 'last_skin.dart';
 import 'project_thumbnail.dart';
 import 'mpc/lan_stub.dart' if (dart.library.io) 'mpc/lan_dialog.dart' as lan;
@@ -58,6 +60,7 @@ Future<bool> openSkinRecord(BuildContext context, WidgetRef ref, Json record) as
   final project = {...record};
   final incoming = project.remove('mpcIncoming');
   final link = project.remove('mpcLink');
+
   final opened = await library.runGuarded(
     'open this skin',
     () async {
@@ -195,6 +198,19 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
         'name': name,
       }) as Json,
     );
+  }
+
+  /// The described skin: questions, variants, then the created project in its editor.
+  Future<void> _designSkin() async {
+    final result = await Navigator.of(context).push(
+      MaterialPageRoute<NewSkinResult>(
+        builder: (_) => NewSkinScreen(projects: projects, store: projectStore()),
+      ),
+    );
+    if (result == null || !mounted) return;
+    if (result.startEmpty) return _newSkin();
+    await _library.refresh();
+    if (mounted) await openSkinRecord(context, ref, result.record!);
   }
 
   Future<void> _add() async {
@@ -714,7 +730,7 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
   /// The page's own actions: everything in a row on wide windows, New skin and a menu otherwise.
   List<Widget> _actions(bool compact) {
     final newSkin = FilledButton(
-      onPressed: working ? null : () => unawaited(_newSkin()),
+      onPressed: working ? null : () => unawaited(_designSkin()),
       child: const Text('New skin'),
     );
     if (compact) {
