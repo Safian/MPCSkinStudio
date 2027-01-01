@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'dart:async';
+import 'dart:ui' show AppExitResponse;
 
 import 'package:flutter/foundation.dart'
     as platform
@@ -24,6 +25,8 @@ import '../../mpc/mpc_remote_stub.dart'
     as remote_mpc;
 import '../../platform/platform_info.dart';
 import '../../mpc/mpc_plugin_guard.dart';
+import '../../remote/commander_widgets.dart' show confirmDialog;
+import '../../remote/mpc_edit_sessions.dart';
 import '../../remote/mpc_file_browser_screen.dart';
 import '../../remote/remote_tools_screen.dart';
 import '../../studio_theme.dart';
@@ -62,6 +65,8 @@ class _AppShellState extends ConsumerState<AppShell> {
   bool _connecting = false;
   VoidCallback? _stopSharedProjects;
   SampleProjectRequest? _projectRequest;
+  late final AppLifecycleListener _exitListener;
+  bool _askingToExit = false;
 
   @override
   void initState() {
@@ -70,6 +75,7 @@ class _AppShellState extends ConsumerState<AppShell> {
     _activatedTabs.add(_tab);
     _registerDeckAgent();
     mpcStopConsent = (_, folders) async => mounted && await showMpcStopConsent(context, folders);
+    _exitListener = AppLifecycleListener(onExitRequested: _confirmExit);
     lan.lanStatus.addListener(_onLanChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -84,9 +90,31 @@ class _AppShellState extends ConsumerState<AppShell> {
   void dispose() {
     _unregisterDeckAgent();
     mpcStopConsent = null;
+    _exitListener.dispose();
     lan.lanStatus.removeListener(_onLanChanged);
     _stopSharedProjects?.call();
     super.dispose();
+  }
+
+  /// Quitting forgets the MPC edit sessions, so changes that were not sent need a yes.
+  Future<AppExitResponse> _confirmExit() async {
+    if (_askingToExit) return AppExitResponse.cancel;
+    _askingToExit = true;
+    try {
+      final names = await mpcEditSessions.unsyncedNames();
+      if (names.isEmpty || !mounted) return AppExitResponse.exit;
+      final ok = await confirmDialog(
+        context,
+        title: 'Quit without syncing?',
+        message:
+            'Your latest changes to ${names.map((name) => '"$name"').join(', ')} have not reached the MPC. Quitting discards them.',
+        confirmLabel: 'Quit and discard',
+        destructive: true,
+      );
+      return ok == null ? AppExitResponse.cancel : AppExitResponse.exit;
+    } finally {
+      _askingToExit = false;
+    }
   }
 
   void _registerDeckAgent() {

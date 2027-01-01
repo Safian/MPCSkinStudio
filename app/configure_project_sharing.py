@@ -141,6 +141,17 @@ def _macos(root):
     commander = '    StudioCommanderBridge.shared.configure(flutterViewController.engine.binaryMessenger)'
     if commander not in text:
         text = text.replace(screenshot, screenshot + '\n' + commander)
+    if 'func performClose' not in text:
+        anchor = '    super.awakeFromNib()\n  }\n'
+        if text.count(anchor) != 1:
+            raise ValueError('Update the close handling for this Flutter MainFlutterWindow template')
+        text = text.replace(anchor, anchor + """
+  // Closing the only window quits the app. Ask to quit first, so that Flutter can still
+  // show a warning about unsynced edits in the window and cancel.
+  override func performClose(_ sender: Any?) {
+    NSApp.terminate(sender)
+  }
+""")
     if text != window.read_text(encoding='utf-8'):
         window.write_text(text, encoding='utf-8')
 

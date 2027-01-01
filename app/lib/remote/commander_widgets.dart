@@ -634,7 +634,19 @@ class EditSessionsBar extends StatelessWidget {
                               child: const Text('Save copy'),
                             ),
                             OutlinedButton(
-                              onPressed: () => _run(() => mpcEditSessions.keepMpcVersion(s.id)),
+                              onPressed: () async {
+                                final ok = await confirmDialog(
+                                  context,
+                                  title: 'Keep the MPC version?',
+                                  message:
+                                      'Your changes to "${s.remoteName}" on this computer are replaced with the file on the MPC.',
+                                  confirmLabel: 'Discard changes',
+                                  destructive: true,
+                                );
+                                if (ok != null) {
+                                  await _run(() => mpcEditSessions.keepMpcVersion(s.id));
+                                }
+                              },
                               child: const Text('Keep MPC'),
                             ),
                           ] else ...[
@@ -651,7 +663,22 @@ class EditSessionsBar extends StatelessWidget {
                               child: const Text('Open'),
                             ),
                             TextButton(
-                              onPressed: () => _run(() => mpcEditSessions.revertSession(s.id)),
+                              onPressed: () async {
+                                if (s.lastSyncedAt != null ||
+                                    await mpcEditSessions.hasUnsyncedChanges(s.id)) {
+                                  if (!context.mounted) return;
+                                  final ok = await confirmDialog(
+                                    context,
+                                    title: 'Revert to the original?',
+                                    message:
+                                        '"${s.remoteName}" goes back to how it was when you opened it, here and on the MPC. Your changes are lost.',
+                                    confirmLabel: 'Discard changes',
+                                    destructive: true,
+                                  );
+                                  if (ok == null) return;
+                                }
+                                await _run(() => mpcEditSessions.revertSession(s.id));
+                              },
                               child: const Text('Revert original'),
                             ),
                           ],
@@ -659,9 +686,8 @@ class EditSessionsBar extends StatelessWidget {
                             tooltip: 'Close this edit',
                             visualDensity: VisualDensity.compact,
                             onPressed: () async {
-                              if (s.status == MpcEditSessionStatus.modifiedPending ||
-                                  s.status == MpcEditSessionStatus.offlinePending ||
-                                  s.status == MpcEditSessionStatus.conflict) {
+                              if (await mpcEditSessions.hasUnsyncedChanges(s.id)) {
+                                if (!context.mounted) return;
                                 final ok = await confirmDialog(
                                   context,
                                   title: 'Close without syncing?',

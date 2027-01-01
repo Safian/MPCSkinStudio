@@ -45,6 +45,8 @@ class MpcEditSessionManager extends ChangeNotifier {
   Future<void> reopenSession(String id, {String? appPath}) async {}
   void setAutoSync(String id, bool value) {}
   Future<void> closeSession(String id) async {}
+  Future<bool> hasUnsyncedChanges(String id) async => false;
+  Future<List<String>> unsyncedNames() async => const [];
 }
 
 final MpcEditSessionManager mpcEditSessions = MpcEditSessionManager();
