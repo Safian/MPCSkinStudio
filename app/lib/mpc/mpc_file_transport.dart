@@ -13,6 +13,7 @@ import '../core/lossless_json.dart' show CoreError;
 import '../core/studio_log.dart';
 import 'lan_device.dart';
 import 'lan_sessions.dart';
+import 'mpc_plugin_guard.dart';
 import 'mpc_remote_models.dart';
 
 // ---------------------------------------------------------------------------
@@ -326,6 +327,83 @@ Future<String> _shellText(
 }) async => utf8.decode(await _shell(device, body, timeout: timeout, limit: limit), allowMalformed: true);
 
 // ---------------------------------------------------------------------------
+// Installed plug-ins
+// ---------------------------------------------------------------------------
+
+final _pluginChanges = <MpcLanDevice, Future<void>>{};
+
+/// Runs [change], which modifies [paths]. Where that touches an installed plug-in while the MPC
+/// application runs, the application is stopped for the change, if the user agrees.
+Future<T> _changingPlugins<T>(
+  String endpoint,
+  MpcLanDevice device,
+  Iterable<String> paths,
+  Future<T> Function() change,
+) async {
+  final entries = pluginEntries(paths);
+  if (entries.isEmpty) return change();
+  // One at a time, so that no change restarts the application under another one.
+  final previous = _pluginChanges[device] ?? Future<void>.value();
+  final done = Completer<void>();
+  _pluginChanges[device] = done.future;
+  try {
+    await previous;
+    final listed = await _shellText(device, '''
+pidof MPC >/dev/null 2>&1 || exit 0
+for entry in ${entries.map(_q).join(' ')}; do
+  [ -e "\$entry" ] && printf '%s\\n' "\$entry"
+done
+true
+''');
+    final installed = [
+      for (final line in const LineSplitter().convert(listed))
+        if (line.isNotEmpty) line,
+    ];
+    if (installed.isEmpty) return await change();
+    if (await mpcStopConsent?.call(endpoint, installed) != true) {
+      throw const CoreError(
+        'Nothing was changed: an installed plug-in cannot be modified while the MPC application runs.',
+      );
+    }
+    await _shell(device, '''
+run systemctl stop acvs
+n=0
+while pidof MPC >/dev/null 2>&1; do
+  n=\$((n+1))
+  [ "\$n" -lt 30 ] || fail 'The MPC application did not stop, so nothing was changed.'
+  sleep 1
+done
+''', timeout: const Duration(minutes: 1));
+    Future<bool> start() async {
+      try {
+        await _shell(device, 'run systemctl start acvs', timeout: const Duration(minutes: 1));
+        return true;
+      } catch (error) {
+        StudioLog.warn('remote', 'Could not start the MPC application again: $error');
+        return false;
+      }
+    }
+
+    final T result;
+    try {
+      result = await change();
+    } catch (error) {
+      if (await start()) rethrow;
+      throw CoreError('$error The MPC application did not start again. Restart the MPC.');
+    }
+    if (!await start()) {
+      throw const CoreError(
+        'The change was made, but the MPC application did not start again. Restart the MPC.',
+      );
+    }
+    return result;
+  } finally {
+    done.complete();
+    if (identical(_pluginChanges[device], done.future)) _pluginChanges.remove(device);
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Browsing
 // ---------------------------------------------------------------------------
 
@@ -628,11 +706,11 @@ Future<void> createMpcDirectory(String endpoint, String parentDir, String folder
       validateMpcName(folderName);
       final device = requireMpcDevice(endpoint);
       final path = p.posix.join(parentDir, folderName.trim());
-      await _shell(device, '''
+      await _changingPlugins(endpoint, device, [path], () => _shell(device, '''
 [ -e ${_q(path)} ] && fail 'File exists'
 run mkdir -- ${_q(path)}
 sync
-''', timeout: const Duration(seconds: 20));
+''', timeout: const Duration(seconds: 20)));
     }, target: folderName.trim());
 
 Future<void> renameMpcEntry(
@@ -666,13 +744,20 @@ rn() {
 [ -e ${_q(remotePath)} ] || fail 'No such file or directory'
 rn ${_q(remotePath)} ${_q(target)}
 ''');
+  final changed = [remotePath, target];
   if (includeProjectData && _isXpj(remotePath)) {
     final oldData = _projectDataSibling(remotePath);
     final newData = _projectDataSibling(target);
     buffer.writeln('[ -d ${_q(oldData)} ] && rn ${_q(oldData)} ${_q(newData)}');
+    changed.addAll([oldData, newData]);
   }
   buffer.writeln('sync');
-  await _shell(device, buffer.toString(), timeout: const Duration(minutes: 1));
+  await _changingPlugins(
+    endpoint,
+    device,
+    changed,
+    () => _shell(device, buffer.toString(), timeout: const Duration(minutes: 1)),
+  );
 }, target: p.posix.basename(remotePath));
 
 /// Two items that land on the same name would replace each other. MPC drives ignore case.
@@ -719,6 +804,7 @@ Future<void> moveMpcEntries(
   // without its data folder or a selection half moved.
   final checks = StringBuffer();
   final moves = StringBuffer();
+  final changed = <String>[];
   _rejectSameTargets([for (final path in paths) p.posix.basename(path)]);
   for (var i = 0; i < paths.length; i++) {
     final src = paths[i];
@@ -727,6 +813,7 @@ Future<void> moveMpcEntries(
     if (destinationDir == src || destinationDir.startsWith('$src/')) {
       throw CoreError('A folder cannot be moved into itself ("${p.posix.basename(src)}").');
     }
+    changed.addAll([src, dst]);
     final optional = i >= mainCount;
     final exists = _q('"${p.posix.basename(dst).replaceAll('"', '')}" already exists in the destination (File exists)');
     if (optional) {
@@ -738,7 +825,12 @@ Future<void> moveMpcEntries(
       moves.writeln('run mv -- ${_q(src)} ${_q(dst)}');
     }
   }
-  await _shell(device, '$checks${moves}sync\n', timeout: const Duration(minutes: 10));
+  await _changingPlugins(
+    endpoint,
+    device,
+    changed,
+    () => _shell(device, '$checks${moves}sync\n', timeout: const Duration(minutes: 10)),
+  );
 });
 
 Future<void> copyMpcEntries(String endpoint, List<MpcFileEntry> entries, String destinationDir) =>
@@ -747,6 +839,7 @@ Future<void> copyMpcEntries(String endpoint, List<MpcFileEntry> entries, String 
       if (entries.isEmpty) return;
       final device = requireMpcDevice(endpoint);
       final script = StringBuffer();
+      final changed = <String>[];
       for (final entry in entries) {
         _requirePath(entry.remotePath);
         final src = entry.remotePath;
@@ -760,12 +853,18 @@ Future<void> copyMpcEntries(String endpoint, List<MpcFileEntry> entries, String 
           throw CoreError('A folder cannot be copied into itself ("${entry.name}").');
         }
         final dst = p.posix.join(destinationDir, name);
+        changed.add(dst);
         script.writeln('[ -e ${_q(src)} ] || fail \'No such file or directory\'');
         script.writeln('[ -e ${_q(dst)} ] && fail \'File exists\'');
         script.writeln('run cp -R -- ${_q(src)} ${_q(dst)}');
       }
       script.writeln('sync');
-      await _shell(device, script.toString(), timeout: const Duration(minutes: 20));
+      await _changingPlugins(
+        endpoint,
+        device,
+        changed,
+        () => _shell(device, script.toString(), timeout: const Duration(minutes: 20)),
+      );
     });
 
 Future<void> deleteMpcEntries(
@@ -781,7 +880,12 @@ Future<void> deleteMpcEntries(
     script.writeln('run rm -rf -- ${_q(path)}');
   }
   script.writeln('sync');
-  await _shell(device, script.toString(), timeout: const Duration(minutes: 10));
+  await _changingPlugins(
+    endpoint,
+    device,
+    paths,
+    () => _shell(device, script.toString(), timeout: const Duration(minutes: 10)),
+  );
 });
 
 // ---------------------------------------------------------------------------
@@ -1078,23 +1182,26 @@ Future<int> uploadLocalPathsToMpc({
     onProgress: onProgress,
   );
   var uploaded = 0;
-  try {
-    for (final item in items) {
-      _checkCancel(cancelToken);
-      final remote = p.posix.join(targetDir, item.relativePath);
-      if (item.isDirectory) {
-        await _shell(device, 'mkdir -p -- ${_q(remote)}', timeout: const Duration(seconds: 20));
-        continue;
-      }
-      await _uploadOne(device, item.localPath, remote, cancelToken, meter);
-      uploaded++;
-      meter.fileDone();
-    }
-  } finally {
+  final targets = [for (final item in items) p.posix.join(targetDir, item.relativePath)];
+  await _changingPlugins(endpoint, device, targets, () async {
     try {
-      await _shell(device, 'sync', timeout: const Duration(seconds: 30));
-    } catch (_) {}
-  }
+      for (final item in items) {
+        _checkCancel(cancelToken);
+        final remote = p.posix.join(targetDir, item.relativePath);
+        if (item.isDirectory) {
+          await _shell(device, 'mkdir -p -- ${_q(remote)}', timeout: const Duration(seconds: 20));
+          continue;
+        }
+        await _uploadOne(device, item.localPath, remote, cancelToken, meter);
+        uploaded++;
+        meter.fileDone();
+      }
+    } finally {
+      try {
+        await _shell(device, 'sync', timeout: const Duration(seconds: 30));
+      } catch (_) {}
+    }
+  });
   meter.finish();
   return uploaded;
 });
@@ -1112,9 +1219,11 @@ Future<void> uploadLocalFileToMpc({
   final device = requireMpcDevice(endpoint);
   final size = await File(localPath).length();
   final meter = _Meter(bytesTotal: size, filesTotal: 1, onProgress: onProgress);
-  await _uploadOne(device, localPath, remotePath, cancelToken, meter);
-  meter.fileDone();
-  await _shell(device, 'sync', timeout: const Duration(seconds: 30));
+  await _changingPlugins(endpoint, device, [remotePath], () async {
+    await _uploadOne(device, localPath, remotePath, cancelToken, meter);
+    meter.fileDone();
+    await _shell(device, 'sync', timeout: const Duration(seconds: 30));
+  });
 }, target: p.posix.basename(remotePath));
 
 Future<void> _downloadOne(
