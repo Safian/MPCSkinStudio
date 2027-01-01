@@ -632,7 +632,9 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
                 samples: selected,
                 fill: processColumn,
                 phone: phone,
-                onRunningChanged: (running) => setState(() => _processing = running),
+                onRunningChanged: (running) {
+                  if (mounted) setState(() => _processing = running);
+                },
                 onFinished: (result) => unawaited(_afterProcessing(result)),
               );
         final samples = _buildSamplesPane(tokens, phone: phone);

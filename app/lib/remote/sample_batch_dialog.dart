@@ -53,7 +53,9 @@ class _SampleBatchDialogState extends State<_SampleBatchDialog> {
         endpoint: widget.endpoint,
         samples: widget.samples,
         showTitle: false,
-        onRunningChanged: (running) => setState(() => _running = running),
+        onRunningChanged: (running) {
+          if (mounted) setState(() => _running = running);
+        },
         onFinished: (result) => _result = result,
         onDone: () => Navigator.of(context).pop(_result),
       ),
@@ -271,7 +273,9 @@ class _SampleProcessPanelState extends State<SampleProcessPanel> {
         outcomes: const {},
       );
     });
-    widget.onRunningChanged?.call(true);
+    // Reported even if this panel is gone by the end of the run.
+    final reportRunning = widget.onRunningChanged;
+    reportRunning?.call(true);
 
     BatchRunProgress? result;
     String? failure;
@@ -289,26 +293,30 @@ class _SampleProcessPanelState extends State<SampleProcessPanel> {
     } catch (error) {
       failure = error.toString();
     }
-    if (!mounted) return;
+    if (!mounted) {
+      reportRunning?.call(false);
+      return;
+    }
     setState(() {
       _progress = result ?? _progress;
       _runError = failure;
       _running = false;
       _finished = true;
     });
-    widget.onRunningChanged?.call(false);
+    reportRunning?.call(false);
     if (result != null) widget.onFinished?.call(result);
   }
 
   void _acknowledge() {
+    // The dialog closes; only the docked panel goes back to its settings.
+    if (widget.onDone case final done?) return done();
     setState(() {
       _finished = false;
       _progress = null;
       _runError = null;
       _infoPath = null;
     });
-    widget.onDone?.call();
-    if (mounted) unawaited(_loadExistingMetadata());
+    unawaited(_loadExistingMetadata());
   }
 
   @override
