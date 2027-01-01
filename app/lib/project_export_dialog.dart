@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
 
 import 'core/plugin_export.dart';
@@ -350,7 +351,16 @@ class _ExportDialogState extends State<_ExportDialog> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => CallbackShortcuts(
+    // Escape closes the dialog itself and does not depend on the barrier being dismissible;
+    // the PopScope below still holds it while an export runs.
+    bindings: {
+      const SingleActivator(LogicalKeyboardKey.escape): () => Navigator.of(context).maybePop(),
+    },
+    child: Focus(autofocus: true, skipTraversal: true, child: _dialog(context)),
+  );
+
+  Widget _dialog(BuildContext context) {
     final pending = plan;
     return PopScope<String>(
       canPop: !working,
