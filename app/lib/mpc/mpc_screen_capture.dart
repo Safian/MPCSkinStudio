@@ -74,12 +74,19 @@ planes() {
         }' "$1"
 }
 
-for card in /dev/dri/card*; do
-    state=/sys/kernel/debug/dri/${card##*card}/state
-    if planes "$state" >/dev/null 2>&1 && /tmp/drmgrab "$card" >host 2>/dev/null; then
-        break
-    fi
-    state=
+# A page change can move a plane in the middle of this first look, so look again for a while.
+tries=0
+while :; do
+    for card in /dev/dri/card*; do
+        state=/sys/kernel/debug/dri/${card##*card}/state
+        if planes "$state" >/dev/null 2>&1 && /tmp/drmgrab "$card" >host 2>/dev/null; then
+            break
+        fi
+        state=
+    done
+    if test -n "$state" || test "$tries" -ge 20; then break; fi
+    tries=$((tries + 1))
+    sleep 1
 done
 [ -x /tmp/pgrab ] || { echo "Missing MPC overlay grabber" >&2; exit 1; }
 test -n "$state" || { echo "MPC display planes are unavailable" >&2; exit 1; }

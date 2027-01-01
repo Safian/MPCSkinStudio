@@ -1,56 +1,246 @@
 // Copyright (C) 2026 Safian Szabolcs
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
+import '../core/studio_log.dart';
+import 'lan_sessions.dart' show mpcSecureStorage;
 import 'remote_screen_client.dart';
+import 'remote_screen_settings.dart';
 import 'xl_remote_view.dart';
+import 'xl_screen.dart';
 
-/// Asks for the address and password that the MPC shows when Remote Screen is switched on,
-/// then opens the live view over it. No SSH is needed. The password is not stored.
-Future<void> showRemoteScreen(BuildContext context, {String host = ''}) async {
-  final target = await showDialog<(String, String)>(
-    context: context,
-    builder: (_) => _RemoteScreenDialog(host: host),
-  );
-  if (target == null || !context.mounted) return;
-  final client = RemoteScreenClient(host: target.$1, password: target.$2);
+const _howToSwitchOn =
+    'On the MPC (OS 3.10.1 or later) open Preferences > Enhancements and switch on '
+    'Enable Enhancements, then Remote Screen.';
+
+/// Asks for the address that the MPC shows, then opens [RemoteScreenPage]. No SSH is needed.
+Future<void> showRemoteScreen(BuildContext context) async {
+  final host = await showDialog<String>(context: context, builder: (_) => const _AddressDialog());
+  if (host == null || !context.mounted) return;
   await Navigator.of(context).push(
-    MaterialPageRoute<void>(
-      builder: (_) => XlRemoteView(
-        endpoint: '${target.$1}:$remoteScreenPort',
-        frames: client.frames,
-        onTap: client.tap,
-        onDrag: client.drag,
-        title: 'MPC Remote Screen',
-        captureHint: 'MPC Remote Screen unavailable. Check Preferences > Enhancements on the MPC.',
+    MaterialPageRoute<void>(builder: (_) => RemoteScreenPage(host: host)),
+  );
+}
+
+/// The MPC's own screen sharing. With [settings] (a saved SSH connection) the password comes
+/// from the MPC itself; otherwise it is asked for once and kept in the secure storage.
+/// [fallback] builds another view of the same MPC and gets the way back to this one.
+class RemoteScreenPage extends StatefulWidget {
+  const RemoteScreenPage({
+    super.key,
+    required this.host,
+    this.title = 'MPC Remote Screen',
+    this.settings,
+    this.fallback,
+  });
+
+  final String host, title;
+  final Future<RemoteScreenSettings> Function()? settings;
+  final Widget Function(XlViewAction back)? fallback;
+
+  @override
+  State<RemoteScreenPage> createState() => _RemoteScreenPageState();
+}
+
+class _RemoteScreenPageState extends State<RemoteScreenPage> {
+  final _password = TextEditingController();
+  RemoteScreenClient? _client;
+  var _loading = true;
+  var _switchedOff = false;
+  var _fromMpc = false;
+  var _useFallback = false;
+
+  String get _key => 'studio.mpc-remote-screen.${widget.host.toLowerCase()}';
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_load());
+  }
+
+  @override
+  void dispose() {
+    _password.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _switchedOff = false;
+      _fromMpc = false;
+      _client = null;
+    });
+    String? password;
+    try {
+      final settings = await widget.settings?.call();
+      if (settings != null && settings.known) {
+        if (!settings.on) {
+          if (mounted) {
+            setState(() {
+              _loading = false;
+              _switchedOff = true;
+            });
+          }
+          return;
+        }
+        _fromMpc = true;
+        password = settings.password;
+      }
+    } catch (error) {
+      StudioLog.warn('remote', 'Remote Screen settings could not be read: $error');
+    }
+    if (password == null) {
+      try {
+        password = await mpcSecureStorage.read(key: _key);
+      } catch (error) {
+        StudioLog.warn('remote', 'Saved Remote Screen password could not be read: $error');
+      }
+    }
+    if (!mounted) return;
+    setState(() {
+      _loading = false;
+      if (password != null) _client = RemoteScreenClient(host: widget.host, password: password);
+    });
+  }
+
+  void _connect() {
+    setState(() {
+      _client = RemoteScreenClient(host: widget.host, password: _password.text);
+    });
+  }
+
+  /// Keeps a typed password only once it has brought a picture.
+  Stream<XlScreen> _frames(RemoteScreenClient client) async* {
+    var saved = _fromMpc;
+    await for (final frame in client.frames()) {
+      if (!saved) {
+        saved = true;
+        unawaited(
+          mpcSecureStorage
+              .write(key: _key, value: client.password)
+              .catchError(
+                (Object error) => StudioLog.warn(
+                  'remote',
+                  'Remote Screen password could not be saved: $error',
+                ),
+              ),
+        );
+      }
+      yield frame;
+    }
+  }
+
+  void _newPassword() {
+    unawaited(mpcSecureStorage.delete(key: _key).catchError((Object _) {}));
+    _password.clear();
+    setState(() => _client = null);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final fallback = widget.fallback;
+    if (_useFallback && fallback != null) {
+      return fallback(
+        XlViewAction(
+          icon: Icons.monitor_outlined,
+          label: 'Use MPC Remote Screen',
+          onPressed: () {
+            setState(() => _useFallback = false);
+            unawaited(_load());
+          },
+        ),
+      );
+    }
+    final other = fallback == null
+        ? null
+        : XlViewAction(
+            icon: Icons.terminal,
+            label: 'SSH capture (shows plugin graphics)',
+            onPressed: () => setState(() => _useFallback = true),
+          );
+    if (_loading) return const Center(child: CircularProgressIndicator());
+    if (_switchedOff) {
+      return _message(context, 'Remote Screen is off on this MPC. $_howToSwitchOn', [
+        FilledButton(onPressed: () => unawaited(_load()), child: const Text('Retry')),
+        if (other != null) TextButton(onPressed: other.onPressed, child: Text(other.label)),
+      ]);
+    }
+    final client = _client;
+    if (client == null) {
+      return _message(context, '$_howToSwitchOn Enter the password that the MPC shows.', [
+        TextField(
+          controller: _password,
+          obscureText: true,
+          autocorrect: false,
+          decoration: const InputDecoration(labelText: 'Remote Screen password'),
+          onSubmitted: (_) => _connect(),
+        ),
+        const SizedBox(height: 16),
+        FilledButton(onPressed: _connect, child: const Text('Connect')),
+        if (other != null) TextButton(onPressed: other.onPressed, child: Text(other.label)),
+      ]);
+    }
+    return XlRemoteView(
+      key: ObjectKey(client),
+      endpoint: '${widget.host}:$remoteScreenPort',
+      frames: () => _frames(client),
+      onTap: client.tap,
+      onDrag: client.drag,
+      title: widget.title,
+      captureHint: 'MPC Remote Screen unavailable. $_howToSwitchOn',
+      actions: [
+        if (!_fromMpc)
+          XlViewAction(icon: Icons.key, label: 'Change password', onPressed: _newPassword),
+        ?other,
+      ],
+    );
+  }
+
+  Widget _message(BuildContext context, String text, List<Widget> controls) => Scaffold(
+    appBar: Navigator.of(context).canPop() ? AppBar(title: Text(widget.title)) : null,
+    body: Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(text, textAlign: TextAlign.center),
+              const SizedBox(height: 8),
+              Text(widget.host, style: Theme.of(context).textTheme.bodySmall),
+              const SizedBox(height: 12),
+              ...controls,
+            ],
+          ),
+        ),
       ),
     ),
   );
 }
 
-class _RemoteScreenDialog extends StatefulWidget {
-  const _RemoteScreenDialog({required this.host});
-  final String host;
+class _AddressDialog extends StatefulWidget {
+  const _AddressDialog();
 
   @override
-  State<_RemoteScreenDialog> createState() => _RemoteScreenDialogState();
+  State<_AddressDialog> createState() => _AddressDialogState();
 }
 
-class _RemoteScreenDialogState extends State<_RemoteScreenDialog> {
-  late final _host = TextEditingController(text: widget.host);
-  final _password = TextEditingController();
+class _AddressDialogState extends State<_AddressDialog> {
+  final _host = TextEditingController();
 
   @override
   void dispose() {
     _host.dispose();
-    _password.dispose();
     super.dispose();
   }
 
-  void _connect() {
+  void _done() {
     final host = _host.text.trim();
-    if (host.isEmpty) return;
-    Navigator.of(context).pop((host, _password.text));
+    if (host.isNotEmpty) Navigator.of(context).pop(host);
   }
 
   @override
@@ -60,32 +250,21 @@ class _RemoteScreenDialogState extends State<_RemoteScreenDialog> {
       width: 380,
       child: Column(
         mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'On the MPC, open Preferences > Enhancements and switch on Enable Enhancements, '
-            'then Remote Screen. Enter the address and password it shows. '
-            'Graphics that plugins draw themselves are not part of this picture.',
-          ),
+          const Text('$_howToSwitchOn Enter the IP address it shows.'),
           const SizedBox(height: 12),
           TextField(
             controller: _host,
             autocorrect: false,
             decoration: const InputDecoration(labelText: 'IP address'),
-          ),
-          TextField(
-            controller: _password,
-            obscureText: true,
-            autocorrect: false,
-            decoration: const InputDecoration(labelText: 'Password'),
-            onSubmitted: (_) => _connect(),
+            onSubmitted: (_) => _done(),
           ),
         ],
       ),
     ),
     actions: [
       TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
-      FilledButton(onPressed: _connect, child: const Text('Connect')),
+      FilledButton(onPressed: _done, child: const Text('Continue')),
     ],
   );
 }

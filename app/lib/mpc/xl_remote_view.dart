@@ -13,6 +13,14 @@ import 'mpc_screen_recorder.dart';
 import 'xl_screen.dart';
 import 'xl_touch_route.dart';
 
+/// A further button of the view, shown in its toolbar and under an error.
+class XlViewAction {
+  const XlViewAction({required this.icon, required this.label, required this.onPressed});
+  final IconData icon;
+  final String label;
+  final VoidCallback onPressed;
+}
+
 class XlRemoteView extends StatefulWidget {
   const XlRemoteView({
     super.key,
@@ -24,7 +32,7 @@ class XlRemoteView extends StatefulWidget {
     this.onDrag,
     this.title,
     this.captureHint = 'MPC capture unavailable. Check drmgrab and pgrab on the MPC.',
-    this.onRemoteScreen,
+    this.actions = const [],
   });
 
   final String endpoint;
@@ -35,9 +43,7 @@ class XlRemoteView extends StatefulWidget {
   final Future<void> Function(int x1, int y1, int x2, int y2)? onDrag;
   final String? title;
   final String captureHint;
-
-  /// Opens the MPC's own screen sharing instead of this capture.
-  final void Function(BuildContext)? onRemoteScreen;
+  final List<XlViewAction> actions;
 
   @override
   State<XlRemoteView> createState() => _XlRemoteViewState();
@@ -437,11 +443,8 @@ class _XlRemoteViewState extends State<XlRemoteView> {
                         ),
                       ),
                       TextButton(onPressed: _start, child: const Text('Retry')),
-                      if (widget.onRemoteScreen != null)
-                        TextButton(
-                          onPressed: () => widget.onRemoteScreen!(context),
-                          child: const Text('Use MPC Remote Screen'),
-                        ),
+                      for (final action in widget.actions)
+                        TextButton(onPressed: action.onPressed, child: Text(action.label)),
                     ],
                   ))
           : AspectRatio(
@@ -544,6 +547,15 @@ class _XlRemoteViewState extends State<XlRemoteView> {
                         onPressed: _image == null || _savingCapture ? null : () => unawaited(_toggleRecording()),
                         icon: Icon(_recorder.isRecording ? Icons.stop_circle : Icons.fiber_manual_record),
                       ),
+                      for (final action in widget.actions)
+                        IconButton(
+                          tooltip: action.label,
+                          color: Colors.white70,
+                          iconSize: 20,
+                          visualDensity: VisualDensity.compact,
+                          onPressed: action.onPressed,
+                          icon: Icon(action.icon),
+                        ),
                       if (_recorder.isRecording)
                         Padding(
                           padding: const EdgeInsets.only(right: 10),
@@ -616,6 +628,8 @@ class _XlRemoteViewState extends State<XlRemoteView> {
           ],
         ),
         actions: [
+          for (final action in widget.actions)
+            IconButton(tooltip: action.label, onPressed: action.onPressed, icon: Icon(action.icon)),
           if (_recorder.isRecording)
             Center(
               child: Container(

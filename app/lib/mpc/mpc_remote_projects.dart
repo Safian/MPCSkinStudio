@@ -1,7 +1,6 @@
 // Copyright (C) 2026 Safian Szabolcs
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -24,6 +23,7 @@ import 'lan_sessions.dart';
 import 'mpc_file_transport.dart' as transport;
 import 'mpc_remote_models.dart';
 import 'remote_screen_page.dart';
+import 'remote_screen_settings.dart';
 import 'xl_remote_view.dart';
 
 export 'remote_screen_page.dart' show showRemoteScreen;
@@ -67,13 +67,29 @@ LanSession _requireSession(String endpoint) {
 
 Widget buildMpcRemoteControlPage(String endpoint) {
   final session = _requireSession(endpoint);
-  return XlRemoteView(
-    endpoint: session.device.peer,
-    frames: session.device.watchXlScreen,
-    onTap: session.device.remoteTap,
-    onDrag: session.device.remoteDrag,
+  // The MPC's own screen sharing first; the SSH capture stays for MPCs where it is off or missing.
+  return RemoteScreenPage(
+    key: ValueKey('remote-screen-${session.address.endpoint}'),
+    host: session.address.host,
     title: '${session.displayName} · Remote Control',
-    onRemoteScreen: (context) => unawaited(showRemoteScreen(context, host: session.address.host)),
+    settings: () async => parseRemoteScreenSettings(
+      utf8.decode(
+        await session.device.runShell(
+          remoteScreenSettingsCommand,
+          limit: 4096,
+          operationTimeout: const Duration(seconds: 8),
+        ),
+        allowMalformed: true,
+      ),
+    ),
+    fallback: (back) => XlRemoteView(
+      endpoint: session.device.peer,
+      frames: session.device.watchXlScreen,
+      onTap: session.device.remoteTap,
+      onDrag: session.device.remoteDrag,
+      title: '${session.displayName} · SSH capture',
+      actions: [back],
+    ),
   );
 }
 

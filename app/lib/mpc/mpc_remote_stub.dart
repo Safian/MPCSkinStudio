@@ -11,7 +11,7 @@ const bool remoteMpcSupported = false;
 
 Widget buildMpcRemoteControlPage(String endpoint) => const SizedBox.shrink();
 
-Future<void> showRemoteScreen(BuildContext context, {String host = ''}) async {}
+Future<void> showRemoteScreen(BuildContext context) async {}
 
 Future<void> disconnectMpcEndpoint(String endpoint) async {}
 
