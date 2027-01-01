@@ -24,20 +24,27 @@ void main() {
         child: const StudioApp(),
       ),
     );
-    await tester.pumpAndSettle();
+    // The Devices tab scans the LAN with a spinner, so the tree never settles there.
+    Future<void> frames() async {
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    await frames();
     expect(find.text('TUISkinDeck'), findsNothing);
     expect(find.byTooltip('Dismiss'), findsNothing);
     await tester.tap(find.byTooltip('Close'));
-    await tester.pumpAndSettle();
+    await frames();
     await tester.tap(find.text('Skins').last);
-    await tester.pumpAndSettle();
+    await frames();
     await tester.tap(find.byTooltip('More import sources'));
-    await tester.pumpAndSettle();
+    await frames();
     await tester.runAsync(() async {
       await tester.tap(find.text('Other sources…'));
       await Future<void>.delayed(const Duration(milliseconds: 50));
     });
-    await tester.pumpAndSettle();
+    await frames();
     expect(find.text('New empty skin'), findsOneWidget);
     expect(find.text('ZIP'), findsOneWidget);
   });
