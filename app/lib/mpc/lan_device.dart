@@ -593,7 +593,7 @@ if test -r /proc/asound/seq/clients; then head -n 40 /proc/asound/seq/clients; f
           failures = 0;
           yield frame;
         }
-        final delay = const Duration(milliseconds: 125) - stopwatch.elapsed;
+        final delay = const Duration(milliseconds: 66) - stopwatch.elapsed;
         if (delay > Duration.zero) await Future<void>.delayed(delay);
       }
     } catch (error) {

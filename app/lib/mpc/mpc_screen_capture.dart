@@ -26,12 +26,38 @@ cd "$scratch"
 
 planes() {
     awk -v primary_id="plane[$primary_plane]:" -v overlay_id="plane[$overlay_plane]:" '
-        /^plane\[/ { plane = $1 }
-        /fb=/ && plane == primary_id { sub(/^.*fb=/, ""); primary = $1 }
-        /fb=/ && plane == overlay_id { sub(/^.*fb=/, ""); overlay = $1 }
+        /^plane\[/ {
+            plane = $1
+            pid = plane
+            sub(/^plane\[/, "", pid)
+            sub(/\]:$/, "", pid)
+        }
+        /fb=/ {
+            val = $0
+            sub(/^.*fb=/, "", val)
+            sub(/[^0-9].*$/, "", val)
+            if (val !~ /^[0-9]+$/) next
+            if (plane == primary_id) {
+                primary = val
+            } else if (plane == overlay_id) {
+                overlay = val
+                overlay_pid = pid
+            } else if (val + 0 > 0 && pid != "40" && fallback_fb == "") {
+                fallback_fb = val
+                fallback_pid = pid
+            }
+        }
         END {
-            if (primary !~ /^[0-9]+$/ || overlay !~ /^[0-9]+$/) exit 1
-            print primary, overlay
+            if (primary !~ /^[0-9]+$/) exit 1
+            if ((overlay == "" || overlay + 0 == 0) && fallback_fb != "") {
+                overlay = fallback_fb
+                overlay_pid = fallback_pid
+            }
+            if (overlay == "") {
+                overlay = 0
+                overlay_pid = 0
+            }
+            print primary, overlay, overlay_pid
         }' "$1"
 }
 
@@ -48,15 +74,23 @@ test -n "$state" || { echo "MPC display planes are unavailable" >&2; exit 1; }
 capture() {
     before=$(planes "$state") || return 1
     set -- $before
-    test "$1" -gt 0 || return 1
+    primary_before=$1
+    overlay_fb=$2
+    active_overlay=$3
+    test "$primary_before" -gt 0 || return 1
     /tmp/drmgrab "$card" >host 2>/dev/null || return 1
-    if test "$2" -gt 0; then
-        /tmp/pgrab "$card" "$overlay_plane" >overlay 2>/dev/null || return 1
+    if test "$overlay_fb" -gt 0 && test "$active_overlay" -gt 0; then
+        if ! /tmp/pgrab "$card" "$active_overlay" >overlay 2>/dev/null || ! test -s overlay; then
+            : >overlay
+            overlay_fb=0
+        fi
     else
         : >overlay
+        overlay_fb=0
     fi
     after=$(planes "$state") || return 1
-    test "$before" = "$after" || return 1
+    set -- $after
+    test "$primary_before" = "$1" || return 1
 
     host_size=0
     if cmp -s host previous-host; then
@@ -72,7 +106,7 @@ capture() {
         read -r brightness <"$level" || brightness=-1
         break
     done
-    printf '%s %s %s %s\n' "$(wc -c <frame)" "$host_size" "$2" "$brightness"
+    printf '%s %s %s %s\n' "$(wc -c <frame)" "$host_size" "$overlay_fb" "$brightness"
     cat frame
 }
 
