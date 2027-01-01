@@ -503,6 +503,11 @@ void main() {
       await tap(find.text('Library'), 30);
       await shot('scene-library');
       await tap(find.text('Close'), 10);
+      // The layer list, then the properties of a part picked in it.
+      await tap(find.text('Layers'), 10);
+      await shot('scene-layers');
+      await tap(find.byType(ListTile).first, 10);
+      await shot('scene-selected');
 
       await start();
       await page('Skins');

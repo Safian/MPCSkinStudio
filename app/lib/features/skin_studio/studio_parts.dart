@@ -144,6 +144,7 @@ class StudioPromptField extends StatelessWidget {
           controller: controller,
           minLines: 1,
           maxLines: 4,
+          style: context.studio.body,
           textInputAction: TextInputAction.send,
           onSubmitted: (_) => onSend?.call(),
           decoration: InputDecoration(hintText: hint),
@@ -153,17 +154,17 @@ class StudioPromptField extends StatelessWidget {
         for (final item in trailing) ...[const SizedBox(width: 8), item],
         if (supportsAgentDictation) ...[
           const SizedBox(width: 8),
-          IconButton(
-            tooltip: 'Dictate',
-            onPressed: () => _dictate(context),
-            icon: const Icon(Icons.mic_none, size: 20),
+          Tooltip(
+            message: 'Dictate',
+            child: OutlinedButton(onPressed: () => _dictate(context), child: const Text('Mic')),
           ),
         ],
         const SizedBox(width: 8),
         FilledButton(onPressed: onSend, child: Text(sendLabel)),
       ];
-      // On a phone the buttons would squeeze the field to a few words per line.
-      if (constraints.maxWidth < 460) {
+      // On a phone the buttons would squeeze the field to a few words per line. The editor's chat column
+      // still fits Mic and Send; each further button needs its own room.
+      if (constraints.maxWidth < 290 + 110 * trailing.length) {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -175,7 +176,10 @@ class StudioPromptField extends StatelessWidget {
       }
       return Row(
         crossAxisAlignment: CrossAxisAlignment.end,
-        children: [Expanded(child: field), ...actions],
+        children: [
+          Expanded(child: field),
+          ...actions,
+        ],
       );
     },
   );

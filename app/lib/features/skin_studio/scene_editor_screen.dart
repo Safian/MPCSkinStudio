@@ -77,6 +77,9 @@ class _SceneEditorScreenState extends ConsumerState<SceneEditorScreen> {
   _Mode _mode = _Mode.point;
   int _page = 0;
   String? _selectedId;
+
+  /// The right panel lists the parts of the screen instead of the properties.
+  bool _showLayers = false;
   Map<String, double> _values = const {};
   Map<String, String> _texts = const {};
 
@@ -184,7 +187,10 @@ class _SceneEditorScreenState extends ConsumerState<SceneEditorScreen> {
     // Adjust is the mode that moves the new part to its place.
     if (mounted && _element(id) != null) {
       _setMode(_Mode.adjust);
-      setState(() => _selectedId = id);
+      setState(() {
+        _selectedId = id;
+        _showLayers = false;
+      });
     }
   }
 
@@ -422,7 +428,11 @@ class _SceneEditorScreenState extends ConsumerState<SceneEditorScreen> {
       }
       return;
     }
-    setState(() => _selectedId = e?.id);
+    // A part picked on the skin shows its properties.
+    setState(() {
+      _selectedId = e?.id;
+      if (e != null) _showLayers = false;
+    });
   }
 
   void _play(SceneParameter parameter, double value) {
@@ -730,18 +740,32 @@ class _SceneEditorScreenState extends ConsumerState<SceneEditorScreen> {
   Widget _number(SceneElement e, String label, String field, num value) =>
       _field(e, label, field, '${value.round()}', (text) => int.tryParse(text));
 
+  /// One property: its name on the left, its field on the right.
+  Widget _row(String label, Widget field) => Padding(
+    padding: const EdgeInsets.only(bottom: 10),
+    child: MergeSemantics(
+      child: Row(
+        children: [
+          Expanded(child: Text(label, style: context.studio.body)),
+          const SizedBox(width: 10),
+          SizedBox(width: 132, child: field),
+        ],
+      ),
+    ),
+  );
+
   Widget _field(
     SceneElement e,
     String label,
     String field,
     String value,
     Object? Function(String) parse,
-  ) => Padding(
-    padding: const EdgeInsets.only(bottom: 10),
-    child: TextFormField(
+  ) => _row(
+    label,
+    TextFormField(
       key: ValueKey('${e.id}-$field-$value'),
       initialValue: value,
-      decoration: InputDecoration(labelText: label),
+      style: context.studio.body,
       onFieldSubmitted: (text) {
         final parsed = parse(text.trim());
         if (parsed != null && text.trim() != value) unawaited(_set(e, field, parsed));
@@ -750,18 +774,22 @@ class _SceneEditorScreenState extends ConsumerState<SceneEditorScreen> {
   );
 
   Widget _choice<T>(String label, T value, Map<T, String> options, ValueChanged<T> onChanged) =>
-      Padding(
-        padding: const EdgeInsets.only(bottom: 10),
-        child: InputDecorator(
-          decoration: InputDecoration(labelText: label),
+      _row(
+        label,
+        InputDecorator(
+          decoration: const InputDecoration(),
           child: DropdownButton<T>(
             isExpanded: true,
             isDense: true,
             underline: const SizedBox.shrink(),
+            style: context.studio.body,
             value: value,
             items: [
               for (final entry in options.entries)
-                DropdownMenuItem(value: entry.key, child: Text(entry.value)),
+                DropdownMenuItem(
+                  value: entry.key,
+                  child: Text(entry.value, maxLines: 1, overflow: TextOverflow.ellipsis),
+                ),
             ],
             onChanged: (next) {
               if (next != null && next != value) onChanged(next);
@@ -777,12 +805,12 @@ class _SceneEditorScreenState extends ConsumerState<SceneEditorScreen> {
         Text('Skin colours', style: tokens.title),
         const SizedBox(height: 10),
         for (final entry in (scene.source['palette'] as Map).entries)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: TextFormField(
+          _row(
+            '${entry.key}',
+            TextFormField(
               key: ValueKey('palette-${entry.key}-${entry.value}'),
               initialValue: '${entry.value}',
-              decoration: InputDecoration(labelText: '${entry.key}'),
+              style: tokens.body,
               onFieldSubmitted: (text) => unawaited(
                 _change(
                   'Colour ${entry.key}',
@@ -867,33 +895,30 @@ class _SceneEditorScreenState extends ConsumerState<SceneEditorScreen> {
   Widget _inspector() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      Expanded(child: _propertyList()),
+      Expanded(
+        child: ListView(
+          padding: const EdgeInsets.all(14),
+          children: _showLayers ? _layerList() : _properties(_element(_selectedId)),
+        ),
+      ),
       Padding(
         padding: const EdgeInsets.fromLTRB(14, 8, 14, 14),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            MenuAnchor(
-              builder: (_, controller, _) => OutlinedButton.icon(
-                onPressed: _busy == null && !_saving
-                    ? () => controller.isOpen ? controller.close() : controller.open()
-                    : null,
-                icon: const Icon(Icons.add, size: 16),
-                label: const Text('Add element'),
-              ),
-              menuChildren: [
-                for (final kind in sceneKinds)
-                  MenuItemButton(
-                    onPressed: () => unawaited(_add(kind)),
-                    child: Text(sceneKindName(kind)),
+            _showLayers
+                ? FilledButton(
+                    onPressed: () => setState(() => _showLayers = false),
+                    child: const Text('Layers'),
+                  )
+                : OutlinedButton(
+                    onPressed: () => setState(() => _showLayers = true),
+                    child: const Text('Layers'),
                   ),
-              ],
-            ),
             const SizedBox(height: 8),
-            OutlinedButton.icon(
+            OutlinedButton(
               onPressed: _busy == null && !_saving ? () => unawaited(_library()) : null,
-              icon: const Icon(Icons.widgets_outlined, size: 16),
-              label: const Text('Library'),
+              child: const Text('Library'),
             ),
           ],
         ),
@@ -901,25 +926,41 @@ class _SceneEditorScreenState extends ConsumerState<SceneEditorScreen> {
     ],
   );
 
-  Widget _propertyList() {
+  /// The parts of the shown screen, topmost first, and the way to add one. Picking a part shows its properties.
+  List<Widget> _layerList() {
     final tokens = context.studio;
-    return ListView(
-      padding: const EdgeInsets.all(14),
-      children: [
-        ..._properties(_element(_selectedId)),
-        const SizedBox(height: 16),
-        Text('Layers', style: tokens.title),
-        const SizedBox(height: 6),
-        for (final e in scene.pages[_page].elements.reversed)
-          ListTile(
-            selected: e.id == _selectedId,
-            selectedTileColor: tokens.accentSoft,
-            selectedColor: tokens.textPrimary,
-            title: Text(_name(e), maxLines: 1, overflow: TextOverflow.ellipsis),
-            onTap: () => setState(() => _selectedId = e.id),
-          ),
-      ],
-    );
+    return [
+      Text('Layers', style: tokens.title),
+      const SizedBox(height: 10),
+      MenuAnchor(
+        builder: (_, controller, _) => OutlinedButton.icon(
+          onPressed: _busy == null && !_saving
+              ? () => controller.isOpen ? controller.close() : controller.open()
+              : null,
+          icon: const Icon(Icons.add, size: 16),
+          label: const Text('Add element'),
+        ),
+        menuChildren: [
+          for (final kind in sceneKinds)
+            MenuItemButton(
+              onPressed: () => unawaited(_add(kind)),
+              child: Text(sceneKindName(kind)),
+            ),
+        ],
+      ),
+      const SizedBox(height: 6),
+      for (final e in scene.pages[_page].elements.reversed)
+        ListTile(
+          selected: e.id == _selectedId,
+          selectedTileColor: tokens.accentSoft,
+          selectedColor: tokens.textPrimary,
+          title: Text(_name(e), maxLines: 1, overflow: TextOverflow.ellipsis),
+          onTap: () => setState(() {
+            _selectedId = e.id;
+            _showLayers = false;
+          }),
+        ),
+    ];
   }
 
   void _setMode(_Mode mode) => setState(() {
