@@ -93,4 +93,27 @@ void main() {
     await document.redo();
     expect(document.lockedLayers, {'root/1'});
   });
+
+  test('locked layers above an inserted control keep their lock', () async {
+    final doc = read('input');
+    (controls(doc)[3]['componentData'] as Map)['name'] = 'Touch marker';
+    await store.write('input/TUI.json', utf8.encode(jsonEncode(doc)));
+    final inserted = await bridge.call('applyEdits', {
+      'source': 'input',
+      'output': 'edited',
+      'revision': await bridge.core.revision('input'),
+      'tab': 0,
+      'screen': 0,
+      'edits': [
+        {
+          'op': 'insertInstance',
+          'template': {'tab': 0, 'screen': 0, 'index': 0},
+          'rect': [20, 200, 120, 56],
+        },
+      ],
+    }) as Json;
+    // The new control goes below the protected layer, which moves up by one.
+    expect(inserted['layersInsertedAt'], 3);
+    expect((controls(read('edited')).last['componentData'] as Map)['name'], 'Touch marker');
+  });
 }
