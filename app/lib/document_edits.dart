@@ -240,9 +240,19 @@ extension DocumentEdits on StudioDocument {
 
   /// Applies the reordering that [edit] made to the layer state. Returns false when the edit
   /// did not move any layer.
-  bool _followLayers(Json edit, {required int? inserted, required int countBefore}) {
+  bool _followLayers(
+    Json edit, {
+    required int? inserted,
+    required int? insertedAt,
+    required int countBefore,
+  }) {
     if (inserted != null) {
       _shiftLayerState((i) => i >= inserted ? i + 1 : i);
+      return true;
+    }
+    if (insertedAt != null) {
+      final added = _topLayerCount - countBefore;
+      _shiftLayerState((i) => i >= insertedAt ? i + added : i);
       return true;
     }
     final index = edit['index'];
@@ -969,6 +979,7 @@ extension DocumentEdits on StudioDocument {
       moved |= _followLayers(
         edit,
         inserted: inserted is int ? inserted : null,
+        insertedAt: result['layersInsertedAt'] as int?,
         countBefore: countBefore,
       );
     }
