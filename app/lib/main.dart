@@ -19,6 +19,7 @@ import 'core/studio_log_sink_stub.dart'
 import 'document.dart';
 import 'features/shell/app_shell.dart';
 import 'inspector_panel.dart';
+import 'widgets/app_menu.dart';
 import 'issue_report.dart';
 import 'mobile_panels.dart';
 import 'mpc/lan_stub.dart' if (dart.library.io) 'mpc/lan_dialog.dart' as lan;
@@ -155,7 +156,9 @@ class _StudioAppState extends ConsumerState<StudioApp> with WidgetsBindingObserv
             scrollBehavior: const StudioScrollBehavior(),
             builder: (_, child) => UiEffectListener(
               child: StudioLoaderOverlay(
-                child: RepaintBoundary(key: issueScreenshotKey, child: child),
+                child: AppMenuHost(
+                  child: RepaintBoundary(key: issueScreenshotKey, child: child),
+                ),
               ),
             ),
             home: const AppShell(),

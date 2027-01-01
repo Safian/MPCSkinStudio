@@ -16,6 +16,7 @@ import 'github_accounts.dart' show savedGitHubRepoCount;
 import 'github_picker_dialog.dart' show showAddGitHubRepoFlow, showGitHubImportPicker;
 import 'project_export_dialog.dart';
 import 'widgets/add_project_dialog.dart';
+import 'widgets/app_menu.dart';
 import 'widgets/onboarding_dialog.dart';
 import 'widgets/studio_chrome.dart';
 import 'widgets/studio_settings_dialog.dart';
@@ -797,7 +798,7 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
     );
     if (!isMacOs) return scaffold;
     final appearance = StudioAppearance.of(context);
-    return PlatformMenuBar(
+    return ScreenMenus(
       menus: [
         PlatformMenu(
           label: 'TUISkinDeck',

@@ -17,6 +17,7 @@ import '../commander_widgets.dart';
 import '../local_fs.dart' as local_fs;
 import '../mpc_edit_sessions.dart' show isMpcAudioFile;
 import 'commander_controller.dart';
+import '../../widgets/app_menu.dart';
 
 class DesktopCommanderView extends StatelessWidget {
   const DesktopCommanderView({
@@ -25,11 +26,15 @@ class DesktopCommanderView extends StatelessWidget {
     required this.focusNode,
     required this.embedded,
     required this.onShowSearchPopup,
+    this.active = true,
   });
 
   final CommanderController controller;
   final FocusNode focusNode;
   final bool embedded;
+
+  /// False while the view is kept alive in a hidden tab.
+  final bool active;
   final VoidCallback onShowSearchPopup;
 
   bool _isDual(BuildContext context) {
@@ -233,7 +238,8 @@ class DesktopCommanderView extends StatelessWidget {
     );
 
     if (!isMacOs) return scaffold;
-    return PlatformMenuBar(
+    return ScreenMenus(
+      active: active,
       menus: _buildMacMenus(dual),
       child: scaffold,
     );
