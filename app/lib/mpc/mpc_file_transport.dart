@@ -37,20 +37,31 @@ MpcLanDevice requireMpcDevice(String endpoint) {
 class _TransportState {
   MpcTransportMode mode = MpcTransportMode.unknown;
   SftpClient? sftp;
+
+  /// The client being opened, so that concurrent first calls share it.
+  Future<SftpClient?>? opening;
 }
+
+/// A listing or a stat answers quickly; a transfer step gets longer.
+const _sftpBrowseTimeout = Duration(seconds: 30);
+const _sftpTimeout = Duration(seconds: 60);
 
 final Expando<_TransportState> _states = Expando<_TransportState>('mpc-transport');
 
 _TransportState _stateOf(MpcLanDevice device) => _states[device] ??= _TransportState();
 
-/// Returns a cached SFTP client, or `null` when this MPC has no SFTP
-/// subsystem (Dropbear without `sftp-server`). The first failure switches the
-/// device to the plain SSH shell transport for the rest of the session.
+/// Returns a cached SFTP client, or `null` to use the plain SSH shell transport. An MPC that has
+/// no SFTP subsystem (Dropbear without `sftp-server`) stays on the shell for the rest of the
+/// session; a slow or broken link does not decide that.
 Future<SftpClient?> _sftpFor(MpcLanDevice device) async {
   final state = _stateOf(device);
   if (state.mode == MpcTransportMode.sshFallback) return null;
   final cached = state.sftp;
   if (cached != null && !device.isClosed) return cached;
+  return state.opening ??= _openSftp(device, state).whenComplete(() => state.opening = null);
+}
+
+Future<SftpClient?> _openSftp(MpcLanDevice device, _TransportState state) async {
   try {
     final client = await device.openSftp();
     state.sftp = client;
@@ -58,7 +69,7 @@ Future<SftpClient?> _sftpFor(MpcLanDevice device) async {
     return client;
   } catch (error) {
     state.sftp = null;
-    state.mode = MpcTransportMode.sshFallback;
+    if (error is! TimeoutException && !device.isClosed) state.mode = MpcTransportMode.sshFallback;
     StudioLog.warn('remote', 'SFTP unavailable, using SSH shell transport: $error');
     return null;
   }
@@ -603,7 +614,7 @@ Future<List<MpcFileEntry>> listMpcDirectory(String endpoint, String directoryPat
       final sftp = await _sftpFor(device);
       if (sftp != null) {
         try {
-          final items = await sftp.listdir(directoryPath);
+          final items = await sftp.listdir(directoryPath).timeout(_sftpBrowseTimeout);
           final entries = <MpcFileEntry>[];
           for (final item in items) {
             final name = item.filename;
@@ -647,7 +658,7 @@ Future<MpcFileEntry?> statMpcEntry(String endpoint, String remotePath) =>
       final sftp = await _sftpFor(device);
       if (sftp != null) {
         try {
-          final attr = await sftp.stat(remotePath);
+          final attr = await sftp.stat(remotePath).timeout(_sftpBrowseTimeout);
           return MpcFileEntry(
             name: p.posix.basename(remotePath),
             remotePath: remotePath,
@@ -678,19 +689,30 @@ printf '%s\\t%s\\n' "\$t" ${_q(p.posix.basename(remotePath))}
             );
     });
 
-/// Best effort: does the running MPC application hold this file open?
-Future<bool> checkMpcOpenFile(String endpoint, String remotePath) async {
+/// Best effort: which of [paths] does the running MPC application hold open? A folder counts
+/// when a file below it is open. One command for all of them, so that a large selection does not
+/// run out of SSH channels.
+Future<Set<String>> checkMpcOpenFiles(String endpoint, List<String> paths) async {
   try {
-    _requirePath(remotePath);
+    paths.forEach(_requirePath);
     final device = requireMpcDevice(endpoint);
+    final checks = [
+      for (final path in paths)
+        'printf \'%s\\n\' "\$open" | grep -q -x -F -e ${_q(path)} -e ${_q('$path (deleted)')} '
+            '|| printf \'%s\\n\' "\$open" | grep -q -F -- ${_q('$path/')} '
+            '&& printf \'%s\\n\' ${_q(path)}',
+    ];
     final out = await _shellText(device, '''
 pid=\$(pidof MPC 2>/dev/null | cut -d' ' -f1)
 [ -n "\$pid" ] || exit 0
-ls -l /proc/\$pid/fd 2>/dev/null | grep -F -- ${_q(remotePath)} | head -n 1
-''', timeout: const Duration(seconds: 3), limit: 8192);
-    return out.trim().isNotEmpty;
-  } catch (_) {
-    return false;
+open=\$(ls -l /proc/\$pid/fd 2>/dev/null | sed -n 's/^.* -> //p')
+${checks.join('\n')}
+true
+''', timeout: const Duration(seconds: 10), limit: 256 * 1024);
+    return const LineSplitter().convert(out).toSet();
+  } catch (error) {
+    StudioLog.warn('remote', 'Could not check for open files: $error');
+    return const {};
   }
 }
 
@@ -1004,7 +1026,6 @@ Stream<Uint8List> _localChunks(String path, BatchCancelToken? token) async* {
 /// `writeBytes` splits a block into 16 KB requests and sends them together, so the block size
 /// sets how much is on the wire.
 const _sftpBlock = 1024 * 1024;
-const _sftpTimeout = Duration(seconds: 60);
 
 /// Writes [source] to [handle] in order. Unlike [SftpFile.write] a failed write or a dead link
 /// ends in an error here instead of a future that never completes.
@@ -1186,15 +1207,15 @@ Future<void> _downloadOne(
   try {
     sftp = await _sftpFor(device);
     if (sftp != null) {
-      final handle = await sftp.open(remotePath);
+      final handle = await sftp.open(remotePath).timeout(_sftpTimeout);
       try {
-        await for (final chunk in handle.read()) {
+        await for (final chunk in handle.read().timeout(_sftpTimeout)) {
           _checkCancel(token);
           sink.add(chunk);
           meter.add(chunk.length);
         }
       } finally {
-        await handle.close();
+        await handle.close().timeout(_sftpTimeout);
       }
     } else {
       await device.streamFromRemote(

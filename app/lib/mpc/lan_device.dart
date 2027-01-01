@@ -11,7 +11,7 @@ import 'dart:typed_data';
 import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart' show sha256;
 import 'package:dartssh2/dartssh2.dart';
-import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/foundation.dart' show listEquals, visibleForTesting;
 import 'package:path/path.dart' as p;
 
 import '../core/lossless_json.dart';
@@ -38,6 +38,13 @@ class MpcLanTarget {
   String get label => p.posix.basename(folder);
   String get layout => p.posix.basename(path);
 }
+
+/// Closing an SSH session only closes the remote command's input, so a command that does not read
+/// it would run on to its end. This ends [command] when the input closes.
+@visibleForTesting
+String endOnHangUp(String command) =>
+    'exec 3<&0; $command & c=\$!; (cat <&3 >/dev/null; kill \$c) >/dev/null 2>&1 & w=\$!; '
+    'wait \$c; s=\$?; kill \$w 2>/dev/null; exit \$s';
 
 class MpcLanDevice {
   MpcLanDevice._(this._client, this.peer);
@@ -479,7 +486,9 @@ if test -r /proc/asound/seq/clients; then head -n 40 /proc/asound/seq/clients; f
     bool Function()? isCancelled,
     void Function(int bytes)? onBytes,
   }) async {
-    final session = await _client.execute(command).timeout(const Duration(seconds: 15));
+    final session = await _client
+        .execute(endOnHangUp(command))
+        .timeout(const Duration(seconds: 15));
     final errors = BytesBuilder(copy: false);
     final errSub = session.stderr.listen((chunk) {
       if (errors.length + chunk.length <= 2048) errors.add(chunk);
