@@ -25,7 +25,8 @@ class WorkspaceAgentDock extends ConsumerWidget {
   });
 
   final BoxConstraints viewport;
-  final Widget Function(BoxConstraints content, Widget? phoneAgent) contentBuilder;
+  /// Builds the editor beside the assistant; [agentVisible] says that the assistant is open.
+  final Widget Function(BoxConstraints content, bool agentVisible) contentBuilder;
   final void Function({bool voice}) onOpenAgent;
   final VoidCallback onMinimizeAgent;
 
@@ -71,7 +72,8 @@ class WorkspaceAgentDock extends ConsumerWidget {
             status.error != null ||
             status.notice != null ||
             (activeProject != null && status.needsSave && !busy);
-        final agentButtons = available && !visible
+        // The phone editor has the assistant in its bottom bar.
+        final agentButtons = available && !visible && !phoneViewport
             ? Material(
                 color: Theme.of(context).colorScheme.surface,
                 shape: RoundedRectangleBorder(
@@ -104,8 +106,7 @@ class WorkspaceAgentDock extends ConsumerWidget {
               curve: curve,
               padding: EdgeInsets.only(right: side ? inset : 0, bottom: side ? 0 : inset),
               child: LayoutBuilder(
-                builder: (_, content) =>
-                    contentBuilder(content, phoneViewport && !showNotice ? agentButtons : null),
+                builder: (_, content) => contentBuilder(content, visible),
               ),
             ),
             if (layout.agentOpened && enabled)
@@ -151,7 +152,7 @@ class WorkspaceAgentDock extends ConsumerWidget {
                   ),
                 ),
               ),
-            if (!phoneViewport && agentButtons != null)
+            if (agentButtons != null)
               Positioned(right: 16, bottom: showNotice ? 78 : 16, child: agentButtons),
           ],
         );

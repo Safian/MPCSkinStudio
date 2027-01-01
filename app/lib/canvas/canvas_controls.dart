@@ -20,7 +20,7 @@ extension _SkinCanvasChrome on _SkinCanvasState {
               editMode = edit;
             }),
             child: Container(
-              height: inRail ? 32 : (floating ? 36 : 34),
+              height: inRail ? 36 : (floating ? 36 : 34),
               padding: EdgeInsets.symmetric(horizontal: iconOnly ? 9 : 9),
               decoration: BoxDecoration(
                 color: active ? colours.primary : Colors.transparent,
@@ -34,7 +34,7 @@ extension _SkinCanvasChrome on _SkinCanvasState {
                     size: inRail ? 16 : 18,
                     color: active
                         ? colours.onPrimary
-                        : (floating || inRail)
+                        : floating
                         ? Colors.white70
                         : colours.onSurface,
                   ),
@@ -166,7 +166,7 @@ extension _SkinCanvasChrome on _SkinCanvasState {
       child: Padding(
         padding: const EdgeInsets.all(10),
         child: floating || inRail
-            ? const Icon(Icons.more_horiz, size: 20, color: Colors.white)
+            ? Icon(Icons.more_horiz, size: 20, color: floating ? Colors.white : null)
             : Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [const Text('View'), const Icon(Icons.arrow_drop_down)],

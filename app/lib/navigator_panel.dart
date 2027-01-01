@@ -69,11 +69,13 @@ class NavigatorPanel extends StatelessWidget {
     super.key,
     required this.doc,
     this.compact = false,
+    this.initialTab = 0,
     this.onPicked,
     this.onInspect,
     this.onLayerSelected,
   });
   final bool compact;
+  final int initialTab;
   final VoidCallback? onPicked;
   final VoidCallback? onInspect;
   final VoidCallback? onLayerSelected;
@@ -225,6 +227,7 @@ class NavigatorPanel extends StatelessWidget {
       color: colours.surface,
       child: DefaultTabController(
         length: compact ? 3 : 2,
+        initialIndex: initialTab,
         child: Column(
           children: [
             if (!compact) ...[Expanded(flex: 5, child: screens), const Divider(height: 1)],

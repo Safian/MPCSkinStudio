@@ -11,12 +11,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
+import 'agent_dictation.dart';
 import 'ai_connection.dart';
 import 'app_name.dart';
 import 'canvas.dart';
 import 'core/skin_core.dart' show SdkKit;
-import 'core/studio_log_sink_stub.dart'
-    if (dart.library.io) 'core/studio_log_sink_io.dart';
+import 'core/studio_log_sink_stub.dart' if (dart.library.io) 'core/studio_log_sink_io.dart';
 import 'document.dart';
 import 'features/shell/app_shell.dart';
 import 'inspector_panel.dart';
@@ -83,8 +83,7 @@ Future<void> main() async {
       overrides: [bridgeProvider.overrideWithValue(createBridge(store, kit))],
       child: StudioApp(
         dark: dark,
-        saveAppearance: (dark) =>
-            StudioVault.write(appearanceVaultKey, dark ? 'dark' : 'light'),
+        saveAppearance: (dark) => StudioVault.write(appearanceVaultKey, dark ? 'dark' : 'light'),
       ),
     ),
   );
@@ -442,11 +441,12 @@ class _WorkspaceState extends ConsumerState<Workspace> with WidgetsBindingObserv
                 final landscapePlay = shell.livePreview && isLandscape;
                 final fullDark = layout.focused || shell.livePreview;
                 final phoneViewport = MediaQuery.sizeOf(context).width < 670;
-                final phoneDark = fullDark || phoneViewport;
+                // A phone held sideways gets the phone editor too, which opens this drawer.
+                final shortViewport = MediaQuery.sizeOf(context).height < 560;
                 return Scaffold(
                   key: _scaffoldKey,
-                  backgroundColor: phoneDark ? SkinCanvas.compactBackground : null,
-                  drawer: phoneViewport && !fullDark
+                  backgroundColor: fullDark ? SkinCanvas.compactBackground : null,
+                  drawer: (phoneViewport || shortViewport) && !fullDark
                       ? _buildMobileDrawer(context, doc, shell, closeEditor)
                       : null,
                   body: Stack(
@@ -459,8 +459,8 @@ class _WorkspaceState extends ConsumerState<Workspace> with WidgetsBindingObserv
                           bottom: 0,
                           height: MediaQuery.paddingOf(context).bottom,
                           child: ColoredBox(
-                            color: MediaQuery.sizeOf(context).width < 670
-                                ? SkinCanvas.compactBackground
+                            color: phoneViewport
+                                ? context.studio.sidebar
                                 : Theme.of(context).colorScheme.surface,
                           ),
                         ),
@@ -475,7 +475,7 @@ class _WorkspaceState extends ConsumerState<Workspace> with WidgetsBindingObserv
                             // The panels and the canvas read the document directly, so they
                             // follow every change of it, selection included. The shell above
                             // rebuilds only for the few values it selects.
-                            contentBuilder: (content, phoneAgent) => ListenableBuilder(
+                            contentBuilder: (content, agentVisible) => ListenableBuilder(
                               listenable: doc,
                               builder: (context, _) => _workspaceContent(
                                 doc,
@@ -485,7 +485,7 @@ class _WorkspaceState extends ConsumerState<Workspace> with WidgetsBindingObserv
                                 bounds,
                                 closeEditor,
                                 back,
-                                phoneAgent: phoneAgent,
+                                agentVisible: agentVisible,
                               ),
                             ),
                           ),
@@ -510,7 +510,7 @@ class _WorkspaceState extends ConsumerState<Workspace> with WidgetsBindingObserv
     BoxConstraints viewport,
     VoidCallback closeEditor,
     VoidCallback back, {
-    Widget? phoneAgent,
+    bool agentVisible = false,
   }) {
     // The IME shrinks the Scaffold body. Keep the same inspector subtree
     // while typing, even when the remaining height crosses a breakpoint.
@@ -519,8 +519,6 @@ class _WorkspaceState extends ConsumerState<Workspace> with WidgetsBindingObserv
     final tablet = !phone && size.maxWidth < 1160;
     final full = layout.focused || shell.livePreview;
     final links = shell.hasQLinkStrip;
-    Widget icon(String text, IconData shape, VoidCallback? action) =>
-        IconButton(tooltip: text, onPressed: action, icon: Icon(shape, size: 21));
     final play = shell.busy || !shell.hasProjection ? null : () => _play(doc);
 
     final menu = WorkspaceMenu(
@@ -582,6 +580,10 @@ class _WorkspaceState extends ConsumerState<Workspace> with WidgetsBindingObserv
       );
     }
 
+    void point() => aiConnection.value != null || appleAgentSelected.value
+        ? _openAgent()
+        : unawaited(showStudioSettings(context, initialTab: SettingsTab.assistant));
+
     final properties = layout.placing ? PlacePanel(doc: doc, done: inspect) : Inspector(doc: doc);
     final syncControls = WorkspaceSyncControls(
       doc: doc,
@@ -614,38 +616,26 @@ class _WorkspaceState extends ConsumerState<Workspace> with WidgetsBindingObserv
               key: _mobileKey,
               doc: doc,
               canvas: board,
+              title: shell.activeProjectName,
               keyboard: keyboard > 0,
               canvasModes: modes,
               viewOptions: viewOptions,
               syncControls: syncControls,
+              agentVisible: agentVisible,
               onOpenDrawer: () => _scaffoldKey.currentState?.openDrawer(),
-              agent: phoneAgent,
-              toolbar: IconButtonTheme(
-                data: IconButtonThemeData(
-                  style: IconButton.styleFrom(
-                    foregroundColor: Colors.white,
-                    disabledForegroundColor: Colors.white30,
-                    minimumSize: const Size.square(32),
-                    padding: const EdgeInsets.all(5),
-                  ),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (keyboard > 0)
-                      icon(
-                        'Hide keyboard',
-                        Icons.keyboard_hide,
-                        () => FocusManager.instance.primaryFocus?.unfocus(),
-                      ),
-                    icon('Undo', Icons.undo, shell.busy || !shell.canUndo ? null : doc.undo),
-                    icon('Redo', Icons.redo, shell.busy || !shell.canRedo ? null : doc.redo),
-                    if (!shell.generic && shell.hasProjection)
-                      icon('Place element', Icons.add_box_outlined, openPlaceSheet),
-                    icon('Play screen', Icons.play_arrow, play),
-                  ],
-                ),
-              ),
+              onBack: shell.busy ? null : closeEditor,
+              onPlay: play,
+              onExport: shell.busy || shell.source == null
+                  ? null
+                  : () => showProjectExportDialog(context, doc),
+              onAdd: shell.busy || shell.generic || !shell.hasProjection ? null : openPlaceSheet,
+              onQLinks: shell.busy || !shell.hasQLinks
+                  ? null
+                  : () => showDialog<void>(
+                      context: context,
+                      builder: (_) => QLinkEditor(doc: doc),
+                    ),
+              onAssistant: shell.busy ? null : point,
             ),
     );
 
@@ -672,9 +662,7 @@ class _WorkspaceState extends ConsumerState<Workspace> with WidgetsBindingObserv
             compactActions: compactActions,
             onCloseEditor: closeEditor,
             onSave: () => _fileActions.saveProjectChanges(context, doc),
-            onPoint: () => aiConnection.value != null || appleAgentSelected.value
-                ? _openAgent()
-                : unawaited(showStudioSettings(context, initialTab: SettingsTab.assistant)),
+            onPoint: point,
             onAdjust: _minimizeAgent,
             onPlay: () => _play(doc),
             onExport: () => showProjectExportDialog(context, doc),
@@ -760,7 +748,7 @@ class _WorkspaceState extends ConsumerState<Workspace> with WidgetsBindingObserv
           Positioned(
             left: 0,
             right: 0,
-            bottom: phone ? 68 : 0,
+            bottom: phone ? 112 : 0,
             height: math.min(200, size.maxHeight * .65),
             child: Material(
               elevation: 8,
@@ -769,7 +757,7 @@ class _WorkspaceState extends ConsumerState<Workspace> with WidgetsBindingObserv
           ),
         WorkspaceStatusBanner(
           maxHeight: size.maxHeight,
-          bottomOffset: phone && !full ? 68 : 12,
+          bottomOffset: phone && !full ? 112 : 12,
           onRetrySave: () => _fileActions.saveProjectChanges(context, doc),
         ),
         const WorkspaceBusyBar(),
@@ -799,11 +787,15 @@ class _WorkspaceState extends ConsumerState<Workspace> with WidgetsBindingObserv
           padding: const EdgeInsets.symmetric(vertical: 8),
           children: [
             Padding(
-              padding: EdgeInsets.fromLTRB(tokens.spaceLg, tokens.spaceSm, tokens.spaceLg, tokens.spaceMd),
+              padding: EdgeInsets.fromLTRB(
+                tokens.spaceLg,
+                tokens.spaceSm,
+                tokens.spaceLg,
+                tokens.spaceMd,
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-
                   Text(
                     projectName,
                     maxLines: 1,
@@ -837,6 +829,13 @@ class _WorkspaceState extends ConsumerState<Workspace> with WidgetsBindingObserv
               enabled: !busy && shell.source != null,
               onTap: () => closeAndRun(() => showConnectionsDialog(context, doc)),
             ),
+            if (supportsAgentDictation && (aiConnection.value != null || appleAgentSelected.value))
+              ListTile(
+                leading: Icon(Icons.mic_outlined, color: tokens.textSecondary),
+                title: Text('Dictate to Agent', style: tokens.body),
+                enabled: !busy && shell.hasProjection,
+                onTap: () => closeAndRun(() => _openAgent(voice: true)),
+              ),
             if (shell.hasQLinks)
               ListTile(
                 leading: Icon(Icons.link_rounded, color: tokens.textSecondary),

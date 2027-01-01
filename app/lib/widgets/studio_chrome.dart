@@ -1,7 +1,6 @@
 // Copyright (C) 2026 Safian Szabolcs
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import 'dart:ui';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -55,57 +54,6 @@ class _DotGridPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_DotGridPainter oldDelegate) => oldDelegate.dotColor != dotColor;
-}
-
-/// Procreate / Figma-inspired frosted dark-glass floating HUD capsule.
-class StudioGlassCapsule extends StatelessWidget {
-  const StudioGlassCapsule({
-    super.key,
-    required this.child,
-    this.borderRadius = 14,
-    this.padding = const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-    this.dark = true,
-  });
-
-  final Widget child;
-  final double borderRadius;
-  final EdgeInsetsGeometry padding;
-  final bool dark;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = context.studio;
-    final radius = BorderRadius.circular(borderRadius);
-    final bg = dark ? StudioTokens.darkTokens.glassSurface : tokens.glassSurface;
-    final border = dark ? StudioTokens.darkTokens.glassBorder : tokens.glassBorder;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: radius,
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: dark ? 0.45 : 0.14),
-            blurRadius: 18,
-            offset: const Offset(0, 6),
-          ),
-        ],
-      ),
-      child: ClipRRect(
-        borderRadius: radius,
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-          child: Container(
-            padding: padding,
-            decoration: BoxDecoration(
-              color: bg,
-              borderRadius: radius,
-              border: Border.all(color: border),
-            ),
-            child: child,
-          ),
-        ),
-      ),
-    );
-  }
 }
 
 /// Unified studio modal frame: full-screen sheet on phones (<600px) and

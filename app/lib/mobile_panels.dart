@@ -4,13 +4,11 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
-import 'canvas.dart';
 import 'display_names.dart';
 import 'document.dart';
 import 'inspector_panel.dart';
 import 'navigator_panel.dart';
 import 'studio_theme.dart';
-import 'widgets/studio_chrome.dart';
 
 class ScreenPager extends StatelessWidget {
   const ScreenPager(this.doc, this.center, {super.key});
@@ -50,38 +48,46 @@ class ScreenPager extends StatelessWidget {
   }
 }
 
-/// Canvas-first mobile studio shell with floating frosted-glass HUD,
-/// Tool Island, and Flutter's built-in modal bottom sheets for Inspector and
-/// Screens & Library.
+/// The canvas-first phone editor: a compact top bar, the screen row, the canvas, the selected element
+/// and a bottom bar. Screens, layers and properties open as bottom sheets.
 class MobilePanels extends StatefulWidget {
   const MobilePanels({
     super.key,
     required this.doc,
     required this.canvas,
-    required this.toolbar,
-
+    required this.title,
+    required this.onBack,
+    required this.onPlay,
+    required this.onExport,
+    required this.onAdd,
+    required this.onQLinks,
+    required this.onAssistant,
     this.canvasModes,
     this.viewOptions,
     this.syncControls,
     this.onOpenDrawer,
-    this.agent,
+    this.agentVisible = false,
     this.keyboard = false,
   });
   final StudioDocument doc;
-  final Widget canvas, toolbar;
-  final Widget? canvasModes, viewOptions, syncControls, agent;
+  final Widget canvas;
+  final String title;
 
-  final VoidCallback? onOpenDrawer;
+  /// A null callback shows its button disabled.
+  final VoidCallback? onBack, onPlay, onExport, onAdd, onQLinks, onAssistant, onOpenDrawer;
+  final Widget? canvasModes, viewOptions, syncControls;
+
+  /// The assistant covers the lower part, so the rows below the canvas make room for it.
+  final bool agentVisible;
   final bool keyboard;
 
   @override
   State<MobilePanels> createState() => MobilePanelsState();
 }
 
-enum SheetStop { closed, navigation, quick, inspector }
+enum SheetStop { closed, navigation, layers, quick, inspector }
 
 class MobilePanelsState extends State<MobilePanels> {
-  static const _hudInset = 58.0;
   SheetStop stop = SheetStop.closed;
   bool _sheetOpen = false;
   BuildContext? _sheetContext;
@@ -132,8 +138,8 @@ class MobilePanelsState extends State<MobilePanels> {
   Future<void> _openNativeSheet(SheetStop target) async {
     if (!mounted || _sheetOpen) return;
     final tokens = context.studio;
-    final isNav = target == SheetStop.navigation;
-    final title = isNav ? 'Screens and Library' : 'Inspector';
+    final isNav = target == SheetStop.navigation || target == SheetStop.layers;
+    const title = 'Screens and Library';
     setState(() {
       _sheetOpen = true;
       stop = target;
@@ -163,7 +169,12 @@ class MobilePanelsState extends State<MobilePanels> {
                 children: [
                   if (isNav) ...[
                     Padding(
-                      padding: EdgeInsets.fromLTRB(tokens.spaceLg, 0, tokens.spaceSm, tokens.spaceSm),
+                      padding: EdgeInsets.fromLTRB(
+                        tokens.spaceLg,
+                        0,
+                        tokens.spaceSm,
+                        tokens.spaceSm,
+                      ),
                       child: Row(
                         children: [
                           Expanded(child: Text(title, style: tokens.title)),
@@ -183,6 +194,7 @@ class MobilePanelsState extends State<MobilePanels> {
                         ? NavigatorPanel(
                             doc: widget.doc,
                             compact: true,
+                            initialTab: target == SheetStop.layers ? 1 : 0,
                             onPicked: () => Navigator.of(sheetCtx).pop(),
                             onInspect: () {
                               Navigator.of(sheetCtx).pop();
@@ -216,164 +228,244 @@ class MobilePanelsState extends State<MobilePanels> {
     }
   }
 
-
-  Widget _pill({
-    required String label,
-    required IconData icon,
-    required VoidCallback onTap,
-    bool highlighted = false,
-  }) => InkWell(
-    borderRadius: BorderRadius.circular(10),
-    onTap: onTap,
-    child: Container(
-      height: 34,
-      constraints: const BoxConstraints(maxWidth: 132),
-      padding: const EdgeInsets.symmetric(horizontal: 11),
-      decoration: BoxDecoration(
-        color: highlighted
-            ? context.studio.accent.withValues(alpha: 0.22)
-            : Colors.white.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(
-          color: highlighted
-              ? context.studio.accent.withValues(alpha: 0.55)
-              : Colors.white.withValues(alpha: 0.12),
-        ),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Flexible(
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.w600,
-                fontSize: 12.5,
-              ),
-            ),
-          ),
-          const SizedBox(width: 4),
-          Icon(icon, color: Colors.white70, size: 17),
-        ],
-      ),
-    ),
+  Widget _icon(String tip, IconData shape, VoidCallback? action) => IconButton(
+    tooltip: tip,
+    visualDensity: VisualDensity.compact,
+    onPressed: action,
+    icon: Icon(shape, size: 20),
   );
 
-  Widget _topHud() {
-    final paging = widget.doc.screens.length > 1;
-    final screenName = widget.doc.screen?['name']?.toString() ?? 'Screens and Library';
-    final screenPill = _pill(
-      label: paging ? screenName : 'Screens and Library',
-      icon: Icons.keyboard_arrow_down,
-      onTap: () => snap(SheetStop.navigation),
-    );
-
+  Widget _topBar(List<Widget> middle) {
+    final tokens = context.studio;
+    const height = Size(44, 44);
+    final doc = widget.doc;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
-      child: StudioGlassCapsule(
-        borderRadius: 14,
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-        child: SizedBox(
-          height: 38,
-          child: Row(
-            children: [
-              IconButton(
-                tooltip: 'Menu',
-                visualDensity: VisualDensity.compact,
-                padding: const EdgeInsets.all(6),
-                constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
-                onPressed: widget.onOpenDrawer,
-                icon: const Icon(Icons.menu_rounded, size: 20, color: Colors.white),
-              ),
-              Expanded(
-                child: Center(
-                  child: paging ? ScreenPager(widget.doc, screenPill) : screenPill,
-                ),
-              ),
-              if (widget.syncControls != null) widget.syncControls!,
-            ],
+      padding: const EdgeInsets.fromLTRB(10, 6, 10, 6),
+      child: Row(
+        children: [
+          Tooltip(
+            message: 'Back to Skins',
+            child: OutlinedButton(
+              onPressed: widget.onBack,
+              style: OutlinedButton.styleFrom(minimumSize: height, padding: EdgeInsets.zero),
+              child: const Icon(Icons.arrow_back, size: 20),
+            ),
           ),
-        ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              widget.title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: tokens.title,
+            ),
+          ),
+          ...middle,
+          const SizedBox(width: 6),
+          Tooltip(
+            message: 'Undo',
+            child: OutlinedButton(
+              onPressed: doc.busy || !doc.canUndo ? null : doc.undo,
+              style: OutlinedButton.styleFrom(minimumSize: height, padding: EdgeInsets.zero),
+              child: const Icon(Icons.undo, size: 20),
+            ),
+          ),
+          const SizedBox(width: 6),
+          OutlinedButton(
+            onPressed: widget.onPlay,
+            style: OutlinedButton.styleFrom(
+              minimumSize: height,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+            ),
+            child: const Text('Play'),
+          ),
+          const SizedBox(width: 6),
+          FilledButton(
+            onPressed: widget.onExport,
+            style: FilledButton.styleFrom(
+              minimumSize: height,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+            ),
+            child: const Text('Export'),
+          ),
+        ],
       ),
     );
   }
 
-  Widget _bottomHud() {
-    final selectedCount = widget.doc.selectedIds.length;
-    final selectedNode = selectedCount == 1 ? widget.doc.selected : null;
-    final hasSelection = selectedCount > 1 || selectedNode != null;
-    final inspectorLabel = selectedCount > 1
-        ? '$selectedCount selected'
-        : selectedNode != null
-        ? displayName(selectedNode['name'])
-        : 'Inspector';
+  Widget _screenPager() {
+    final tokens = context.studio;
+    final paging = widget.doc.screens.length > 1;
+    final name = widget.doc.screen?['name']?.toString() ?? 'Screens and Library';
+    final pill = OutlinedButton(
+      onPressed: () => snap(SheetStop.navigation),
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size(0, 36),
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Flexible(
+            child: Text(
+              paging ? name : 'Screens and Library',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          Icon(Icons.keyboard_arrow_down, size: 16, color: tokens.textSecondary),
+        ],
+      ),
+    );
+    return Center(child: paging ? ScreenPager(widget.doc, pill) : pill);
+  }
 
+  /// Menu, screen stepping, redo, sync and view options.
+  List<Widget> _screenTools({required double pagerWidth}) {
+    final doc = widget.doc;
+    final pager = _screenPager();
+    return [
+      _icon('Menu', Icons.menu_rounded, widget.onOpenDrawer),
+      if (pagerWidth > 0) SizedBox(width: pagerWidth, child: pager) else Expanded(child: pager),
+      _icon('Redo', Icons.redo, doc.busy || !doc.canRedo ? null : doc.redo),
+      if (widget.syncControls != null) widget.syncControls!,
+      if (widget.viewOptions != null) widget.viewOptions!,
+    ];
+  }
+
+  Widget _selectionRow() {
+    final tokens = context.studio;
+    final count = widget.doc.selectedIds.length;
+    final node = count == 1 ? widget.doc.selected : null;
+    final label = count > 1
+        ? '$count selected'
+        : node != null
+        ? displayName(node['name'])
+        : 'Nothing selected';
     return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 0, 8, 10),
-      child: StudioGlassCapsule(
-        borderRadius: 16,
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-        child: FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Row(
+      padding: const EdgeInsets.fromLTRB(12, 6, 10, 6),
+      child: Row(
+        children: [
+          Expanded(
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                decoration: BoxDecoration(
+                  color: tokens.surface4,
+                  borderRadius: BorderRadius.circular(tokens.radiusPill),
+                ),
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: tokens.bodyStrong,
+                ),
+              ),
+            ),
+          ),
+          if (widget.keyboard)
+            _icon(
+              'Hide keyboard',
+              Icons.keyboard_hide,
+              () => FocusManager.instance.primaryFocus?.unfocus(),
+            ),
+          if (widget.canvasModes != null) widget.canvasModes!,
+          const SizedBox(width: 8),
+          OutlinedButton(onPressed: () => snap(SheetStop.inspector), child: const Text('Inspect')),
+        ],
+      ),
+    );
+  }
+
+  List<Widget> _barItems() {
+    final tokens = context.studio;
+    Widget item(String label, IconData shape, VoidCallback? action, {String? tip}) {
+      final colour = action == null ? tokens.textMuted.withValues(alpha: .5) : tokens.textPrimary;
+      final button = InkWell(
+        borderRadius: BorderRadius.circular(tokens.radiusSm),
+        onTap: action,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minWidth: 56, minHeight: 48),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (widget.canvasModes != null) ...[
-                widget.canvasModes!,
-                const SizedBox(width: 2),
-              ],
-              IconTheme(
-                data: const IconThemeData(color: Colors.white, size: 18),
-                child: widget.toolbar,
-              ),
-              Container(
-                width: 1,
-                height: 20,
-                margin: const EdgeInsets.symmetric(horizontal: 6),
-                color: Colors.white.withValues(alpha: 0.14),
-              ),
-              _pill(
-                label: inspectorLabel,
-                icon: Icons.keyboard_arrow_up,
-                highlighted: hasSelection,
-                onTap: () => snap(SheetStop.inspector),
+              Icon(shape, size: 20, color: colour),
+              const SizedBox(height: 2),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: tokens.caption.copyWith(color: colour),
               ),
             ],
           ),
         ),
-      ),
-    );
+      );
+      return tip == null ? button : Tooltip(message: tip, child: button);
+    }
+
+    return [
+      item('Screens', Icons.web_asset, () => snap(SheetStop.navigation)),
+      item('Add', Icons.add_box_outlined, widget.onAdd, tip: 'Place element'),
+      item('Layers', Icons.layers_outlined, () => snap(SheetStop.layers)),
+      item('Q-Link', Icons.link_rounded, widget.onQLinks),
+      item('Assistant', Icons.auto_awesome_outlined, widget.onAssistant),
+    ];
   }
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
-    builder: (_, size) {
-      final wide = MediaQuery.orientationOf(context) == Orientation.landscape;
+    builder: (context, size) {
+      final tokens = context.studio;
+      // A landscape phone has the width and lacks the height, so the rows are merged.
+      final wide = size.maxWidth >= 640;
+      final bars = !widget.doc.livePreview;
+      final tall = size.maxHeight >= 260;
+      final line = BorderSide(color: tokens.borderSubtle);
       return ColoredBox(
-        color: SkinCanvas.compactBackground,
-        child: Stack(
-          fit: StackFit.expand,
+        color: tokens.surface1,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Padding(
-              padding: EdgeInsets.symmetric(
-                vertical: wide || size.maxHeight < 120 ? 0 : _hudInset,
+            if (bars && size.maxHeight >= 100)
+              _topBar(wide ? _screenTools(pagerWidth: 190) : const []),
+            if (bars && !wide && !widget.keyboard && tall)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(4, 0, 6, 4),
+                child: Row(children: _screenTools(pagerWidth: 0)),
               ),
-              child: widget.canvas,
-            ),
-            if (!widget.doc.livePreview && size.maxHeight >= 52) ...[
-              Positioned(top: 0, left: 0, right: 0, child: _topHud()),
-              Positioned(bottom: 0, left: 0, right: 0, child: _bottomHud()),
-            ],
-
-            if (widget.agent != null &&
-                !widget.keyboard &&
-                !_sheetOpen &&
-                size.maxHeight >= 130)
-              PositionedDirectional(end: 12, bottom: 68, child: widget.agent!),
+            Expanded(key: const ValueKey('board'), child: widget.canvas),
+            if (bars && !widget.agentVisible && size.maxHeight >= 150)
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: tokens.sidebar,
+                  border: Border(top: line),
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (wide && !widget.keyboard)
+                      Row(
+                        children: [
+                          Expanded(child: _selectionRow()),
+                          ..._barItems(),
+                          const SizedBox(width: 8),
+                        ],
+                      )
+                    else
+                      _selectionRow(),
+                    if (!wide && !widget.keyboard && tall)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(4, 0, 4, 4),
+                        child: Row(
+                          children: [for (final item in _barItems()) Expanded(child: item)],
+                        ),
+                      ),
+                  ],
+                ),
+              ),
           ],
         ),
       );
