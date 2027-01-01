@@ -111,6 +111,14 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
   bool get loaded => _library.state.loaded;
   String? get error => _library.state.error;
 
+  final _search = TextEditingController();
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
   @override
   void initState() {
     super.initState();
@@ -600,6 +608,13 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
       next[key] = number + 1;
       titles[index] = '${titles[index]} ($number)';
     }
+    final query = _search.text.trim().toLowerCase();
+    final shown = [
+      for (var index = 0; index < projects.length; index++)
+        if (query.isEmpty ||
+            '${titles[index]} ${_details(projects[index], false)}'.toLowerCase().contains(query))
+          index,
+    ];
     return LayoutBuilder(
       builder: (context, bounds) {
         final narrow = bounds.maxWidth < 600;
@@ -633,12 +648,17 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'Use + Add above to create or import a skin.',
+                    'Use New skin or Import ZIP above.',
                     style: TextStyle(fontSize: 12.5, color: colours.onSurfaceVariant),
                   ),
                 ],
               ),
             ),
+          );
+        }
+        if (shown.isEmpty) {
+          return Center(
+            child: Text('No skins match “${_search.text.trim()}”.', style: context.studio.body),
           );
         }
         return GridView.builder(
@@ -649,8 +669,9 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
             mainAxisSpacing: gap,
             mainAxisExtent: previewHeight + caption,
           ),
-          itemCount: projects.length,
-          itemBuilder: (context, index) {
+          itemCount: shown.length,
+          itemBuilder: (context, position) {
+            final index = shown[position];
             final record = projects[index];
             final title = titles[index];
             final details = _details(record, title != _title(record));
@@ -672,10 +693,77 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
     );
   }
 
+  Widget _searchField() => TextField(
+    controller: _search,
+    onChanged: (_) => setState(() {}),
+    decoration: InputDecoration(
+      hintText: 'Search',
+      suffixIcon: _search.text.isEmpty
+          ? null
+          : IconButton(
+              tooltip: 'Clear search',
+              iconSize: 16,
+              onPressed: () => setState(_search.clear),
+              icon: const Icon(Icons.close),
+            ),
+    ),
+  );
+
+  void _import(AddProjectChoice choice) => unawaited(_runChoice(choice));
+
+  /// The page's own actions: everything in a row on wide windows, New skin and a menu otherwise.
+  List<Widget> _actions(bool compact) {
+    final newSkin = FilledButton(
+      onPressed: working ? null : () => unawaited(_newSkin()),
+      child: const Text('New skin'),
+    );
+    if (compact) {
+      return [
+        newSkin,
+        PopupMenuButton<VoidCallback>(
+          tooltip: 'More import sources',
+          enabled: !working,
+          onSelected: (action) => action(),
+          itemBuilder: (_) => [
+            PopupMenuItem(
+              value: () => _import(AddProjectChoice.zip),
+              child: const Text('Import ZIP'),
+            ),
+            if (isDesktop)
+              PopupMenuItem(
+                value: () => _import(AddProjectChoice.compose),
+                child: const Text('Build from MPC screen'),
+              ),
+            PopupMenuItem(value: () => unawaited(_add()), child: const Text('Other sources…')),
+          ],
+        ),
+      ];
+    }
+    return [
+      SizedBox(width: 200, child: _searchField()),
+      OutlinedButton(
+        onPressed: working ? null : () => _import(AddProjectChoice.zip),
+        child: const Text('Import ZIP'),
+      ),
+      if (isDesktop)
+        OutlinedButton(
+          onPressed: working ? null : () => _import(AddProjectChoice.compose),
+          child: const Text('Build from MPC screen'),
+        ),
+      IconButton(
+        tooltip: 'More import sources',
+        onPressed: working ? null : () => unawaited(_add()),
+        icon: const Icon(Icons.more_horiz),
+      ),
+      newSkin,
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     final colours = Theme.of(context).colorScheme;
     final narrow = MediaQuery.sizeOf(context).width < 600;
+    final compact = MediaQuery.sizeOf(context).width < 1100;
     final hPad = narrow ? 16.0 : 32.0;
 
     final body = BlocBuilder<ProjectLibraryCubit, ProjectLibraryState>(
@@ -690,20 +778,14 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
                 chip: !loaded || narrow
                     ? null
                     : '${projects.length} ${projects.length == 1 ? 'project' : 'projects'}',
-                actions: [
-                  FilledButton.icon(
-                    onPressed: working ? null : _add,
-                    style: FilledButton.styleFrom(
-                      minimumSize: Size(0, narrow ? 36 : 32),
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                    ),
-                    icon: const Icon(Icons.add, size: 17),
-                    label: Text(narrow ? 'Add' : 'New / Import'),
-                  ),
-                  ...widget.headerActions,
-                ],
+                actions: [..._actions(compact), ...widget.headerActions],
               ),
               SizedBox(height: narrow ? 8 : 16),
+              if (compact && libraryState.projects.isNotEmpty)
+                Padding(
+                  padding: EdgeInsets.fromLTRB(hPad, 0, hPad, 12),
+                  child: _searchField(),
+                ),
               if (libraryState.working)
                 Padding(
                   padding: EdgeInsets.symmetric(horizontal: hPad),

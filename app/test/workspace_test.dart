@@ -31,8 +31,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Skins').last);
     await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('More import sources'));
+    await tester.pumpAndSettle();
     await tester.runAsync(() async {
-      await tester.tap(find.text('New / Import'));
+      await tester.tap(find.text('Other sources…'));
       await Future<void>.delayed(const Duration(milliseconds: 50));
     });
     await tester.pumpAndSettle();
