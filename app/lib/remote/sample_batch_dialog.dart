@@ -41,8 +41,13 @@ class _SampleBatchDialogState extends State<_SampleBatchDialog> {
   BatchRunProgress? _result;
 
   @override
-  Widget build(BuildContext context) => PopScope(
-    canPop: !_running,
+  Widget build(BuildContext context) => PopScope<BatchRunProgress>(
+    // A back gesture has no result of its own; close with the run's, so that the caller
+    // refreshes the files that were changed. During a run the dialog stays.
+    canPop: false,
+    onPopInvokedWithResult: (popped, _) {
+      if (!popped && !_running) Navigator.of(context).pop(_result);
+    },
     child: StudioModal(
       title: _processTitle(widget.samples.length),
       titleIcon: Icons.tune,
