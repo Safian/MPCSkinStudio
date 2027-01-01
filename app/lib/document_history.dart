@@ -131,9 +131,78 @@ class _DocumentHistory {
     if (before != null && after != null) recordLayerMove(before, after);
 
     if (workspace != null) await checkpoint();
+    await _deleteSnapshots(dropped);
+  }
+
+  /// Every step is a full copy of the skin (in memory or browser storage on the web), so the
+  /// number of steps follows the skin's size: about this much for all of them together.
+  static const _historyBytes = (kIsWeb ? 256 : 2048) * 1024 * 1024;
+  static const _minSteps = 20, _maxSteps = 200;
+  (String?, int)? _stepLimit;
+
+  Future<int> _limit() async {
+    final first = entries.first.$1;
+    final key = temp ?? first;
+    if (_stepLimit case (final of, final limit) when of == key) return limit;
+    var size = 0;
+    for (final file in await appStore.list(entries.last.$1)) {
+      size += (await appStore.read(file))?.length ?? 0;
+    }
+    final limit = size == 0 ? _maxSteps : (_historyBytes ~/ size).clamp(_minSteps, _maxSteps);
+    _stepLimit = (key, limit);
+    return limit;
+  }
+
+  /// Forgets the oldest steps beyond the limit.
+  Future<void> prune({int? limit}) async {
+    if (entries.length <= (limit ?? _minSteps)) return;
+    final count = min(entries.length - (limit ?? await _limit()), cursor);
+    if (count <= 0) return;
+    _syncLabels();
+    var settingsAt = count;
+    while (settingsAt >= 0 && !settingsByIndex.containsKey(settingsAt)) {
+      settingsAt--;
+    }
+    final settings = settingsAt < 0 ? null : settingsByIndex[settingsAt];
+    final kept = {
+      for (final e in settingsByIndex.entries)
+        if (e.key > count) e.key - count: e.value,
+    };
+    settingsByIndex
+      ..clear()
+      ..addAll(kept);
+    if (settings != null) settingsByIndex[0] = settings;
+    final layers = {
+      for (final e in _layers.entries)
+        if (e.key >= count) e.key - count: e.value,
+    };
+    _layers
+      ..clear()
+      ..addAll(layers);
+    final moves = [
+      for (final move in _layerMoves)
+        if (move > count) move - count,
+    ];
+    _layerMoves
+      ..clear()
+      ..addAll(moves);
+
+    final dropped = [for (var i = 0; i < count; i++) entries[i].$1];
+    entries.removeRange(0, count);
+    labels.removeRange(0, count);
+    cursor -= count;
+
+    if (workspace != null) await checkpoint();
+    await _deleteSnapshots(dropped);
+  }
+
+  /// Deletes only this history's own copies, never a folder the user opened.
+  Future<void> _deleteSnapshots(List<String> dropped) async {
     final kept = {for (final entry in entries) entry.$1, savedSource, document.source};
     for (final path in dropped) {
-      if (!kept.contains(path)) await appStore.delete(path);
+      if (kept.contains(path)) continue;
+      if (!RegExp(r'^(snapshot-\d+|initial)$').hasMatch(p.basename(path))) continue;
+      await appStore.delete(path);
     }
   }
 
