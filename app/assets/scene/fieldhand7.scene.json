@@ -1,0 +1,753 @@
+{
+ "format": "tuiskindeck-scene",
+ "version": 1,
+ "name": "FIELDHAND 7",
+ "canvas": {
+  "width": 1280,
+  "height": 628,
+  "background": "#0c0b0a",
+  "vignette": 0.41
+ },
+ "palette": {
+  "ink": "#e9e0c8",
+  "inkDim": "#a8a28c",
+  "accent": "#ffaa3c",
+  "engraved": "#1e1c18",
+  "engravedSoft": "#343028"
+ },
+ "styles": {
+  "knob.main": {
+   "look": "knurled-aluminium",
+   "size": 104,
+   "frames": 64,
+   "valueText": true
+  },
+  "key.piano": {
+   "look": "lamp-key"
+  }
+ },
+ "parameters": [
+  {
+   "id": "input",
+   "index": 0,
+   "name": "Input",
+   "preview": 0.62,
+   "previewText": "+2.4 dB"
+  },
+  {
+   "id": "drive",
+   "index": 1,
+   "name": "Drive",
+   "preview": 0.45,
+   "previewText": "4.5"
+  },
+  {
+   "id": "saturate",
+   "index": 2,
+   "name": "Saturate",
+   "preview": 0.55,
+   "previewText": "5.5"
+  },
+  {
+   "id": "bias",
+   "index": 3,
+   "name": "Bias",
+   "preview": 0.5,
+   "previewText": "0.0"
+  },
+  {
+   "id": "wow",
+   "index": 4,
+   "name": "Wow",
+   "preview": 0.22,
+   "previewText": "22 %"
+  },
+  {
+   "id": "flutter",
+   "index": 5,
+   "name": "Flutter",
+   "preview": 0.16,
+   "previewText": "16 %"
+  },
+  {
+   "id": "mix",
+   "index": 6,
+   "name": "Mix",
+   "preview": 1.0,
+   "previewText": "100 %"
+  },
+  {
+   "id": "output",
+   "index": 7,
+   "name": "Output",
+   "preview": 0.5,
+   "previewText": "0.0 dB"
+  },
+  {
+   "id": "speed",
+   "index": 8,
+   "name": "Tape Speed",
+   "preview": 0.5
+  },
+  {
+   "id": "tapeOn",
+   "index": 9,
+   "name": "Tape",
+   "preview": 1.0
+  },
+  {
+   "id": "hissOn",
+   "index": 10,
+   "name": "Hiss",
+   "preview": 0.0
+  },
+  {
+   "id": "inputLevel",
+   "index": 11,
+   "name": "Input Level",
+   "preview": 0.66
+  },
+  {
+   "id": "outputLevel",
+   "index": 12,
+   "name": "Output Level",
+   "preview": 0.58
+  },
+  {
+   "id": "transport",
+   "index": 13,
+   "name": "Reel Position",
+   "preview": 0.0
+  }
+ ],
+ "pages": [
+  {
+   "name": "Deck",
+   "elements": [
+    {
+     "id": "cheek-left",
+     "kind": "plate",
+     "rect": [
+      0,
+      0,
+      40,
+      628
+     ],
+     "material": "wood.walnut",
+     "radius": 6,
+     "shadow": false
+    },
+    {
+     "id": "cheek-right",
+     "kind": "plate",
+     "rect": [
+      1240,
+      0,
+      40,
+      628
+     ],
+     "material": "wood.walnut",
+     "radius": 6,
+     "shadow": false
+    },
+    {
+     "id": "deck",
+     "kind": "plate",
+     "rect": [
+      46,
+      6,
+      1188,
+      366
+     ],
+     "material": "paint.olive-hammer",
+     "radius": 10
+    },
+    {
+     "id": "controls",
+     "kind": "plate",
+     "rect": [
+      46,
+      380,
+      1188,
+      242
+     ],
+     "material": "paint.black",
+     "radius": 10
+    },
+    {
+     "id": "screw-1",
+     "kind": "screw",
+     "center": [
+      60,
+      20
+     ],
+     "radius": 6
+    },
+    {
+     "id": "screw-2",
+     "kind": "screw",
+     "center": [
+      1220,
+      20
+     ],
+     "radius": 6
+    },
+    {
+     "id": "screw-3",
+     "kind": "screw",
+     "center": [
+      60,
+      358
+     ],
+     "radius": 6
+    },
+    {
+     "id": "screw-4",
+     "kind": "screw",
+     "center": [
+      1220,
+      358
+     ],
+     "radius": 6
+    },
+    {
+     "id": "screw-5",
+     "kind": "screw",
+     "center": [
+      60,
+      394
+     ],
+     "radius": 6
+    },
+    {
+     "id": "screw-6",
+     "kind": "screw",
+     "center": [
+      1220,
+      394
+     ],
+     "radius": 6
+    },
+    {
+     "id": "screw-7",
+     "kind": "screw",
+     "center": [
+      60,
+      608
+     ],
+     "radius": 6
+    },
+    {
+     "id": "screw-8",
+     "kind": "screw",
+     "center": [
+      1220,
+      608
+     ],
+     "radius": 6
+    },
+    {
+     "id": "nameplate",
+     "kind": "plate",
+     "rect": [
+      480,
+      12,
+      320,
+      46
+     ],
+     "material": "metal.champagne",
+     "radius": 5
+    },
+    {
+     "id": "title",
+     "kind": "text",
+     "center": [
+      640,
+      31
+     ],
+     "text": "FIELDHAND 7",
+     "size": 26,
+     "color": "$engraved",
+     "tracking": 4
+    },
+    {
+     "id": "subtitle",
+     "kind": "text",
+     "center": [
+      640,
+      49
+     ],
+     "text": "PORTABLE TAPE COLOUR UNIT",
+     "size": 11,
+     "color": "$engravedSoft",
+     "tracking": 2.4
+    },
+    {
+     "id": "head-block",
+     "kind": "plate",
+     "rect": [
+      520,
+      300,
+      240,
+      62
+     ],
+     "material": "metal.gunmetal",
+     "radius": 12
+    },
+    {
+     "id": "head-erase",
+     "kind": "plate",
+     "rect": [
+      546,
+      318,
+      40,
+      34
+     ],
+     "material": "metal.champagne",
+     "radius": 4,
+     "shadow": false
+    },
+    {
+     "id": "head-erase-gap",
+     "kind": "plate",
+     "rect": [
+      564,
+      322,
+      4,
+      26
+     ],
+     "material": "solid.dark",
+     "radius": 1,
+     "shadow": false,
+     "bevel": 0
+    },
+    {
+     "id": "head-erase-name",
+     "kind": "text",
+     "center": [
+      566,
+      309
+     ],
+     "text": "ERASE",
+     "size": 12,
+     "color": "$inkDim",
+     "tracking": 1.5
+    },
+    {
+     "id": "head-record",
+     "kind": "plate",
+     "rect": [
+      620,
+      318,
+      40,
+      34
+     ],
+     "material": "metal.champagne",
+     "radius": 4,
+     "shadow": false
+    },
+    {
+     "id": "head-record-gap",
+     "kind": "plate",
+     "rect": [
+      638,
+      322,
+      4,
+      26
+     ],
+     "material": "solid.dark",
+     "radius": 1,
+     "shadow": false,
+     "bevel": 0
+    },
+    {
+     "id": "head-record-name",
+     "kind": "text",
+     "center": [
+      640,
+      309
+     ],
+     "text": "RECORD",
+     "size": 12,
+     "color": "$inkDim",
+     "tracking": 1.5
+    },
+    {
+     "id": "head-play",
+     "kind": "plate",
+     "rect": [
+      694,
+      318,
+      40,
+      34
+     ],
+     "material": "metal.champagne",
+     "radius": 4,
+     "shadow": false
+    },
+    {
+     "id": "head-play-gap",
+     "kind": "plate",
+     "rect": [
+      712,
+      322,
+      4,
+      26
+     ],
+     "material": "solid.dark",
+     "radius": 1,
+     "shadow": false,
+     "bevel": 0
+    },
+    {
+     "id": "head-play-name",
+     "kind": "text",
+     "center": [
+      714,
+      309
+     ],
+     "text": "PLAY",
+     "size": 12,
+     "color": "$inkDim",
+     "tracking": 1.5
+    },
+    {
+     "id": "tape",
+     "kind": "tape",
+     "points": [
+      [
+       110,
+       274
+      ],
+      [
+       382,
+       336
+      ],
+      [
+       560,
+       348
+      ],
+      [
+       720,
+       348
+      ],
+      [
+       898,
+       336
+      ],
+      [
+       1170,
+       274
+      ]
+     ],
+     "width": 4
+    },
+    {
+     "id": "roller-left",
+     "kind": "roller",
+     "center": [
+      382,
+      326
+     ],
+     "radius": 17
+    },
+    {
+     "id": "roller-right",
+     "kind": "roller",
+     "center": [
+      898,
+      326
+     ],
+     "radius": 17
+    },
+    {
+     "id": "reel-supply",
+     "kind": "reel",
+     "center": [
+      196,
+      172
+     ],
+     "radius": 134,
+     "tapeRadius": 112,
+     "param": "transport"
+    },
+    {
+     "id": "reel-takeup",
+     "kind": "reel",
+     "center": [
+      1084,
+      172
+     ],
+     "radius": 134,
+     "tapeRadius": 80,
+     "param": "transport"
+    },
+    {
+     "id": "vu-input",
+     "kind": "vu",
+     "rect": [
+      392,
+      70,
+      234,
+      156
+     ],
+     "label": "INPUT",
+     "param": "inputLevel"
+    },
+    {
+     "id": "vu-output",
+     "kind": "vu",
+     "rect": [
+      654,
+      70,
+      234,
+      156
+     ],
+     "label": "OUTPUT",
+     "param": "outputLevel"
+    },
+    {
+     "id": "section-record",
+     "kind": "section",
+     "rect": [
+      78,
+      380,
+      498,
+      24
+     ],
+     "text": "RECORD"
+    },
+    {
+     "id": "section-repro",
+     "kind": "section",
+     "rect": [
+      706,
+      380,
+      496,
+      24
+     ],
+     "text": "REPRODUCE"
+    },
+    {
+     "id": "knob-input",
+     "kind": "knob",
+     "style": "knob.main",
+     "center": [
+      128,
+      466
+     ],
+     "param": "input",
+     "label": "INPUT",
+     "qlink": 1
+    },
+    {
+     "id": "knob-drive",
+     "kind": "knob",
+     "style": "knob.main",
+     "center": [
+      260,
+      466
+     ],
+     "param": "drive",
+     "label": "DRIVE",
+     "qlink": 2
+    },
+    {
+     "id": "knob-saturate",
+     "kind": "knob",
+     "style": "knob.main",
+     "center": [
+      392,
+      466
+     ],
+     "param": "saturate",
+     "label": "SATURATE",
+     "qlink": 3
+    },
+    {
+     "id": "knob-bias",
+     "kind": "knob",
+     "style": "knob.main",
+     "center": [
+      524,
+      466
+     ],
+     "param": "bias",
+     "label": "BIAS",
+     "qlink": 4
+    },
+    {
+     "id": "knob-wow",
+     "kind": "knob",
+     "style": "knob.main",
+     "center": [
+      756,
+      466
+     ],
+     "param": "wow",
+     "label": "WOW",
+     "qlink": 5
+    },
+    {
+     "id": "knob-flutter",
+     "kind": "knob",
+     "style": "knob.main",
+     "center": [
+      888,
+      466
+     ],
+     "param": "flutter",
+     "label": "FLUTTER",
+     "qlink": 6
+    },
+    {
+     "id": "knob-mix",
+     "kind": "knob",
+     "style": "knob.main",
+     "center": [
+      1020,
+      466
+     ],
+     "param": "mix",
+     "label": "MIX",
+     "qlink": 7
+    },
+    {
+     "id": "knob-output",
+     "kind": "knob",
+     "style": "knob.main",
+     "center": [
+      1152,
+      466
+     ],
+     "param": "output",
+     "label": "OUTPUT",
+     "qlink": 8
+    },
+    {
+     "id": "grille-left",
+     "kind": "slots",
+     "rect": [
+      96,
+      556,
+      224,
+      40
+     ],
+     "count": 6
+    },
+    {
+     "id": "grille-right",
+     "kind": "slots",
+     "rect": [
+      960,
+      556,
+      224,
+      40
+     ],
+     "count": 6
+    },
+    {
+     "id": "key-speed-1",
+     "kind": "key",
+     "style": "key.piano",
+     "rect": [
+      398,
+      548,
+      88,
+      54
+     ],
+     "param": "speed",
+     "label": "7½ IPS",
+     "radio": {
+      "index": 0,
+      "count": 3
+     }
+    },
+    {
+     "id": "key-speed-2",
+     "kind": "key",
+     "style": "key.piano",
+     "rect": [
+      496,
+      548,
+      88,
+      54
+     ],
+     "param": "speed",
+     "label": "15 IPS",
+     "radio": {
+      "index": 1,
+      "count": 3
+     }
+    },
+    {
+     "id": "key-speed-3",
+     "kind": "key",
+     "style": "key.piano",
+     "rect": [
+      594,
+      548,
+      88,
+      54
+     ],
+     "param": "speed",
+     "label": "30 IPS",
+     "radio": {
+      "index": 2,
+      "count": 3
+     }
+    },
+    {
+     "id": "key-tape",
+     "kind": "key",
+     "style": "key.piano",
+     "rect": [
+      722,
+      548,
+      88,
+      54
+     ],
+     "param": "tapeOn",
+     "label": "TAPE"
+    },
+    {
+     "id": "key-hiss",
+     "kind": "key",
+     "style": "key.piano",
+     "rect": [
+      820,
+      548,
+      88,
+      54
+     ],
+     "param": "hissOn",
+     "label": "HISS"
+    },
+    {
+     "id": "caption-speed",
+     "kind": "text",
+     "center": [
+      540,
+      611
+     ],
+     "text": "TAPE SPEED",
+     "size": 12,
+     "color": "$inkDim",
+     "tracking": 2.4
+    },
+    {
+     "id": "caption-colour",
+     "kind": "text",
+     "center": [
+      815,
+      611
+     ],
+     "text": "COLOUR",
+     "size": 12,
+     "color": "$inkDim",
+     "tracking": 2.4
+    }
+   ]
+  }
+ ]
+}

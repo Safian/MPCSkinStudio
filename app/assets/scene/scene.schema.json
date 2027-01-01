@@ -1,0 +1,719 @@
+{
+ "$schema": "http://json-schema.org/draft-07/schema#",
+ "title": "tuiskindeck-scene v1",
+ "type": "object",
+ "properties": {
+  "format": {
+   "const": "tuiskindeck-scene"
+  },
+  "version": {
+   "const": 1
+  },
+  "name": {
+   "type": "string",
+   "maxLength": 80
+  },
+  "canvas": {
+   "type": "object",
+   "properties": {
+    "width": {
+     "const": 1280
+    },
+    "height": {
+     "const": 628
+    },
+    "background": {
+     "type": "string",
+     "pattern": "^(#[0-9a-fA-F]{6}|\\$[A-Za-z]+)$"
+    },
+    "vignette": {
+     "type": "number",
+     "minimum": 0,
+     "maximum": 1
+    }
+   },
+   "required": [
+    "width",
+    "height",
+    "background"
+   ],
+   "additionalProperties": false
+  },
+  "palette": {
+   "type": "object",
+   "additionalProperties": {
+    "type": "string",
+    "pattern": "^(#[0-9a-fA-F]{6}|\\$[A-Za-z]+)$"
+   }
+  },
+  "styles": {
+   "type": "object",
+   "additionalProperties": {
+    "type": "object",
+    "properties": {
+     "look": {
+      "enum": [
+       "knurled-aluminium",
+       "lamp-key"
+      ]
+     },
+     "size": {
+      "type": "integer",
+      "minimum": 56,
+      "maximum": 160
+     },
+     "frames": {
+      "type": "integer",
+      "minimum": 2,
+      "maximum": 128
+     },
+     "valueText": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "look"
+    ],
+    "additionalProperties": false
+   },
+   "propertyNames": {
+    "pattern": "^[a-z0-9.-]{1,32}$"
+   }
+  },
+  "parameters": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9-]{1,32}$"
+     },
+     "index": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4095
+     },
+     "name": {
+      "type": "string"
+     },
+     "preview": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+     },
+     "previewText": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "index",
+     "name",
+     "preview"
+    ],
+    "additionalProperties": false
+   },
+   "maxItems": 2048
+  },
+  "pages": {
+   "type": "array",
+   "minItems": 1,
+   "items": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "elements": {
+      "type": "array",
+      "items": {
+       "oneOf": [
+        {
+         "type": "object",
+         "properties": {
+          "id": {
+           "type": "string",
+           "pattern": "^[A-Za-z0-9-]{1,32}$"
+          },
+          "kind": {
+           "const": "plate"
+          },
+          "rect": {
+           "type": "array",
+           "items": [
+            {
+             "type": "number",
+             "minimum": -1280,
+             "maximum": 2560
+            },
+            {
+             "type": "number",
+             "minimum": -1280,
+             "maximum": 2560
+            },
+            {
+             "type": "number",
+             "minimum": 1,
+             "maximum": 1280
+            },
+            {
+             "type": "number",
+             "minimum": 1,
+             "maximum": 1280
+            }
+           ],
+           "minItems": 4,
+           "maxItems": 4
+          },
+          "material": {
+           "enum": [
+            "wood.walnut",
+            "paint.olive-hammer",
+            "paint.black",
+            "metal.champagne",
+            "metal.gunmetal",
+            "solid.dark"
+           ]
+          },
+          "radius": {
+           "type": "number",
+           "minimum": 0,
+           "maximum": 64
+          },
+          "bevel": {
+           "type": "number",
+           "minimum": 0,
+           "maximum": 8
+          },
+          "shadow": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "id",
+          "kind",
+          "rect",
+          "material"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "id": {
+           "type": "string",
+           "pattern": "^[A-Za-z0-9-]{1,32}$"
+          },
+          "kind": {
+           "const": "screw"
+          },
+          "center": {
+           "type": "array",
+           "items": {
+            "type": "number",
+            "minimum": -1280,
+            "maximum": 2560
+           },
+           "minItems": 2,
+           "maxItems": 2
+          },
+          "radius": {
+           "type": "number",
+           "minimum": 3,
+           "maximum": 64
+          }
+         },
+         "required": [
+          "id",
+          "kind",
+          "center"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "id": {
+           "type": "string",
+           "pattern": "^[A-Za-z0-9-]{1,32}$"
+          },
+          "kind": {
+           "const": "text"
+          },
+          "center": {
+           "type": "array",
+           "items": {
+            "type": "number",
+            "minimum": -1280,
+            "maximum": 2560
+           },
+           "minItems": 2,
+           "maxItems": 2
+          },
+          "text": {
+           "type": "string",
+           "maxLength": 80
+          },
+          "size": {
+           "type": "number",
+           "minimum": 11,
+           "maximum": 96
+          },
+          "color": {
+           "type": "string",
+           "pattern": "^(#[0-9a-fA-F]{6}|\\$[A-Za-z]+)$"
+          },
+          "tracking": {
+           "type": "number",
+           "minimum": 0,
+           "maximum": 16
+          }
+         },
+         "required": [
+          "id",
+          "kind",
+          "center",
+          "text",
+          "size"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "id": {
+           "type": "string",
+           "pattern": "^[A-Za-z0-9-]{1,32}$"
+          },
+          "kind": {
+           "const": "tape"
+          },
+          "points": {
+           "type": "array",
+           "items": {
+            "type": "array",
+            "items": {
+             "type": "number",
+             "minimum": -1280,
+             "maximum": 2560
+            },
+            "minItems": 2,
+            "maxItems": 2
+           },
+           "minItems": 2,
+           "maxItems": 64
+          },
+          "width": {
+           "type": "number",
+           "minimum": 1,
+           "maximum": 16
+          }
+         },
+         "required": [
+          "id",
+          "kind",
+          "points"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "id": {
+           "type": "string",
+           "pattern": "^[A-Za-z0-9-]{1,32}$"
+          },
+          "kind": {
+           "const": "roller"
+          },
+          "center": {
+           "type": "array",
+           "items": {
+            "type": "number",
+            "minimum": -1280,
+            "maximum": 2560
+           },
+           "minItems": 2,
+           "maxItems": 2
+          },
+          "radius": {
+           "type": "number",
+           "minimum": 3,
+           "maximum": 64
+          }
+         },
+         "required": [
+          "id",
+          "kind",
+          "center",
+          "radius"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "id": {
+           "type": "string",
+           "pattern": "^[A-Za-z0-9-]{1,32}$"
+          },
+          "kind": {
+           "const": "slots"
+          },
+          "rect": {
+           "type": "array",
+           "items": [
+            {
+             "type": "number",
+             "minimum": -1280,
+             "maximum": 2560
+            },
+            {
+             "type": "number",
+             "minimum": -1280,
+             "maximum": 2560
+            },
+            {
+             "type": "number",
+             "minimum": 1,
+             "maximum": 1280
+            },
+            {
+             "type": "number",
+             "minimum": 1,
+             "maximum": 1280
+            }
+           ],
+           "minItems": 4,
+           "maxItems": 4
+          },
+          "count": {
+           "type": "integer",
+           "minimum": 1,
+           "maximum": 64
+          }
+         },
+         "required": [
+          "id",
+          "kind",
+          "rect",
+          "count"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "id": {
+           "type": "string",
+           "pattern": "^[A-Za-z0-9-]{1,32}$"
+          },
+          "kind": {
+           "const": "section"
+          },
+          "rect": {
+           "type": "array",
+           "items": [
+            {
+             "type": "number",
+             "minimum": -1280,
+             "maximum": 2560
+            },
+            {
+             "type": "number",
+             "minimum": -1280,
+             "maximum": 2560
+            },
+            {
+             "type": "number",
+             "minimum": 1,
+             "maximum": 1280
+            },
+            {
+             "type": "number",
+             "minimum": 1,
+             "maximum": 1280
+            }
+           ],
+           "minItems": 4,
+           "maxItems": 4
+          },
+          "text": {
+           "type": "string",
+           "maxLength": 80
+          }
+         },
+         "required": [
+          "id",
+          "kind",
+          "rect",
+          "text"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "id": {
+           "type": "string",
+           "pattern": "^[A-Za-z0-9-]{1,32}$"
+          },
+          "kind": {
+           "const": "reel"
+          },
+          "center": {
+           "type": "array",
+           "items": {
+            "type": "number",
+            "minimum": -1280,
+            "maximum": 2560
+           },
+           "minItems": 2,
+           "maxItems": 2
+          },
+          "radius": {
+           "type": "integer",
+           "minimum": 60,
+           "maximum": 200
+          },
+          "tapeRadius": {
+           "type": "integer",
+           "minimum": 45,
+           "maximum": 130
+          },
+          "param": {
+           "type": "string",
+           "pattern": "^[A-Za-z0-9-]{1,32}$"
+          }
+         },
+         "required": [
+          "id",
+          "kind",
+          "center",
+          "radius",
+          "tapeRadius",
+          "param"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "id": {
+           "type": "string",
+           "pattern": "^[A-Za-z0-9-]{1,32}$"
+          },
+          "kind": {
+           "const": "vu"
+          },
+          "rect": {
+           "type": "array",
+           "items": [
+            {
+             "type": "number",
+             "minimum": -1280,
+             "maximum": 2560
+            },
+            {
+             "type": "number",
+             "minimum": -1280,
+             "maximum": 2560
+            },
+            {
+             "type": "number",
+             "minimum": 1,
+             "maximum": 1280
+            },
+            {
+             "type": "number",
+             "minimum": 1,
+             "maximum": 1280
+            }
+           ],
+           "minItems": 4,
+           "maxItems": 4
+          },
+          "label": {
+           "type": "string",
+           "maxLength": 80
+          },
+          "param": {
+           "type": "string",
+           "pattern": "^[A-Za-z0-9-]{1,32}$"
+          }
+         },
+         "required": [
+          "id",
+          "kind",
+          "rect",
+          "label",
+          "param"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "id": {
+           "type": "string",
+           "pattern": "^[A-Za-z0-9-]{1,32}$"
+          },
+          "kind": {
+           "const": "knob"
+          },
+          "center": {
+           "type": "array",
+           "items": {
+            "type": "number",
+            "minimum": -1280,
+            "maximum": 2560
+           },
+           "minItems": 2,
+           "maxItems": 2
+          },
+          "param": {
+           "type": "string",
+           "pattern": "^[A-Za-z0-9-]{1,32}$"
+          },
+          "label": {
+           "type": "string",
+           "maxLength": 80
+          },
+          "style": {
+           "type": "string"
+          },
+          "qlink": {
+           "type": "integer",
+           "minimum": 1,
+           "maximum": 16
+          },
+          "size": {
+           "type": "integer",
+           "minimum": 56,
+           "maximum": 160
+          },
+          "frames": {
+           "type": "integer",
+           "minimum": 2,
+           "maximum": 128
+          },
+          "valueText": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "id",
+          "kind",
+          "center",
+          "param",
+          "label",
+          "style"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "object",
+         "properties": {
+          "id": {
+           "type": "string",
+           "pattern": "^[A-Za-z0-9-]{1,32}$"
+          },
+          "kind": {
+           "const": "key"
+          },
+          "rect": {
+           "type": "array",
+           "items": [
+            {
+             "type": "number",
+             "minimum": -1280,
+             "maximum": 2560
+            },
+            {
+             "type": "number",
+             "minimum": -1280,
+             "maximum": 2560
+            },
+            {
+             "type": "number",
+             "minimum": 1,
+             "maximum": 1280
+            },
+            {
+             "type": "number",
+             "minimum": 1,
+             "maximum": 1280
+            }
+           ],
+           "minItems": 4,
+           "maxItems": 4
+          },
+          "param": {
+           "type": "string",
+           "pattern": "^[A-Za-z0-9-]{1,32}$"
+          },
+          "label": {
+           "type": "string",
+           "maxLength": 80
+          },
+          "style": {
+           "type": "string"
+          },
+          "radio": {
+           "type": "object",
+           "properties": {
+            "index": {
+             "type": "integer",
+             "minimum": 0,
+             "maximum": 15
+            },
+            "count": {
+             "type": "integer",
+             "minimum": 2,
+             "maximum": 16
+            }
+           },
+           "required": [
+            "index",
+            "count"
+           ],
+           "additionalProperties": false
+          }
+         },
+         "required": [
+          "id",
+          "kind",
+          "rect",
+          "param",
+          "label",
+          "style"
+         ],
+         "additionalProperties": false
+        }
+       ]
+      },
+      "maxItems": 256
+     }
+    },
+    "required": [
+     "name",
+     "elements"
+    ],
+    "additionalProperties": false
+   },
+   "maxItems": 4
+  }
+ },
+ "required": [
+  "format",
+  "version",
+  "name",
+  "canvas",
+  "palette",
+  "styles",
+  "parameters",
+  "pages"
+ ],
+ "additionalProperties": false
+}

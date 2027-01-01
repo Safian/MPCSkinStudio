@@ -6,6 +6,7 @@ Start with the [user manual](usermanual/README.md) or [development checkout](../
 | --- | --- |
 | Layers, snapshot ownership and edit approval | [Document contract](project-contract.md) |
 | Native/modular formats, bridge and package format | [Formats](formats.md) |
+| Generated skins: scene description and element kit | [Scene format](scene-format.md) |
 | Foreign import, parameter catalogue and workflows | [Workflows](workflows.md) |
 | Components, palette, native/GPU preview and Q-Links | [Preview](preview.md) |
 | Visual and asset constraints | [Design system](design-system.md) |
