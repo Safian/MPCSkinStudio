@@ -20,13 +20,25 @@ import '../state/ui_effect_cubit.dart';
 import '../studio_theme.dart';
 import 'sample_batch_dialog.dart';
 
+/// Asks an open [RemoteToolsScreen] to show one project. Each request is a new
+/// object, so asking for the same project again opens it again.
+class SampleProjectRequest {
+  SampleProjectRequest(this.endpoint, this.project);
+
+  final String endpoint;
+  final MpcRemoteProject project;
+}
+
 class RemoteToolsScreen extends StatefulWidget {
   const RemoteToolsScreen({
     super.key,
     this.initialEndpoint,
     this.standalone = false,
     this.embedded = false,
+    this.openProject,
   });
+
+  final SampleProjectRequest? openProject;
 
   final String? initialEndpoint;
   final bool standalone;
@@ -66,11 +78,16 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
     _selectedEndpoint = widget.initialEndpoint?.trim().toLowerCase();
     lan.lanStatus.addListener(_onLanStatusChanged);
     unawaited(_refreshDevices(autoLoadProjects: true));
+    if (widget.openProject case final request?) unawaited(_openProject(request.project));
   }
 
   @override
   void didUpdateWidget(covariant RemoteToolsScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
+    final request = widget.openProject;
+    if (request != null && !identical(request, oldWidget.openProject)) {
+      unawaited(_openProject(request.project));
+    }
     final nextEndpoint = widget.initialEndpoint?.trim().toLowerCase();
     final prevEndpoint = oldWidget.initialEndpoint?.trim().toLowerCase();
     if (nextEndpoint != prevEndpoint && nextEndpoint != null) {

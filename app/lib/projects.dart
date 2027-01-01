@@ -6,6 +6,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 
 import 'app_name.dart';
+import 'last_skin.dart';
 import 'project_thumbnail.dart';
 import 'mpc/lan_stub.dart' if (dart.library.io) 'mpc/lan_dialog.dart' as lan;
 import 'mpc/mpc_picker_stub.dart' if (dart.library.io) 'mpc/mpc_picker_dialog.dart' as mpc_picker;
@@ -48,6 +49,43 @@ import 'platform/skin_store_default.dart';
 import 'tool_bridge.dart';
 
 String projectStore() => p.posix.join(storeRoot(), 'projects');
+
+/// Opens a saved or newly imported skin in the editor and returns when the
+/// editor closes. False when it did not open; the library then holds the reason.
+Future<bool> openSkinRecord(BuildContext context, WidgetRef ref, Json record) async {
+  final library = context.read<ProjectLibraryCubit>();
+  final doc = ref.read(documentProvider);
+  final project = {...record};
+  final incoming = project.remove('mpcIncoming');
+  final link = project.remove('mpcLink');
+  final opened = await library.runGuarded(
+    'open this skin',
+    () async {
+      await doc.openSkinProject(project);
+      // Opening reports failures on the document; the editor must not open on the old skin.
+      if (!identical(doc.activeProject, project)) {
+        throw BridgeException(doc.error ?? 'The project did not open.');
+      }
+      if (incoming is PluginFiles && link is MpcProjectLink) {
+        await doc.takeMpcSkin(incoming, expectedRevision: doc.inspection!['revision'] as String);
+        await saveMpcLink(project['path'] as String, link);
+      }
+      return project;
+    },
+    blocking: true,
+    reportBusy: true,
+    label: 'Opening skin…',
+  );
+  if (opened == null || !context.mounted) return false;
+  await rememberSkin(project);
+  if (!context.mounted) return false;
+  await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const Workspace()));
+  if (project['path'] case final String path) {
+    invalidateProjectThumbnail(path);
+  }
+  if (!library.isClosed) await library.refresh();
+  return true;
+}
 
 const _projectFolderChannel = MethodChannel('org.synthyboy.skin_studio/project_folder');
 bool get _iosFolderPicker =>
@@ -98,40 +136,10 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
       label: label,
     );
     if (record != null && mounted) {
-      await _open(record);
+      await openSkinRecord(context, ref, record);
     }
   }
 
-  Future<void> _open(Json record) async {
-    final doc = ref.read(documentProvider);
-    final project = {...record};
-    final incoming = project.remove('mpcIncoming');
-    final link = project.remove('mpcLink');
-    final opened = await _library.runGuarded(
-      'open this skin',
-      () async {
-        await doc.openSkinProject(project);
-        // Opening reports failures on the document; the editor must not open on the old skin.
-        if (!identical(doc.activeProject, project)) {
-          throw BridgeException(doc.error ?? 'The project did not open.');
-        }
-        if (incoming is PluginFiles && link is MpcProjectLink) {
-          await doc.takeMpcSkin(incoming, expectedRevision: doc.inspection!['revision'] as String);
-          await saveMpcLink(project['path'] as String, link);
-        }
-        return project;
-      },
-      blocking: true,
-      reportBusy: true,
-      label: 'Opening skin…',
-    );
-    if (opened == null || !mounted) return;
-    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const Workspace()));
-    if (project['path'] case final String path) {
-      invalidateProjectThumbnail(path);
-    }
-    if (mounted) await _library.refresh();
-  }
 
   Future<void> _openOnboarding({required bool auto}) {
     final onAddMpc = lan.lanAvailable
@@ -679,10 +687,8 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
             children: [
               PageHeader(
                 title: 'Skins',
-                chip: !loaded
+                chip: !loaded || narrow
                     ? null
-                    : narrow
-                    ? '${projects.length}'
                     : '${projects.length} ${projects.length == 1 ? 'project' : 'projects'}',
                 actions: [
                   FilledButton.icon(

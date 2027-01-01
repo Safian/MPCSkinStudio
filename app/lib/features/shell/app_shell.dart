@@ -14,6 +14,7 @@ import '../../agent_dictation.dart';
 import '../../app_name.dart';
 import '../../dashboard_screen.dart';
 import '../../issue_report.dart';
+import '../../mpc/mpc_remote_models.dart';
 import '../../mpc/lan_stub.dart' if (dart.library.io) '../../mpc/lan_dialog.dart' as lan;
 import '../../mpc/mpc_picker_stub.dart'
     if (dart.library.io) '../../mpc/mpc_picker_dialog.dart'
@@ -60,6 +61,7 @@ class _AppShellState extends ConsumerState<AppShell> {
   String? _activeTitle;
   bool _connecting = false;
   VoidCallback? _stopSharedProjects;
+  SampleProjectRequest? _projectRequest;
 
   @override
   void initState() {
@@ -211,6 +213,11 @@ class _AppShellState extends ConsumerState<AppShell> {
     });
   }
 
+  void _openSamplesProject(String endpoint, String title, MpcRemoteProject project) {
+    _projectRequest = SampleProjectRequest(endpoint, project);
+    _switchToTab(ShellTab.samples, endpoint: endpoint, title: title);
+  }
+
   void _setActiveDevice(String endpoint, String title) {
     setState(() {
       _activeEndpoint = endpoint;
@@ -330,7 +337,18 @@ class _AppShellState extends ConsumerState<AppShell> {
     return IndexedStack(
       index: _tab.index,
       children: [
-        _buildDevicesPage(headerActions),
+        DashboardScreen(
+          activeEndpoint: endpoint,
+          visible: _tab == ShellTab.devices,
+          shellDevices: _devices,
+          headerActions: headerActions,
+          onSelectDevice: _setActiveDevice,
+          onDevicesChanged: () => unawaited(_syncDevices()),
+          onOpenWorkspace: _switchToTab,
+          onOpenProject: _openSamplesProject,
+          continueSkin: continueSkinCard(onAllSkins: () => _switchToTab(ShellTab.skins)),
+          recentSkins: recentSkinsColumn(onAllSkins: () => _switchToTab(ShellTab.skins)),
+        ),
         // Files and the later pages are built on the first visit.
         if (!_activatedTabs.contains(ShellTab.files))
           const SizedBox.shrink()
@@ -364,6 +382,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                 ? RemoteToolsScreen(
                     key: ValueKey('samples-$endpoint'),
                     initialEndpoint: endpoint,
+                    openProject: _projectRequest?.endpoint == endpoint ? _projectRequest : null,
                     standalone: false,
                     embedded: true,
                   )
@@ -409,23 +428,6 @@ class _AppShellState extends ConsumerState<AppShell> {
     );
   }
 
-  Widget _buildDevicesPage(List<Widget> headerActions) => _page(
-    ShellTab.devices,
-    headerActions,
-    DashboardScreen(
-      embedded: true,
-      activeEndpoint: _activeEndpoint,
-      onSelectDevice: _setActiveDevice,
-      onOpenWorkspace: (index, {endpoint, title, openSamples}) {
-        final tab = switch (index) {
-          1 => ShellTab.files,
-          2 => openSamples == true ? ShellTab.samples : ShellTab.screen,
-          _ => ShellTab.skins,
-        };
-        _switchToTab(tab, endpoint: endpoint, title: title);
-      },
-    ),
-  );
 
   Widget _page(ShellTab tab, List<Widget> headerActions, Widget body) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,

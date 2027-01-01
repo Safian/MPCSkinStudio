@@ -1,6 +1,8 @@
 // Copyright (C) 2026 Safian Szabolcs
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../studio_theme.dart';
@@ -26,28 +28,42 @@ class PageHeader extends StatelessWidget {
       decoration: narrow
           ? null
           : BoxDecoration(border: Border(bottom: BorderSide(color: tokens.borderSubtle))),
-      child: Row(
-        children: [
-          Expanded(
-            child: Row(
-              children: [
-                Flexible(
-                  child: Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: tokens.heading.copyWith(fontSize: short ? 17 : 22),
+      child: LayoutBuilder(
+        builder: (context, bounds) => Row(
+          children: [
+            Expanded(
+              child: Row(
+                children: [
+                  Flexible(
+                    child: Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: tokens.heading.copyWith(fontSize: short ? 17 : 22),
+                    ),
                   ),
-                ),
-                if (chip != null) ...[
-                  const SizedBox(width: 10),
-                  Flexible(child: StatusChip(label: chip!)),
+                  if (chip != null) ...[
+                    const SizedBox(width: 10),
+                    Flexible(child: StatusChip(label: chip!)),
+                  ],
                 ],
-              ],
+              ),
             ),
-          ),
-          for (final action in actions) ...[SizedBox(width: narrow ? 2 : 8), action],
-        ],
+            // The actions shrink together on very narrow phones; the title keeps its room.
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: math.max(0, bounds.maxWidth - 88)),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (final action in actions) ...[SizedBox(width: narrow ? 2 : 8), action],
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
