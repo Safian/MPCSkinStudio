@@ -31,7 +31,7 @@ def verify_folder(root):
         )
     else:
         executable = runtime.parent / (
-            "synthyboy_skin_studio.exe" if windows else "synthyboy_skin_studio"
+            "tuiskindeck.exe" if windows else "tuiskindeck"
         )
     renderer = runtime / ("synthyboy_skin_preview.exe" if windows else "synthyboy_skin_preview")
     for path in runtime.rglob("*"):
