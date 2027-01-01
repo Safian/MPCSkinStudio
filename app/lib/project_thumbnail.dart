@@ -112,8 +112,7 @@ class _ProjectThumbnailState extends State<ProjectThumbnail> {
       final root = storePath(record['path'] as String);
       if (root == '.' || root == '/') return;
 
-      final cacheKey = '$root|${record['updated'] ?? record['created'] ?? ''}';
-      var page = _thumbnailPageCache.get(cacheKey);
+      var page = _thumbnailPageCache.get(root);
       if (page == null) {
         page = await studioOrchestrator.run<Json?>(
           'Project thumbnail',
@@ -146,7 +145,7 @@ class _ProjectThumbnailState extends State<ProjectThumbnail> {
           cancelToken: cancel,
         );
         if (page != null) {
-          _thumbnailPageCache.put(cacheKey, page);
+          _thumbnailPageCache.put(root, page);
         }
       }
 

@@ -65,10 +65,12 @@ void main() {
     expect(list.single.name, 'MPC Live II');
     expect(list.single.lastConnectedIso, '2026-12-26T11:00:00Z');
 
-    await updateSavedMpcName('192.168.1.10:22', 'MPC X Special Edition');
-    final renamed = await listSavedMpcs();
-    expect(renamed.single.name, 'MPC X Special Edition');
-    expect(renamed.single.displayTitle, 'MPC X Special Edition');
+    // The detected model is stored beside the user's name and never replaces it.
+    await updateSavedMpcModel('192.168.1.10:22', 'MPC X Special Edition');
+    final detected = await listSavedMpcs();
+    expect(detected.single.model, 'MPC X Special Edition');
+    expect(detected.single.name, 'MPC Live II');
+    expect(detected.single.displayTitle, 'MPC Live II');
   });
 
   test('maintains MRU order when saving and re-connecting devices', () async {

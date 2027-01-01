@@ -139,21 +139,26 @@ extension DocumentProjects on StudioDocument {
       final nextBinding =
           catalogue ??
           ParameterCatalogue.fromSkin(files, name: (activeProject?['name'] as String?) ?? 'Skin');
+      final previousBinding = binding;
       binding = nextBinding;
-      _useSettings(const {});
-      _timeline.savedSettings = const {};
+      final next = await _read(output, null).onError<Object>((error, stack) {
+        binding = previousBinding;
+        Error.throwWithStackTrace(error, stack);
+      });
+      // Keep the settings of the replaced skin, so that undo brings them back.
+      _timeline.settingsByIndex.putIfAbsent(_timeline.cursor, () => preview.settings);
+      _useSettings({});
       final project = activeProject;
       if (project != null) {
         project['parameterCatalogue'] = nextBinding.record;
         await nextBinding.save(appStore, project);
       }
-      final next = await _read(output, null);
       _commit(output, next);
       preview.clear();
       previewParameter = null;
-      _hidden.clear();
-      _locked.clear();
+      _forgetLayers();
       _timeline.recordEdit(output, next.$1['revision'] as String);
+      _timeline.settingsByIndex[_timeline.cursor] = preview.settings;
       StudioLog.info(
         'import',
         'Project updated from the MPC (${nextBinding.rows.length} catalogue rows, ${nodes.length} nodes)',
@@ -278,8 +283,7 @@ extension DocumentProjects on StudioDocument {
     if (next.$1['revision'] != result['revision']) {
       throw const BridgeException('Page revision mismatch.');
     }
-    _hidden.clear();
-    _locked.clear();
+    _forgetLayers();
     await _refreshSkinCatalogue(output);
     _commit(output, next);
     _timeline.recordEdit(output, result['revision'] as String);

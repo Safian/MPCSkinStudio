@@ -167,7 +167,7 @@ Future<void> saveMpcDevice(SavedMpcDevice device) => _synchronized(() async {
   await _writeSavedList(reordered);
 });
 
-Future<void> updateSavedMpcName(String endpoint, String modelName) => _synchronized(() async {
+Future<void> updateSavedMpcModel(String endpoint, String modelName) => _synchronized(() async {
   final trimmed = modelName.trim();
   if (trimmed.isEmpty) return;
   final target = endpoint.trim().toLowerCase();
@@ -187,6 +187,12 @@ Future<void> removeSavedMpc(String endpoint) => _synchronized(() async {
       if (entry.endpoint != target) entry,
   ];
   await _writeSavedList(remaining);
+  // Forgetting an MPC also forgets its password, key and host fingerprint.
+  for (final entry in current) {
+    if (entry.endpoint != target) continue;
+    await mpcSecureStorage.delete(key: entry.address.credentialKey);
+    await mpcSecureStorage.delete(key: entry.address.pinKey);
+  }
   final legacy = await _readLegacyDevice();
   if (legacy != null && legacy.endpoint == target) {
     await mpcSecureStorage.delete(key: _legacyLastKey);

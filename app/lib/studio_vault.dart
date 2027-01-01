@@ -6,6 +6,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+import 'core/studio_log.dart';
 import 'studio_vault_stub.dart' if (dart.library.io) 'studio_vault_io.dart' as impl;
 
 const _secureStorage = FlutterSecureStorage(
@@ -17,14 +18,27 @@ const _secureStorage = FlutterSecureStorage(
 /// Reinstall-proof persistent vault for API keys, GitHub tokens, saved MPCs,
 /// onboarding status, Live Play / MIDI CC config, and appearance.
 ///
-/// - Desktop (macOS/Linux/Windows): stores in `~/.synthyboy-skin-studio/credentials.v1.json`
-///   (`0600`) so macOS app rebuilds / reinstalls / re-signing never lose Keychain ACLs,
-///   auto-migrating any pre-existing Keychain entries on first read.
+/// - Desktop: settings live in `~/.synthyboy-skin-studio/credentials.v1.json` (`0600`). Secrets
+///   (MPC passwords and keys, API keys, GitHub tokens) live in the system credential store where
+///   this build can use it without prompting, and move there from the file on first access.
+///   Without such a store they stay in the file.
 /// - iOS: stores in iOS Keychain with `first_unlock` accessibility (survives uninstall).
 /// - Android / Web: uses platform secure storage + backup/restore export/import.
 class StudioVault {
   @visibleForTesting
   static String? vaultFileOverride;
+
+  /// Also forgets what an earlier check or failure found out about the secure store.
+  @visibleForTesting
+  static set secureStoreOverride(bool? value) {
+    _secureStoreOverride = value;
+    _secureStore = null;
+    _storingFailed = false;
+  }
+
+  static bool? _secureStoreOverride;
+  static bool? _secureStore;
+  static bool _storingFailed = false;
 
   static Future<void> _queue = Future<void>.value();
 
@@ -43,47 +57,108 @@ class StudioVault {
   static bool _isStudioKey(String key) =>
       key.startsWith('studio.') || key.startsWith('synthyboy.skinstudio.');
 
-  static Future<String?> read(String key) => _synchronized(() async {
-    if (usesDesktopFileVault) {
-      final map = await impl.readVaultFile(pathOverride: vaultFileOverride) ?? <String, String>{};
-      return map[key];
+  static bool _isSecret(String key) =>
+      key.startsWith('studio.mpc-credentials.') ||
+      key.startsWith('studio.github-token.') ||
+      key.startsWith('studio.mpc-remote-screen.') ||
+      key == 'synthyboy.skinstudio.provider-profile.v2';
+
+  static Future<bool> _useSecureStore() async => _secureStore ??=
+      _secureStoreOverride ??
+      (vaultFileOverride == null && await impl.secureStoreUsable());
+
+  /// True only when [value] can be read back, so that the file copy may be dropped.
+  static Future<bool> _storeSecurely(String key, String value) async {
+    if (_storingFailed) return false;
+    try {
+      await _secureStorage.write(key: key, value: value);
+      if (await _secureStorage.read(key: key) == value) return true;
+    } catch (error) {
+      StudioLog.warn('vault', 'The system credential store is not available: ${error.runtimeType}');
     }
-    return _secureStorage.read(key: key);
+    // No further attempts to store until the next start. Reading stays on: a passing failure
+    // must not hide the secrets that were moved earlier.
+    _storingFailed = true;
+    return false;
+  }
+
+  /// The vault file, after moving any secret it still holds to the secure store.
+  static Future<Map<String, String>> _loadFile() async {
+    final map = await impl.readVaultFile(pathOverride: vaultFileOverride) ?? <String, String>{};
+    var moved = false;
+    for (final key in map.keys.where(_isSecret).toList()) {
+      if (!await _useSecureStore() || !await _storeSecurely(key, map[key]!)) break;
+      map.remove(key);
+      moved = true;
+    }
+    if (moved) await impl.writeVaultFile(map, pathOverride: vaultFileOverride);
+    return map;
+  }
+
+  static Future<String?> read(String key) => _synchronized(() async {
+    if (!usesDesktopFileVault) return _secureStorage.read(key: key);
+    final map = await _loadFile();
+    // A value in the file is the newest one: it is only there when it could not be moved.
+    if (map[key] != null || !_isSecret(key) || !await _useSecureStore()) return map[key];
+    try {
+      return await _secureStorage.read(key: key);
+    } catch (error) {
+      StudioLog.warn('vault', 'Could not read the system credential store: ${error.runtimeType}');
+      return null;
+    }
   });
 
   static Future<void> write(String key, String value) =>
       _synchronized(() => _writeUnlocked(key, value));
 
   static Future<void> _writeUnlocked(String key, String value) async {
-    if (usesDesktopFileVault) {
-      final map = await impl.readVaultFile(pathOverride: vaultFileOverride) ?? <String, String>{};
-      map[key] = value;
-      await impl.writeVaultFile(map, pathOverride: vaultFileOverride);
+    if (!usesDesktopFileVault) {
+      await _secureStorage.write(key: key, value: value);
       return;
     }
-    await _secureStorage.write(key: key, value: value);
+    final map = await _loadFile();
+    if (_isSecret(key) && await _useSecureStore() && await _storeSecurely(key, value)) {
+      if (map.remove(key) == null) return;
+    } else {
+      map[key] = value;
+    }
+    await impl.writeVaultFile(map, pathOverride: vaultFileOverride);
   }
 
   static Future<void> delete(String key) => _synchronized(() async {
-    if (usesDesktopFileVault) {
-      final map = await impl.readVaultFile(pathOverride: vaultFileOverride);
-      if (map != null && map.remove(key) != null) {
-        await impl.writeVaultFile(map, pathOverride: vaultFileOverride);
-      }
+    if (!usesDesktopFileVault) {
+      await _secureStorage.delete(key: key);
       return;
     }
-    await _secureStorage.delete(key: key);
+    final map = await _loadFile();
+    if (map.remove(key) != null) {
+      await impl.writeVaultFile(map, pathOverride: vaultFileOverride);
+    }
+    if (_isSecret(key) && await _useSecureStore()) {
+      // A failure reaches the caller: the secret is still there and must not look removed.
+      await _secureStorage.delete(key: key);
+    }
   });
 
   static Future<Map<String, String>> readAll() => _synchronized(() async {
-    if (usesDesktopFileVault) {
-      return await impl.readVaultFile(pathOverride: vaultFileOverride) ?? <String, String>{};
-    }
     final merged = <String, String>{};
-    try {
-      merged.addAll(await _secureStorage.readAll());
-    } catch (_) {}
-    return merged;
+    if (!usesDesktopFileVault) {
+      try {
+        merged.addAll(await _secureStorage.readAll());
+      } catch (_) {}
+      return merged;
+    }
+    final file = await _loadFile();
+    if (await _useSecureStore()) {
+      try {
+        for (final entry in (await _secureStorage.readAll()).entries) {
+          if (_isSecret(entry.key)) merged[entry.key] = entry.value;
+        }
+      } catch (error) {
+        StudioLog.warn('vault', 'Could not read the system credential store: ${error.runtimeType}');
+      }
+    }
+    return merged..addAll(file);
   });
 
   static Future<String> exportBackupJson() async {

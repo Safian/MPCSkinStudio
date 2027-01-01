@@ -7,7 +7,7 @@ const _gpuMaxPng = 8 * 1024 * 1024;
 
 extension _ForeignGpu on DesktopRender {
   Future<List<Json>> _gpuCatalogue(String source, Json report) async {
-    return _loadGpu(await _assetRoot(source), report, source);
+    return _loadGpu(await skinAssetRoot(_store, source), report, source);
   }
 
   Future<List<Json>> _loadGpu(String root, Json report, String source) async {
@@ -153,7 +153,7 @@ extension _ForeignGpu on DesktopRender {
         return sum + delta * delta;
       });
       final frame = frames.reduce((best, next) => distance(next) < distance(best) ? next : best);
-      final file = await _gpuFile(await _assetRoot(source), frame['image'] as String);
+      final file = await _gpuFile(await skinAssetRoot(_store, source), frame['image'] as String);
       raw = await file.readAsBytes();
       fidelity = 'external-captured-sample';
       final sampleSize = _gpuSize(view['sampleSize'] ?? rect.sublist(2));
@@ -163,7 +163,7 @@ extension _ForeignGpu on DesktopRender {
       if ((sampleSize[0], sampleSize[1]) != (width, height)) {
         final image = await _decodePng(raw, width: width, height: height);
         try {
-          raw = await _encodePng(image);
+          raw = await encodePng(image);
         } finally {
           image.dispose();
         }
@@ -216,7 +216,7 @@ extension _ForeignGpu on DesktopRender {
     await files.publish(_store, output, source, (stage) async {
       await files.copyResources(_store, source, stage);
       await _checkRevision(stage, revision, 'Source changed during GPU staging.');
-      final target = await _assetRoot(stage);
+      final target = await skinAssetRoot(_store, stage);
       if (supplied != null) {
         for (final view in views) {
           for (final frame in view['frames'] as List) {

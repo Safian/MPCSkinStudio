@@ -13,6 +13,7 @@ import '../core/lossless_json.dart' show CoreError;
 import '../core/studio_log.dart';
 import 'lan_device.dart';
 import 'lan_sessions.dart';
+import 'mpc_plugin_guard.dart';
 import 'mpc_remote_models.dart';
 
 // ---------------------------------------------------------------------------
@@ -36,20 +37,31 @@ MpcLanDevice requireMpcDevice(String endpoint) {
 class _TransportState {
   MpcTransportMode mode = MpcTransportMode.unknown;
   SftpClient? sftp;
+
+  /// The client being opened, so that concurrent first calls share it.
+  Future<SftpClient?>? opening;
 }
+
+/// A listing or a stat answers quickly; a transfer step gets longer.
+const _sftpBrowseTimeout = Duration(seconds: 30);
+const _sftpTimeout = Duration(seconds: 60);
 
 final Expando<_TransportState> _states = Expando<_TransportState>('mpc-transport');
 
 _TransportState _stateOf(MpcLanDevice device) => _states[device] ??= _TransportState();
 
-/// Returns a cached SFTP client, or `null` when this MPC has no SFTP
-/// subsystem (Dropbear without `sftp-server`). The first failure switches the
-/// device to the plain SSH shell transport for the rest of the session.
+/// Returns a cached SFTP client, or `null` to use the plain SSH shell transport. An MPC that has
+/// no SFTP subsystem (Dropbear without `sftp-server`) stays on the shell for the rest of the
+/// session; a slow or broken link does not decide that.
 Future<SftpClient?> _sftpFor(MpcLanDevice device) async {
   final state = _stateOf(device);
   if (state.mode == MpcTransportMode.sshFallback) return null;
   final cached = state.sftp;
   if (cached != null && !device.isClosed) return cached;
+  return state.opening ??= _openSftp(device, state).whenComplete(() => state.opening = null);
+}
+
+Future<SftpClient?> _openSftp(MpcLanDevice device, _TransportState state) async {
   try {
     final client = await device.openSftp();
     state.sftp = client;
@@ -57,7 +69,7 @@ Future<SftpClient?> _sftpFor(MpcLanDevice device) async {
     return client;
   } catch (error) {
     state.sftp = null;
-    state.mode = MpcTransportMode.sshFallback;
+    if (error is! TimeoutException && !device.isClosed) state.mode = MpcTransportMode.sshFallback;
     StudioLog.warn('remote', 'SFTP unavailable, using SSH shell transport: $error');
     return null;
   }
@@ -326,6 +338,89 @@ Future<String> _shellText(
 }) async => utf8.decode(await _shell(device, body, timeout: timeout, limit: limit), allowMalformed: true);
 
 // ---------------------------------------------------------------------------
+// Installed plug-ins
+// ---------------------------------------------------------------------------
+
+final _pluginChanges = <MpcLanDevice, Future<void>>{};
+
+/// Runs [change], which modifies [paths]. Where that touches an installed plug-in while the MPC
+/// application runs, the application is stopped for the change, if the user agrees.
+Future<T> _changingPlugins<T>(
+  String endpoint,
+  MpcLanDevice device,
+  Iterable<String> paths,
+  Future<T> Function() change,
+) async {
+  final entries = pluginEntries(paths);
+  if (entries.isEmpty) return change();
+  // One at a time, so that no change restarts the application under another one.
+  final previous = _pluginChanges[device] ?? Future<void>.value();
+  final done = Completer<void>();
+  _pluginChanges[device] = done.future;
+  try {
+    await previous;
+    final listed = await _shellText(device, '''
+pidof MPC >/dev/null 2>&1 || exit 0
+for entry in ${entries.map(_q).join(' ')}; do
+  [ -e "\$entry" ] && printf '%s\\n' "\$entry"
+done
+true
+''');
+    final installed = [
+      for (final line in const LineSplitter().convert(listed))
+        if (line.isNotEmpty) line,
+    ];
+    if (installed.isEmpty) return await change();
+    if (await mpcStopConsent?.call(endpoint, installed) != true) {
+      throw const CoreError(
+        'Nothing was changed: an installed plug-in cannot be modified while the MPC application runs.',
+      );
+    }
+    Future<bool> start() async {
+      try {
+        await _shell(device, 'run systemctl start acvs', timeout: const Duration(minutes: 1));
+        return true;
+      } catch (error) {
+        StudioLog.warn('remote', 'Could not start the MPC application again: $error');
+        return false;
+      }
+    }
+
+    try {
+      await _shell(device, '''
+run systemctl stop acvs
+n=0
+while pidof MPC >/dev/null 2>&1; do
+  n=\$((n+1))
+  [ "\$n" -lt 30 ] || fail 'The MPC application did not stop, so nothing was changed.'
+  sleep 1
+done
+''', timeout: const Duration(minutes: 1));
+    } catch (error) {
+      // The application may be down already, for example when the link dropped after the stop.
+      if (await start()) rethrow;
+      throw CoreError('$error The MPC application did not start again. Restart the MPC.');
+    }
+    final T result;
+    try {
+      result = await change();
+    } catch (error) {
+      if (await start()) rethrow;
+      throw CoreError('$error The MPC application did not start again. Restart the MPC.');
+    }
+    if (!await start()) {
+      throw const CoreError(
+        'The change was made, but the MPC application did not start again. Restart the MPC.',
+      );
+    }
+    return result;
+  } finally {
+    done.complete();
+    if (identical(_pluginChanges[device], done.future)) _pluginChanges.remove(device);
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Browsing
 // ---------------------------------------------------------------------------
 
@@ -519,7 +614,7 @@ Future<List<MpcFileEntry>> listMpcDirectory(String endpoint, String directoryPat
       final sftp = await _sftpFor(device);
       if (sftp != null) {
         try {
-          final items = await sftp.listdir(directoryPath);
+          final items = await sftp.listdir(directoryPath).timeout(_sftpBrowseTimeout);
           final entries = <MpcFileEntry>[];
           for (final item in items) {
             final name = item.filename;
@@ -563,7 +658,7 @@ Future<MpcFileEntry?> statMpcEntry(String endpoint, String remotePath) =>
       final sftp = await _sftpFor(device);
       if (sftp != null) {
         try {
-          final attr = await sftp.stat(remotePath);
+          final attr = await sftp.stat(remotePath).timeout(_sftpBrowseTimeout);
           return MpcFileEntry(
             name: p.posix.basename(remotePath),
             remotePath: remotePath,
@@ -594,19 +689,30 @@ printf '%s\\t%s\\n' "\$t" ${_q(p.posix.basename(remotePath))}
             );
     });
 
-/// Best effort: does the running MPC application hold this file open?
-Future<bool> checkMpcOpenFile(String endpoint, String remotePath) async {
+/// Best effort: which of [paths] does the running MPC application hold open? A folder counts
+/// when a file below it is open. One command for all of them, so that a large selection does not
+/// run out of SSH channels.
+Future<Set<String>> checkMpcOpenFiles(String endpoint, List<String> paths) async {
   try {
-    _requirePath(remotePath);
+    paths.forEach(_requirePath);
     final device = requireMpcDevice(endpoint);
+    final checks = [
+      for (final path in paths)
+        'printf \'%s\\n\' "\$open" | grep -q -x -F -e ${_q(path)} -e ${_q('$path (deleted)')} '
+            '|| printf \'%s\\n\' "\$open" | grep -q -F -- ${_q('$path/')} '
+            '&& printf \'%s\\n\' ${_q(path)}',
+    ];
     final out = await _shellText(device, '''
 pid=\$(pidof MPC 2>/dev/null | cut -d' ' -f1)
 [ -n "\$pid" ] || exit 0
-ls -l /proc/\$pid/fd 2>/dev/null | grep -F -- ${_q(remotePath)} | head -n 1
-''', timeout: const Duration(seconds: 3), limit: 8192);
-    return out.trim().isNotEmpty;
-  } catch (_) {
-    return false;
+open=\$(ls -l /proc/\$pid/fd 2>/dev/null | sed -n 's/^.* -> //p')
+${checks.join('\n')}
+true
+''', timeout: const Duration(seconds: 10), limit: 256 * 1024);
+    return const LineSplitter().convert(out).toSet();
+  } catch (error) {
+    StudioLog.warn('remote', 'Could not check for open files: $error');
+    return const {};
   }
 }
 
@@ -628,11 +734,11 @@ Future<void> createMpcDirectory(String endpoint, String parentDir, String folder
       validateMpcName(folderName);
       final device = requireMpcDevice(endpoint);
       final path = p.posix.join(parentDir, folderName.trim());
-      await _shell(device, '''
+      await _changingPlugins(endpoint, device, [path], () => _shell(device, '''
 [ -e ${_q(path)} ] && fail 'File exists'
 run mkdir -- ${_q(path)}
 sync
-''', timeout: const Duration(seconds: 20));
+''', timeout: const Duration(seconds: 20)));
     }, target: folderName.trim());
 
 Future<void> renameMpcEntry(
@@ -666,14 +772,33 @@ rn() {
 [ -e ${_q(remotePath)} ] || fail 'No such file or directory'
 rn ${_q(remotePath)} ${_q(target)}
 ''');
+  final changed = [remotePath, target];
   if (includeProjectData && _isXpj(remotePath)) {
     final oldData = _projectDataSibling(remotePath);
     final newData = _projectDataSibling(target);
     buffer.writeln('[ -d ${_q(oldData)} ] && rn ${_q(oldData)} ${_q(newData)}');
+    changed.addAll([oldData, newData]);
   }
   buffer.writeln('sync');
-  await _shell(device, buffer.toString(), timeout: const Duration(minutes: 1));
+  await _changingPlugins(
+    endpoint,
+    device,
+    changed,
+    () => _shell(device, buffer.toString(), timeout: const Duration(minutes: 1)),
+  );
 }, target: p.posix.basename(remotePath));
+
+/// Two items that land on the same name would replace each other. MPC drives ignore case.
+void _rejectSameTargets(List<String> targets) {
+  final seen = <String>{};
+  for (final target in targets) {
+    if (!seen.add(target.toLowerCase())) {
+      throw CoreError(
+        'Two of the selected items are named "${p.posix.basename(target)}". Do them one at a time.',
+      );
+    }
+  }
+}
 
 List<String> _expandWithProjectData(List<MpcFileEntry> entries, bool include) {
   final paths = <String>[];
@@ -703,7 +828,12 @@ Future<void> moveMpcEntries(
   final paths = _expandWithProjectData(entries, includeProjectData);
   final mainCount = entries.length;
   final device = requireMpcDevice(endpoint);
-  final script = StringBuffer();
+  // Every destination is checked before the first move, so a clash cannot leave a project
+  // without its data folder or a selection half moved.
+  final checks = StringBuffer();
+  final moves = StringBuffer();
+  final changed = <String>[];
+  _rejectSameTargets([for (final path in paths) p.posix.basename(path)]);
   for (var i = 0; i < paths.length; i++) {
     final src = paths[i];
     final dst = p.posix.join(destinationDir, p.posix.basename(src));
@@ -711,18 +841,24 @@ Future<void> moveMpcEntries(
     if (destinationDir == src || destinationDir.startsWith('$src/')) {
       throw CoreError('A folder cannot be moved into itself ("${p.posix.basename(src)}").');
     }
+    changed.addAll([src, dst]);
     final optional = i >= mainCount;
     final exists = _q('"${p.posix.basename(dst).replaceAll('"', '')}" already exists in the destination (File exists)');
     if (optional) {
-      script.writeln('if [ -e ${_q(src)} ]; then [ -e ${_q(dst)} ] && fail $exists; run mv -- ${_q(src)} ${_q(dst)}; fi');
+      checks.writeln('if [ -e ${_q(src)} ] && [ -e ${_q(dst)} ]; then fail $exists; fi');
+      moves.writeln('if [ -e ${_q(src)} ]; then run mv -- ${_q(src)} ${_q(dst)}; fi');
     } else {
-      script.writeln("[ -e ${_q(src)} ] || fail 'No such file or directory'");
-      script.writeln('[ -e ${_q(dst)} ] && fail $exists');
-      script.writeln('run mv -- ${_q(src)} ${_q(dst)}');
+      checks.writeln("[ -e ${_q(src)} ] || fail 'No such file or directory'");
+      checks.writeln('[ -e ${_q(dst)} ] && fail $exists');
+      moves.writeln('run mv -- ${_q(src)} ${_q(dst)}');
     }
   }
-  script.writeln('sync');
-  await _shell(device, script.toString(), timeout: const Duration(minutes: 10));
+  await _changingPlugins(
+    endpoint,
+    device,
+    changed,
+    () => _shell(device, '$checks${moves}sync\n', timeout: const Duration(minutes: 10)),
+  );
 });
 
 Future<void> copyMpcEntries(String endpoint, List<MpcFileEntry> entries, String destinationDir) =>
@@ -731,6 +867,7 @@ Future<void> copyMpcEntries(String endpoint, List<MpcFileEntry> entries, String 
       if (entries.isEmpty) return;
       final device = requireMpcDevice(endpoint);
       final script = StringBuffer();
+      final changed = <String>[];
       for (final entry in entries) {
         _requirePath(entry.remotePath);
         final src = entry.remotePath;
@@ -744,12 +881,18 @@ Future<void> copyMpcEntries(String endpoint, List<MpcFileEntry> entries, String 
           throw CoreError('A folder cannot be copied into itself ("${entry.name}").');
         }
         final dst = p.posix.join(destinationDir, name);
+        changed.add(dst);
         script.writeln('[ -e ${_q(src)} ] || fail \'No such file or directory\'');
         script.writeln('[ -e ${_q(dst)} ] && fail \'File exists\'');
         script.writeln('run cp -R -- ${_q(src)} ${_q(dst)}');
       }
       script.writeln('sync');
-      await _shell(device, script.toString(), timeout: const Duration(minutes: 20));
+      await _changingPlugins(
+        endpoint,
+        device,
+        changed,
+        () => _shell(device, script.toString(), timeout: const Duration(minutes: 20)),
+      );
     });
 
 Future<void> deleteMpcEntries(
@@ -765,7 +908,12 @@ Future<void> deleteMpcEntries(
     script.writeln('run rm -rf -- ${_q(path)}');
   }
   script.writeln('sync');
-  await _shell(device, script.toString(), timeout: const Duration(minutes: 10));
+  await _changingPlugins(
+    endpoint,
+    device,
+    paths,
+    () => _shell(device, script.toString(), timeout: const Duration(minutes: 10)),
+  );
 });
 
 // ---------------------------------------------------------------------------
@@ -868,12 +1016,50 @@ Future<List<_LocalItem>> _walkLocal(List<String> localPaths) async {
   return items;
 }
 
-Stream<Uint8List> _localChunks(String path, BatchCancelToken? token, _Meter meter) async* {
+Stream<Uint8List> _localChunks(String path, BatchCancelToken? token) async* {
   await for (final chunk in File(path).openRead()) {
     _checkCancel(token);
     yield chunk is Uint8List ? chunk : Uint8List.fromList(chunk);
   }
 }
+
+/// `writeBytes` splits a block into 16 KB requests and sends them together, so the block size
+/// sets how much is on the wire.
+const _sftpBlock = 1024 * 1024;
+
+/// Writes [source] to [handle] in order. Unlike [SftpFile.write] a failed write or a dead link
+/// ends in an error here instead of a future that never completes.
+Future<void> _writeSftp(SftpFile handle, Stream<Uint8List> source, _Meter meter) async {
+  final block = BytesBuilder(copy: false);
+  var offset = 0;
+
+  Future<void> flush() async {
+    if (block.isEmpty) return;
+    final bytes = block.takeBytes();
+    await handle.writeBytes(bytes, offset: offset).timeout(_sftpTimeout);
+    offset += bytes.length;
+    meter.add(bytes.length);
+  }
+
+  await for (final chunk in source) {
+    block.add(chunk);
+    if (block.length >= _sftpBlock) await flush();
+  }
+  await flush();
+}
+
+/// Replaces [remotePath] with the finished temporary file. Nothing is replaced unless the whole
+/// file arrived: a dropped link or a cancel must not leave a shortened file behind.
+Future<void> _commitUpload(MpcLanDevice device, String tmp, String remotePath, int size) => _shell(
+  device,
+  '''
+got=\$(stat -c %s -- ${_q(tmp)} 2>/dev/null) || got=
+[ "\$got" = $size ] || fail 'The upload was incomplete, so nothing was replaced.'
+[ -d ${_q(remotePath)} ] && fail 'A folder with that name already exists'
+run mv -f -- ${_q(tmp)} ${_q(remotePath)}
+''',
+  timeout: const Duration(seconds: 30),
+);
 
 Future<void> _uploadOne(
   MpcLanDevice device,
@@ -886,36 +1072,30 @@ Future<void> _uploadOne(
   final sftp = await _sftpFor(device);
   meter.file(p.posix.basename(remotePath));
   try {
+    final size = await File(localPath).length();
     if (sftp != null) {
       final handle = await sftp.open(
         tmp,
         mode: SftpFileOpenMode.create | SftpFileOpenMode.write | SftpFileOpenMode.truncate,
       );
       try {
-        var last = 0;
-        final writer = handle.write(
-          _localChunks(localPath, token, meter),
-          onProgress: (total) {
-            meter.add(total - last);
-            last = total;
-          },
-        );
-        await writer.done;
+        await _writeSftp(handle, _localChunks(localPath, token), meter);
       } finally {
-        await handle.close();
+        await handle.close().timeout(_sftpTimeout);
       }
-      await _shell(device, 'run mv -f -- ${_q(tmp)} ${_q(remotePath)}', timeout: const Duration(seconds: 30));
     } else {
-      final counted = _localChunks(localPath, token, meter).map((chunk) {
+      final counted = _localChunks(localPath, token).map((chunk) {
         meter.add(chunk.length);
         return chunk;
       });
       await device.streamToRemote(
-        'cat > ${_q(tmp)} && mv -f -- ${_q(tmp)} ${_q(remotePath)}',
+        'cat > ${_q(tmp)}',
         counted,
         finishTimeout: const Duration(minutes: 10),
       );
     }
+    _checkCancel(token);
+    await _commitUpload(device, tmp, remotePath, size);
   } catch (error) {
     if (sftp != null && error is! MpcTransferCancelled) {
       _dropSftp(device);
@@ -933,12 +1113,30 @@ Future<int> uploadLocalPathsToMpc({
   required String endpoint,
   required String targetDir,
   required List<String> localPaths,
+  Future<void> Function(String source)? checkSource,
   MpcProgressCallback? onProgress,
   BatchCancelToken? cancelToken,
 }) => _guard('Uploading', endpoint, () async {
   _requirePath(targetDir);
   final items = await _walkLocal(localPaths);
   if (items.isEmpty) return 0;
+  // Every file and folder of the walk is checked before the first byte is sent.
+  if (checkSource != null) {
+    for (final item in items) {
+      await checkSource(item.localPath);
+    }
+  }
+  // Folders of the same name merge; two files on the same path would lose one of them.
+  _rejectSameTargets([for (final item in items) if (!item.isDirectory) item.relativePath]);
+  final folders = {for (final item in items) if (item.isDirectory) item.relativePath.toLowerCase()};
+  for (final item in items) {
+    if (!item.isDirectory && folders.contains(item.relativePath.toLowerCase())) {
+      throw CoreError(
+        'A selected file and folder are both named "${p.posix.basename(item.relativePath)}". '
+        'Do them one at a time.',
+      );
+    }
+  }
   final device = requireMpcDevice(endpoint);
   final files = items.where((i) => !i.isDirectory).toList();
   final meter = _Meter(
@@ -947,23 +1145,26 @@ Future<int> uploadLocalPathsToMpc({
     onProgress: onProgress,
   );
   var uploaded = 0;
-  try {
-    for (final item in items) {
-      _checkCancel(cancelToken);
-      final remote = p.posix.join(targetDir, item.relativePath);
-      if (item.isDirectory) {
-        await _shell(device, 'mkdir -p -- ${_q(remote)}', timeout: const Duration(seconds: 20));
-        continue;
-      }
-      await _uploadOne(device, item.localPath, remote, cancelToken, meter);
-      uploaded++;
-      meter.fileDone();
-    }
-  } finally {
+  final targets = [for (final item in items) p.posix.join(targetDir, item.relativePath)];
+  await _changingPlugins(endpoint, device, targets, () async {
     try {
-      await _shell(device, 'sync', timeout: const Duration(seconds: 30));
-    } catch (_) {}
-  }
+      for (final item in items) {
+        _checkCancel(cancelToken);
+        final remote = p.posix.join(targetDir, item.relativePath);
+        if (item.isDirectory) {
+          await _shell(device, 'mkdir -p -- ${_q(remote)}', timeout: const Duration(seconds: 20));
+          continue;
+        }
+        await _uploadOne(device, item.localPath, remote, cancelToken, meter);
+        uploaded++;
+        meter.fileDone();
+      }
+    } finally {
+      try {
+        await _shell(device, 'sync', timeout: const Duration(seconds: 30));
+      } catch (_) {}
+    }
+  });
   meter.finish();
   return uploaded;
 });
@@ -981,9 +1182,11 @@ Future<void> uploadLocalFileToMpc({
   final device = requireMpcDevice(endpoint);
   final size = await File(localPath).length();
   final meter = _Meter(bytesTotal: size, filesTotal: 1, onProgress: onProgress);
-  await _uploadOne(device, localPath, remotePath, cancelToken, meter);
-  meter.fileDone();
-  await _shell(device, 'sync', timeout: const Duration(seconds: 30));
+  await _changingPlugins(endpoint, device, [remotePath], () async {
+    await _uploadOne(device, localPath, remotePath, cancelToken, meter);
+    meter.fileDone();
+    await _shell(device, 'sync', timeout: const Duration(seconds: 30));
+  });
 }, target: p.posix.basename(remotePath));
 
 Future<void> _downloadOne(
@@ -995,6 +1198,8 @@ Future<void> _downloadOne(
 ) async {
   final part = File('$localPath.tuiskindeck.part');
   await part.parent.create(recursive: true);
+  // A link waiting under the staging name would carry the download somewhere else.
+  if (await FileSystemEntity.isLink(part.path)) await Link(part.path).delete();
   final sink = part.openWrite();
   var closed = false;
   meter.file(p.posix.basename(remotePath));
@@ -1002,15 +1207,15 @@ Future<void> _downloadOne(
   try {
     sftp = await _sftpFor(device);
     if (sftp != null) {
-      final handle = await sftp.open(remotePath);
+      final handle = await sftp.open(remotePath).timeout(_sftpTimeout);
       try {
-        await for (final chunk in handle.read()) {
+        await for (final chunk in handle.read().timeout(_sftpTimeout)) {
           _checkCancel(token);
           sink.add(chunk);
           meter.add(chunk.length);
         }
       } finally {
-        await handle.close();
+        await handle.close().timeout(_sftpTimeout);
       }
     } else {
       await device.streamFromRemote(
@@ -1062,8 +1267,10 @@ Future<int> downloadMpcEntriesToLocal({
   required String endpoint,
   required List<MpcFileEntry> entries,
   required String destinationDir,
+  Future<void> Function(String target)? checkTarget,
   MpcProgressCallback? onProgress,
   BatchCancelToken? cancelToken,
+  bool requireComplete = false,
 }) => _guard('Downloading', endpoint, () async {
   if (entries.isEmpty) return 0;
   final device = requireMpcDevice(endpoint);
@@ -1075,9 +1282,20 @@ Future<int> downloadMpcEntriesToLocal({
       plan.add((remote: entry.remotePath, relative: entry.name, size: entry.sizeBytes));
       continue;
     }
+    // A pipe hides the exit status of `find`, so each listing is checked before it is read.
+    final complete = requireComplete
+        ? '''
+other=\$(find ${_q(entry.remotePath)} ! -type d ! -type f | head -n 1)
+[ -z "\$other" ] || fail "Only files and folders can be moved between MPCs (\$other)"
+'''
+        : '';
     final raw = await _shellText(device, '''
-find ${_q(entry.remotePath)} -type d | while IFS= read -r d; do printf 'D\\t%s\\n' "\$d"; done
-find ${_q(entry.remotePath)} -type f | while IFS= read -r f; do
+$complete
+dirs=\$(find ${_q(entry.remotePath)} -type d) || fail 'Could not read the whole folder'
+files=\$(find ${_q(entry.remotePath)} -type f) || fail 'Could not read the whole folder'
+printf '%s\\n' "\$dirs" | while IFS= read -r d; do printf 'D\\t%s\\n' "\$d"; done
+printf '%s\\n' "\$files" | while IFS= read -r f; do
+  [ -n "\$f" ] || continue
   s=\$(stat -c %s -- "\$f" 2>/dev/null) || s=0
   printf 'F\\t%s\\t%s\\n' "\$s" "\$f"
 done
@@ -1108,6 +1326,30 @@ done
         size: item.size,
       ),
   ];
+  // Items with the same name, or names that differ only in case, would replace each other on
+  // this computer and then count as downloaded.
+  final targets = <String>{};
+  for (final item in localPlan) {
+    if (!targets.add(item.local.toLowerCase())) {
+      throw CoreError(
+        'Two of the selected files are named "${p.basename(item.local)}". Transfer them one at a time.',
+      );
+    }
+  }
+  // A folder and a file cannot share a path either; found now, nothing is half transferred.
+  for (final dir in localDirs) {
+    if (targets.contains(dir.toLowerCase())) {
+      throw CoreError(
+        'A selected file and folder are both named "${p.basename(dir)}". Transfer them one at a time.',
+      );
+    }
+  }
+  // Checked before anything is created, so a refused target leaves the computer untouched.
+  if (checkTarget != null) {
+    for (final target in [...localDirs, for (final item in localPlan) item.local]) {
+      await checkTarget(target);
+    }
+  }
   for (final dir in localDirs) {
     await Directory(dir).create(recursive: true);
   }
