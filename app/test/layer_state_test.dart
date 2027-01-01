@@ -94,6 +94,38 @@ void main() {
     expect(document.lockedLayers, {'root/1'});
   });
 
+  test('removing or duplicating several controls is one undo step', () async {
+    final document = StudioDocument(bridge);
+    addTearDown(document.dispose);
+    await document.open('input');
+
+    document.setLayersLocked(['root/3'], true);
+    document.selectNode('root/0');
+    document.selectNode('root/1', toggle: true);
+    await document.removeSelected();
+    expect(document.error, isNull);
+    expect(document.nodes, hasLength(2));
+    expect(document.historyCursor, 1);
+    expect(document.historyEntries, hasLength(2));
+    expect(document.lockedLayers, {'root/1'});
+
+    await document.undo();
+    expect(document.nodes, hasLength(4));
+    expect(document.lockedLayers, {'root/3'});
+    await document.redo();
+    expect(document.nodes, hasLength(2));
+    expect(document.lockedLayers, {'root/1'});
+
+    document.selectNode('root/0');
+    document.selectNode('root/1', toggle: true);
+    await document.duplicateSelected();
+    expect(document.error, isNull);
+    expect(document.nodes, hasLength(4));
+    expect(document.historyCursor, 2);
+    await document.undo();
+    expect(document.nodes, hasLength(2));
+  });
+
   test('locked layers above an inserted control keep their lock', () async {
     final doc = read('input');
     (controls(doc)[3]['componentData'] as Map)['name'] = 'Touch marker';
