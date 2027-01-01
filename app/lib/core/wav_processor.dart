@@ -1,6 +1,7 @@
 // Copyright (C) 2026 Safian Szabolcs
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
@@ -102,6 +103,22 @@ class WavFile {
         final smplView = ByteData.sublistView(chunkData);
         final note = smplView.getUint32(12, Endian.little);
         if (note <= 127) rootNote ??= note;
+      } else if (id == 'LIST' &&
+          chunkData.length >= 4 &&
+          _ascii(chunkData, 0, 4) == 'INFO') {
+        final infoSubchunks = _parseListInfoSubchunks(chunkData);
+        final tbpmBytes = infoSubchunks['TBPM'];
+        if (bpm == null && tbpmBytes != null) {
+          final parsed = double.tryParse(_decodeCString(tbpmBytes).trim());
+          if (parsed != null && parsed.isFinite && parsed > 0) {
+            bpm = parsed;
+          }
+        }
+        final ikeyBytes = infoSubchunks['IKEY'];
+        if (rootNote == null && ikeyBytes != null) {
+          final parsed = parseMusicalKeyToMidiNote(_decodeCString(ikeyBytes));
+          if (parsed != null) rootNote = parsed;
+        }
       }
 
       offset = dataStart + size + (size.isOdd ? 1 : 0);
@@ -219,6 +236,51 @@ class SetRootNoteOp extends SampleProcessOp {
   final int midiNote;
 }
 
+class AutoDetectBpmOp extends SampleProcessOp {
+  const AutoDetectBpmOp({this.meterNumerator = 4, this.meterDenominator = 4});
+
+  final int meterNumerator;
+  final int meterDenominator;
+}
+
+class AutoDetectKeyOp extends SampleProcessOp {
+  const AutoDetectKeyOp({this.defaultOctave = 3});
+
+  final int defaultOctave;
+}
+
+class SetKeyLabelOp extends SampleProcessOp {
+  const SetKeyLabelOp({required this.keyLabel});
+
+  final String keyLabel;
+}
+
+class WavAnalysisResult {
+  const WavAnalysisResult({
+    this.detectedBpm,
+    this.bpmConfidence = 0.0,
+    this.detectedKeyLabel,
+    this.pitchClass,
+    this.isMinor,
+    this.suggestedMidiNote,
+    this.keyConfidence = 0.0,
+    this.peakDb,
+    this.existingBpm,
+    this.existingRootNote,
+  });
+
+  final double? detectedBpm;
+  final double bpmConfidence;
+  final String? detectedKeyLabel;
+  final int? pitchClass;
+  final bool? isMinor;
+  final int? suggestedMidiNote;
+  final double keyConfidence;
+  final double? peakDb;
+  final double? existingBpm;
+  final int? existingRootNote;
+}
+
 class WavProcessResult {
   const WavProcessResult({
     required this.bytes,
@@ -235,13 +297,169 @@ class WavProcessResult {
   final String summary;
 }
 
+const _pitchClassNames = [
+  'C',
+  'C#',
+  'D',
+  'D#',
+  'E',
+  'F',
+  'F#',
+  'G',
+  'G#',
+  'A',
+  'A#',
+  'B',
+];
+
+const _ksMajorProfile = [
+  6.35,
+  2.23,
+  3.48,
+  2.33,
+  4.38,
+  4.09,
+  2.52,
+  5.19,
+  2.39,
+  3.66,
+  2.29,
+  2.88,
+];
+
+const _ksMinorProfile = [
+  6.33,
+  2.68,
+  3.52,
+  5.38,
+  2.60,
+  3.53,
+  2.54,
+  4.75,
+  3.98,
+  2.69,
+  3.34,
+  3.17,
+];
+
 /// Formats MIDI note 0–127 using the Akai MPC convention where MIDI 60 = C3.
 String midiNoteLabel(int midiNote) {
-  const names = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
   final clamped = midiNote.clamp(0, 127);
-  final name = names[clamped % 12];
+  final name = _pitchClassNames[clamped % 12];
   final octave = (clamped ~/ 12) - 2;
   return '$name$octave ($clamped)';
+}
+
+String _midiNoteShortName(int midiNote) {
+  final clamped = midiNote.clamp(0, 127);
+  final name = _pitchClassNames[clamped % 12];
+  final octave = (clamped ~/ 12) - 2;
+  return '$name$octave';
+}
+
+/// Parses a plain MIDI note number ("60"), note+octave in Akai MPC convention
+/// ("C3" -> 60, "F#2" -> 54, "Bb3" -> 70), or a key name without octave
+/// ("F# minor", "Am", "D major", "C#" -> octave 3 = 60 + pitchClass).
+int? parseMusicalKeyToMidiNote(String text) {
+  final trimmed = text.trim();
+  if (trimmed.isEmpty) return null;
+
+  final plainInt = int.tryParse(trimmed);
+  if (plainInt != null) {
+    return (plainInt >= 0 && plainInt <= 127) ? plainInt : null;
+  }
+
+  final match = RegExp(
+    r'^([A-Ga-g])([#♯b♭]?)(-?\d+)?'
+    r'(?:\s*(?:[Mm][Aa][Jj](?:[Oo][Rr])?|[Mm][Ii][Nn](?:[Oo][Rr])?|[Mm]))?$',
+  ).firstMatch(trimmed);
+  if (match == null) return null;
+
+  final letter = match.group(1)!.toUpperCase();
+  final basePitch = switch (letter) {
+    'C' => 0,
+    'D' => 2,
+    'E' => 4,
+    'F' => 5,
+    'G' => 7,
+    'A' => 9,
+    'B' => 11,
+    _ => -1,
+  };
+  if (basePitch < 0) return null;
+
+  final accidental = match.group(2) ?? '';
+  final offset = switch (accidental) {
+    '#' || '♯' => 1,
+    'b' || '♭' => -1,
+    _ => 0,
+  };
+  final pitchClass = (basePitch + offset) % 12;
+
+  final octaveStr = match.group(3);
+  final octave = octaveStr != null ? int.tryParse(octaveStr) : 3;
+  if (octave == null) return null;
+
+  final midi = (octave + 2) * 12 + pitchClass;
+  if (midi < 0 || midi > 127) return null;
+  return midi;
+}
+
+WavAnalysisResult analyzeWavBytes(Uint8List input) {
+  final wav = WavFile.parse(input);
+  final dataChunk = wav.findChunk('data');
+  if (dataChunk == null || wav.info.frameCount <= 0) {
+    return WavAnalysisResult(
+      existingBpm: wav.info.bpm,
+      existingRootNote: wav.info.rootNote,
+    );
+  }
+  return _analyzeWav(wav, dataChunk.data);
+}
+
+WavAnalysisResult _analyzeWav(
+  WavFile wav,
+  Uint8List data, {
+  int defaultOctave = 3,
+}) {
+  final info = wav.info;
+  if (info.frameCount <= 0 || info.sampleRate <= 0) {
+    return WavAnalysisResult(
+      existingBpm: info.bpm,
+      existingRootNote: info.rootNote,
+    );
+  }
+
+  final maxFrames = math.min(info.frameCount, info.sampleRate * 30);
+  final decoded = _decodeMonoAndPeak(data, info, maxFrames);
+  final mono = decoded.mono;
+  final peak = decoded.peak;
+  final peakDb = peak > 1e-12 ? 20.0 * math.log(peak) / math.ln10 : null;
+
+  final bpmEstimate = _detectBpm(mono, info.sampleRate, peak);
+  final keyMaxFrames = math.min(mono.length, info.sampleRate * 20);
+  final keyMono = keyMaxFrames == mono.length
+      ? mono
+      : Float64List.sublistView(mono, 0, keyMaxFrames);
+  final keyEstimate = _detectKey(
+    keyMono,
+    info.sampleRate,
+    peak,
+    defaultOctave: defaultOctave,
+  );
+
+  return WavAnalysisResult(
+    detectedBpm: bpmEstimate?.bpm,
+    bpmConfidence: bpmEstimate?.confidence ?? 0.0,
+    detectedKeyLabel: keyEstimate?.label,
+    pitchClass: keyEstimate?.pitchClass,
+    isMinor: keyEstimate?.isMinor,
+    suggestedMidiNote: keyEstimate?.midiNote,
+    keyConfidence: keyEstimate?.confidence ?? 0.0,
+    peakDb: peakDb,
+    existingBpm: info.bpm,
+    existingRootNote: info.rootNote,
+  );
 }
 
 WavProcessResult processWavBytes(Uint8List input, List<SampleProcessOp> ops) {
@@ -257,15 +475,24 @@ WavProcessResult processWavBytes(Uint8List input, List<SampleProcessOp> ops) {
 
   final audioOps = <SampleProcessOp>[];
   SetBpmOp? bpmOp;
+  AutoDetectBpmOp? autoBpmOp;
   SetRootNoteOp? rootNoteOp;
+  AutoDetectKeyOp? autoKeyOp;
+  SetKeyLabelOp? keyLabelOp;
   for (final op in ops) {
     switch (op) {
       case NormalizeOp() || GainOp() || ReverseOp():
         audioOps.add(op);
       case final SetBpmOp b:
         bpmOp = b;
+      case final AutoDetectBpmOp ab:
+        autoBpmOp = ab;
       case final SetRootNoteOp r:
         rootNoteOp = r;
+      case final AutoDetectKeyOp ak:
+        autoKeyOp = ak;
+      case final SetKeyLabelOp kl:
+        keyLabelOp = kl;
     }
   }
 
@@ -312,7 +539,11 @@ WavProcessResult processWavBytes(Uint8List input, List<SampleProcessOp> ops) {
           _reverseFrames(samples, wav.info.channels, wav.info.frameCount);
           audioChanged = true;
           parts.add('Reversed');
-        case SetBpmOp() || SetRootNoteOp():
+        case SetBpmOp() ||
+            AutoDetectBpmOp() ||
+            SetRootNoteOp() ||
+            AutoDetectKeyOp() ||
+            SetKeyLabelOp():
           break;
       }
     }
@@ -338,8 +569,67 @@ WavProcessResult processWavBytes(Uint8List input, List<SampleProcessOp> ops) {
     }
   }
 
+  final needsAnalysis =
+      (autoBpmOp != null && bpmOp == null) || (autoKeyOp != null && rootNoteOp == null);
+  final analysis = needsAnalysis
+      ? _analyzeWav(
+          wav,
+          dataChunk.data,
+          defaultOctave: autoKeyOp?.defaultOctave ?? 3,
+        )
+      : null;
+
+  int? effectiveRootNote;
+  String? effectiveKeyLabel;
+  var usedAutoKey = false;
+  final explicitKeyLabel = keyLabelOp?.keyLabel.trim();
+
   if (rootNoteOp != null) {
-    final note = rootNoteOp.midiNote.clamp(0, 127);
+    effectiveRootNote = rootNoteOp.midiNote.clamp(0, 127);
+    effectiveKeyLabel = (explicitKeyLabel != null && explicitKeyLabel.isNotEmpty)
+        ? explicitKeyLabel
+        : _midiNoteShortName(effectiveRootNote);
+  } else if (autoKeyOp != null) {
+    if (analysis?.suggestedMidiNote != null) {
+      effectiveRootNote = analysis!.suggestedMidiNote!.clamp(0, 127);
+      effectiveKeyLabel = (explicitKeyLabel != null && explicitKeyLabel.isNotEmpty)
+          ? explicitKeyLabel
+          : analysis.detectedKeyLabel;
+      usedAutoKey = true;
+    } else {
+      parts.add('Key undetected');
+      if (explicitKeyLabel != null && explicitKeyLabel.isNotEmpty) {
+        effectiveKeyLabel = explicitKeyLabel;
+      }
+    }
+  } else if (explicitKeyLabel != null && explicitKeyLabel.isNotEmpty) {
+    effectiveKeyLabel = explicitKeyLabel;
+  }
+
+  double? effectiveBpm;
+  var meterNumerator = 4;
+  var meterDenominator = 4;
+  var usedAutoBpm = false;
+
+  if (bpmOp != null) {
+    effectiveBpm = bpmOp.bpm.clamp(20.0, 300.0).toDouble();
+    meterNumerator = bpmOp.meterNumerator;
+    meterDenominator = bpmOp.meterDenominator;
+  } else if (autoBpmOp != null) {
+    if (analysis?.detectedBpm != null) {
+      effectiveBpm = analysis!.detectedBpm!.clamp(20.0, 300.0).toDouble();
+      meterNumerator = autoBpmOp.meterNumerator;
+      meterDenominator = autoBpmOp.meterDenominator;
+      usedAutoBpm = true;
+    } else {
+      parts.add('BPM undetected');
+    }
+  }
+
+  final infoEntries = <String, String>{};
+
+  if (effectiveRootNote != null) {
+    final note = effectiveRootNote;
     final smpl = wav.findChunk('smpl');
     if (smpl != null && smpl.data.length >= 36) {
       ByteData.sublistView(smpl.data).setUint32(12, note, Endian.little);
@@ -355,26 +645,54 @@ WavProcessResult processWavBytes(Uint8List input, List<SampleProcessOp> ops) {
         wav.chunks.add(WavChunk(id: 'smpl', data: created));
       }
     }
+
     final existingAcid = wav.findChunk('acid');
     if (existingAcid != null && existingAcid.data.length >= 24) {
       final acidView = ByteData.sublistView(existingAcid.data);
       final flags = acidView.getUint32(0, Endian.little);
       acidView.setUint32(0, flags | 0x02, Endian.little);
       acidView.setUint16(4, note, Endian.little);
+    } else if (usedAutoKey && effectiveBpm == null) {
+      final created = Uint8List(24);
+      final v = ByteData.sublistView(created);
+      v.setUint32(0, 0x03, Endian.little); // one-shot + root note set
+      v.setUint16(4, note, Endian.little);
+      v.setUint16(6, 0x8000, Endian.little);
+      v.setFloat32(8, 0.0, Endian.little);
+      v.setUint32(12, 0, Endian.little);
+      v.setUint16(16, 4, Endian.little);
+      v.setUint16(18, 4, Endian.little);
+      v.setFloat32(20, 0.0, Endian.little);
+      if (existingAcid != null) {
+        existingAcid.data = created;
+      } else {
+        wav.chunks.add(WavChunk(id: 'acid', data: created));
+      }
     }
+
     modified = true;
-    parts.add(midiNoteLabel(note));
+    if (usedAutoKey) {
+      parts.add('Auto Key ${analysis!.detectedKeyLabel ?? midiNoteLabel(note)}');
+    } else {
+      parts.add(midiNoteLabel(note));
+    }
+  } else if (effectiveKeyLabel != null && effectiveKeyLabel.isNotEmpty) {
+    parts.add('Key $effectiveKeyLabel');
   }
 
-  if (bpmOp != null) {
-    final bpm = bpmOp.bpm.clamp(20.0, 300.0).toDouble();
+  if (effectiveKeyLabel != null && effectiveKeyLabel.isNotEmpty) {
+    infoEntries['IKEY'] = effectiveKeyLabel;
+  }
+
+  if (effectiveBpm != null) {
+    final bpm = effectiveBpm;
     final numBeats = (wav.info.durationSeconds * bpm / 60.0).round().clamp(1, 0x7fffffff);
     var acid = wav.findChunk('acid');
     if (acid == null || acid.data.length < 24) {
       final created = Uint8List(24);
       final v = ByteData.sublistView(created);
       v.setUint32(0, 0x00, Endian.little);
-      v.setUint16(4, rootNoteOp?.midiNote.clamp(0, 127) ?? 60, Endian.little);
+      v.setUint16(4, effectiveRootNote ?? 60, Endian.little);
       v.setUint16(6, 0x8000, Endian.little);
       v.setFloat32(8, 0.0, Endian.little);
       if (acid != null) {
@@ -385,18 +703,28 @@ WavProcessResult processWavBytes(Uint8List input, List<SampleProcessOp> ops) {
       }
     }
     final v = ByteData.sublistView(acid.data);
-    if (rootNoteOp != null) {
+    if (effectiveRootNote != null) {
       final flags = v.getUint32(0, Endian.little);
-      v.setUint32(0, flags | 0x02, Endian.little);
-      v.setUint16(4, rootNoteOp.midiNote.clamp(0, 127), Endian.little);
+      v.setUint32(0, (flags & ~0x01) | 0x02, Endian.little);
+      v.setUint16(4, effectiveRootNote, Endian.little);
     }
     v.setUint32(12, numBeats, Endian.little);
-    v.setUint16(16, bpmOp.meterDenominator, Endian.little);
-    v.setUint16(18, bpmOp.meterNumerator, Endian.little);
+    v.setUint16(16, meterDenominator, Endian.little);
+    v.setUint16(18, meterNumerator, Endian.little);
     v.setFloat32(20, bpm, Endian.little);
     modified = true;
     final bpmStr = bpm == bpm.roundToDouble() ? bpm.toInt().toString() : bpm.toStringAsFixed(1);
-    parts.add('$bpmStr BPM');
+    infoEntries['TBPM'] = bpmStr;
+    if (usedAutoBpm) {
+      parts.add('Auto BPM ${bpm.toStringAsFixed(1)}');
+    } else {
+      parts.add('$bpmStr BPM');
+    }
+  }
+
+  if (infoEntries.isNotEmpty) {
+    _upsertListInfoEntries(wav, infoEntries);
+    modified = true;
   }
 
   return WavProcessResult(
@@ -524,4 +852,398 @@ void _writeAscii(Uint8List bytes, int offset, String value) {
   for (var i = 0; i < value.length; i++) {
     bytes[offset + i] = value.codeUnitAt(i);
   }
+}
+
+Map<String, Uint8List> _parseListInfoSubchunks(Uint8List listData) {
+  final result = <String, Uint8List>{};
+  if (listData.length < 4 || _ascii(listData, 0, 4) != 'INFO') {
+    return result;
+  }
+  final view = ByteData.sublistView(listData);
+  var offset = 4;
+  while (offset + 8 <= listData.length) {
+    final id = _ascii(listData, offset, 4);
+    final size = view.getUint32(offset + 4, Endian.little);
+    final dataStart = offset + 8;
+    if (dataStart + size > listData.length) break;
+    result[id] = Uint8List.fromList(listData.sublist(dataStart, dataStart + size));
+    offset = dataStart + size + (size.isOdd ? 1 : 0);
+  }
+  return result;
+}
+
+String _decodeCString(Uint8List bytes) {
+  var end = bytes.length;
+  while (end > 0 && bytes[end - 1] == 0) {
+    end--;
+  }
+  return utf8.decode(bytes.sublist(0, end), allowMalformed: true);
+}
+
+void _upsertListInfoEntries(WavFile wav, Map<String, String> entries) {
+  WavChunk? existing;
+  for (final chunk in wav.chunks) {
+    if (chunk.id == 'LIST' && chunk.data.length >= 4 && _ascii(chunk.data, 0, 4) == 'INFO') {
+      existing = chunk;
+      break;
+    }
+  }
+
+  final subchunks = existing != null
+      ? _parseListInfoSubchunks(existing.data)
+      : <String, Uint8List>{};
+
+  for (final entry in entries.entries) {
+    if (entry.key.length != 4) continue;
+    final encoded = utf8.encode(entry.value);
+    final payload = Uint8List(encoded.length + 1);
+    payload.setRange(0, encoded.length, encoded);
+    payload[encoded.length] = 0;
+    subchunks[entry.key] = payload;
+  }
+
+  var totalLength = 4; // 'INFO'
+  for (final payload in subchunks.values) {
+    totalLength += 8 + payload.length + (payload.length.isOdd ? 1 : 0);
+  }
+
+  final out = Uint8List(totalLength);
+  final view = ByteData.sublistView(out);
+  _writeAscii(out, 0, 'INFO');
+  var offset = 4;
+  for (final entry in subchunks.entries) {
+    final payload = entry.value;
+    _writeAscii(out, offset, entry.key);
+    view.setUint32(offset + 4, payload.length, Endian.little);
+    offset += 8;
+    out.setRange(offset, offset + payload.length, payload);
+    offset += payload.length;
+    if (payload.length.isOdd) {
+      out[offset++] = 0;
+    }
+  }
+
+  if (existing != null) {
+    existing.data = out;
+  } else {
+    wav.chunks.add(WavChunk(id: 'LIST', data: out));
+  }
+}
+
+({Float64List mono, double peak}) _decodeMonoAndPeak(
+  Uint8List data,
+  WavFormatInfo info,
+  int maxFrames,
+) {
+  final frames = math.min(info.frameCount, maxFrames);
+  final channels = info.channels;
+  final mono = Float64List(frames);
+  final view = ByteData.sublistView(data);
+  var peak = 0.0;
+
+  if (info.audioFormat == 3 && info.bitsPerSample == 32) {
+    for (var f = 0; f < frames; f++) {
+      var sum = 0.0;
+      final frameBase = f * channels;
+      for (var ch = 0; ch < channels; ch++) {
+        final raw = view.getFloat32((frameBase + ch) * 4, Endian.little);
+        final v = raw.isFinite ? raw : 0.0;
+        final a = v.abs();
+        if (a > peak) peak = a;
+        sum += v;
+      }
+      mono[f] = sum / channels;
+    }
+    return (mono: mono, peak: peak);
+  }
+
+  switch (info.bitsPerSample) {
+    case 16:
+      for (var f = 0; f < frames; f++) {
+        var sum = 0.0;
+        final frameBase = f * channels;
+        for (var ch = 0; ch < channels; ch++) {
+          final v = view.getInt16((frameBase + ch) * 2, Endian.little) / 32768.0;
+          final a = v.abs();
+          if (a > peak) peak = a;
+          sum += v;
+        }
+        mono[f] = sum / channels;
+      }
+    case 24:
+      for (var f = 0; f < frames; f++) {
+        var sum = 0.0;
+        final frameBase = f * channels;
+        for (var ch = 0; ch < channels; ch++) {
+          final base = (frameBase + ch) * 3;
+          var raw = data[base] | (data[base + 1] << 8) | (data[base + 2] << 16);
+          if ((raw & 0x800000) != 0) raw -= 0x1000000;
+          final v = raw / 8388608.0;
+          final a = v.abs();
+          if (a > peak) peak = a;
+          sum += v;
+        }
+        mono[f] = sum / channels;
+      }
+    case 32:
+      for (var f = 0; f < frames; f++) {
+        var sum = 0.0;
+        final frameBase = f * channels;
+        for (var ch = 0; ch < channels; ch++) {
+          final v = view.getInt32((frameBase + ch) * 4, Endian.little) / 2147483648.0;
+          final a = v.abs();
+          if (a > peak) peak = a;
+          sum += v;
+        }
+        mono[f] = sum / channels;
+      }
+  }
+  return (mono: mono, peak: peak);
+}
+
+({double bpm, double confidence})? _detectBpm(
+  Float64List mono,
+  int sampleRate,
+  double peak,
+) {
+  if (sampleRate <= 0 || peak < 1e-4) return null;
+  final duration = mono.length / sampleRate;
+  if (duration < 1.2) return null;
+
+  final hop = math.max(1, sampleRate ~/ 100);
+  final numFrames = mono.length ~/ hop;
+  if (numFrames < 100) return null;
+
+  final rms = Float64List(numFrames);
+  for (var i = 0; i < numFrames; i++) {
+    var sumSq = 0.0;
+    final start = i * hop;
+    final end = start + hop;
+    for (var j = start; j < end; j++) {
+      final s = mono[j];
+      sumSq += s * s;
+    }
+    rms[i] = math.sqrt(sumSq / hop);
+  }
+
+  final flux = Float64List(numFrames);
+  var fluxSum = 0.0;
+  for (var i = 1; i < numFrames; i++) {
+    final diff = rms[i] - rms[i - 1];
+    if (diff > 0) {
+      flux[i] = diff;
+      fluxSum += diff;
+    }
+  }
+
+  final mean = fluxSum / numFrames;
+  var r0 = 0.0;
+  for (var i = 0; i < numFrames; i++) {
+    final centered = flux[i] - mean;
+    flux[i] = centered;
+    r0 += centered * centered;
+  }
+  r0 /= numFrames;
+  if (r0 <= 1e-12) return null;
+
+  final envRate = sampleRate / hop;
+  final minLag = (60.0 * envRate / 180.0).floor().clamp(1, numFrames - 2);
+  final maxLag = (60.0 * envRate / 65.0).ceil().clamp(minLag, numFrames - 2);
+  if (maxLag <= minLag) return null;
+
+  final lagCount = maxLag - minLag + 1;
+  final rawCorr = Float64List(lagCount);
+
+  var bestIdx = 0;
+  var bestWeighted = double.negativeInfinity;
+
+  for (var lag = minLag; lag <= maxLag; lag++) {
+    final overlap = numFrames - lag;
+    var acc = 0.0;
+    for (var i = 0; i < overlap; i++) {
+      acc += flux[i] * flux[i + lag];
+    }
+    final corr = (acc / overlap) / r0;
+    final candidateBpm = 60.0 * envRate / lag;
+    final logRatio = math.log(candidateBpm / 120.0) / math.ln2;
+    final prior = 0.75 + 0.25 * math.exp(-0.5 * (logRatio / 0.55) * (logRatio / 0.55));
+    final idx = lag - minLag;
+    rawCorr[idx] = corr;
+    final score = corr * prior;
+    if (score > bestWeighted) {
+      bestWeighted = score;
+      bestIdx = idx;
+    }
+  }
+
+  final bestRaw = rawCorr[bestIdx];
+  if (bestRaw < 0.08) return null;
+
+  var refinedLag = (minLag + bestIdx).toDouble();
+  if (bestIdx > 0 && bestIdx < lagCount - 1) {
+    final left = rawCorr[bestIdx - 1];
+    final center = rawCorr[bestIdx];
+    final right = rawCorr[bestIdx + 1];
+    final denom = left - 2.0 * center + right;
+    if (denom < -1e-12) {
+      final delta = (0.5 * (left - right) / denom).clamp(-0.5, 0.5);
+      refinedLag += delta;
+    }
+  }
+
+  final rawBpm = 60.0 * envRate / refinedLag;
+  final roundedBpm = ((rawBpm * 2.0).round() / 2.0).clamp(65.0, 180.0);
+  return (bpm: roundedBpm, confidence: bestRaw.clamp(0.0, 1.0));
+}
+
+({int pitchClass, bool isMinor, String label, int midiNote, double confidence})? _detectKey(
+  Float64List mono,
+  int sampleRate,
+  double peak, {
+  int defaultOctave = 3,
+}) {
+  if (sampleRate <= 0 || peak < 1e-4) return null;
+  final duration = mono.length / sampleRate;
+  if (duration < 0.15) return null;
+
+  final decim = sampleRate > 6000 ? (sampleRate / 4410).floor().clamp(1, 16) : 1;
+  final effRate = sampleRate / decim;
+  final decLen = mono.length ~/ decim;
+  if (decLen < 64) return null;
+
+  final decimated = Float64List(decLen);
+  if (decim == 1) {
+    decimated.setRange(0, decLen, mono);
+  } else {
+    final invDecim = 1.0 / decim;
+    for (var i = 0; i < decLen; i++) {
+      var sum = 0.0;
+      final base = i * decim;
+      for (var j = 0; j < decim; j++) {
+        sum += mono[base + j];
+      }
+      decimated[i] = sum * invDecim;
+    }
+  }
+
+  final winSize = math.min(decLen, (effRate * 0.25).round()).clamp(64, decLen);
+  const maxWindows = 24;
+  final remaining = decLen - winSize;
+  final numWindows = remaining <= 0 ? 1 : math.min(maxWindows, (remaining ~/ (winSize ~/ 2)) + 1);
+  final step = numWindows > 1 ? remaining / (numWindows - 1) : 0.0;
+
+  final hann = Float64List(winSize);
+  final denom = winSize > 1 ? winSize - 1 : 1;
+  for (var i = 0; i < winSize; i++) {
+    hann[i] = 0.5 * (1.0 - math.cos(2.0 * math.pi * i / denom));
+  }
+
+  // Precompute Goertzel coefficients for MIDI 36 (C2) through MIDI 83 (B5).
+  const minMidi = 36;
+  const maxMidi = 83;
+  const noteCount = maxMidi - minMidi + 1;
+  final coeffs = Float64List(noteCount);
+  for (var n = 0; n < noteCount; n++) {
+    final midi = minMidi + n;
+    final freq = 440.0 * math.pow(2.0, (midi - 69) / 12.0);
+    final omega = 2.0 * math.pi * freq / effRate;
+    coeffs[n] = 2.0 * math.cos(omega);
+  }
+
+  final chroma = Float64List(12);
+  final windowed = Float64List(winSize);
+
+  for (var w = 0; w < numWindows; w++) {
+    final start = (w * step).round().clamp(0, decLen - winSize);
+    var frameEnergy = 0.0;
+    for (var i = 0; i < winSize; i++) {
+      final s = decimated[start + i] * hann[i];
+      windowed[i] = s;
+      frameEnergy += s * s;
+    }
+    if (frameEnergy <= 1e-10) continue;
+
+    for (var n = 0; n < noteCount; n++) {
+      final coeff = coeffs[n];
+      var s1 = 0.0;
+      var s2 = 0.0;
+      for (var i = 0; i < winSize; i++) {
+        final s0 = windowed[i] + coeff * s1 - s2;
+        s2 = s1;
+        s1 = s0;
+      }
+      final power = s1 * s1 + s2 * s2 - coeff * s1 * s2;
+      if (power > 0) {
+        chroma[(minMidi + n) % 12] += math.sqrt(power);
+      }
+    }
+  }
+
+  var maxChroma = 0.0;
+  for (var i = 0; i < 12; i++) {
+    if (chroma[i] > maxChroma) maxChroma = chroma[i];
+  }
+  if (maxChroma <= 1e-12) return null;
+  for (var i = 0; i < 12; i++) {
+    chroma[i] /= maxChroma;
+  }
+
+  var bestPc = 0;
+  var bestIsMinor = false;
+  var bestCorr = double.negativeInfinity;
+
+  for (var pc = 0; pc < 12; pc++) {
+    final majCorr = _pearsonCorrelationRotated(chroma, _ksMajorProfile, pc);
+    if (majCorr > bestCorr) {
+      bestCorr = majCorr;
+      bestPc = pc;
+      bestIsMinor = false;
+    }
+    final minCorr = _pearsonCorrelationRotated(chroma, _ksMinorProfile, pc);
+    if (minCorr > bestCorr) {
+      bestCorr = minCorr;
+      bestPc = pc;
+      bestIsMinor = true;
+    }
+  }
+
+  if (bestCorr <= 0.05) return null;
+
+  final label = '${_pitchClassNames[bestPc]} ${bestIsMinor ? 'minor' : 'major'}';
+  final midiNote = ((defaultOctave + 2) * 12 + bestPc).clamp(0, 127);
+  return (
+    pitchClass: bestPc,
+    isMinor: bestIsMinor,
+    label: label,
+    midiNote: midiNote,
+    confidence: bestCorr.clamp(0.0, 1.0),
+  );
+}
+
+double _pearsonCorrelationRotated(
+  Float64List chroma,
+  List<double> profile,
+  int shift,
+) {
+  var meanX = 0.0;
+  var meanY = 0.0;
+  for (var i = 0; i < 12; i++) {
+    meanX += chroma[(shift + i) % 12];
+    meanY += profile[i];
+  }
+  meanX /= 12.0;
+  meanY /= 12.0;
+
+  var num = 0.0;
+  var denX = 0.0;
+  var denY = 0.0;
+  for (var i = 0; i < 12; i++) {
+    final dx = chroma[(shift + i) % 12] - meanX;
+    final dy = profile[i] - meanY;
+    num += dx * dy;
+    denX += dx * dx;
+    denY += dy * dy;
+  }
+  final denom = math.sqrt(denX * denY);
+  return denom > 1e-12 ? num / denom : 0.0;
 }

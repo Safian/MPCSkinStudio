@@ -245,6 +245,7 @@ class DesktopCommanderView extends StatelessWidget {
     final singleAudio =
         selected.length == 1 && !selected.first.isDirectory && isMpcAudioFile(selected.first.name);
     final oneFile = selected.length == 1 && !selected.first.isDirectory;
+    final hasWav = pane.isMpc && selected.any(isWavEntry);
     final busy = controller.transferring;
 
     return [
@@ -274,6 +275,12 @@ class DesktopCommanderView extends StatelessWidget {
                 shortcut: const SingleActivator(LogicalKeyboardKey.f4),
                 onSelected: pane.isMpc && oneFile && !busy
                     ? () => unawaited(controller.editEntry(selected.first))
+                    : null,
+              ),
+              PlatformMenuItem(
+                label: 'Process WAV (Normalize / BPM / Key)…',
+                onSelected: hasWav && !busy
+                    ? () => unawaited(controller.processWavEntries(pane, selected))
                     : null,
               ),
             ],
@@ -780,15 +787,23 @@ class DesktopCommanderView extends StatelessWidget {
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           Text('$count selected', style: tokens.bodyStrong),
-          if (pane.isMpc)
+          if (pane.isMpc) ...[
+            if (selected.any(isWavEntry))
+              FilledButton.tonalIcon(
+                onPressed: controller.transferring
+                    ? null
+                    : () => unawaited(controller.processWavEntries(pane, selected)),
+                icon: const Icon(Icons.tune, size: 16),
+                label: const Text('Process WAV (Normalize / BPM / Key)…'),
+              ),
             FilledButton.icon(
               onPressed: controller.transferring
                   ? null
                   : () => unawaited(controller.downloadSelected(isDual: dual)),
               icon: const Icon(Icons.download_outlined, size: 16),
               label: const Text('Download'),
-            )
-          else
+            ),
+          ] else
             FilledButton.icon(
               onPressed: controller.transferring
                   ? null
@@ -983,6 +998,18 @@ class DesktopCommanderView extends StatelessWidget {
     StudioTokens tokens,
   ) {
     return [
+      if (pane.isMpc && isWavEntry(entry))
+        const PopupMenuItem(
+          value: 'process_wav',
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.tune, size: 17),
+              SizedBox(width: 8),
+              Text('Process WAV (Normalize / BPM / Key)…'),
+            ],
+          ),
+        ),
       if (pane.isMpc && !entry.isDirectory) ...[
         const PopupMenuItem(value: 'edit', child: Text('Edit (auto-save to MPC)')),
         const PopupMenuItem(value: 'openwith', child: Text('Open With…')),
@@ -1008,6 +1035,12 @@ class DesktopCommanderView extends StatelessWidget {
     required bool dual,
   }) {
     switch (action) {
+      case 'process_wav':
+        final targets =
+            pane.selected.contains(entry.remotePath) && pane.selectedEntries.any(isWavEntry)
+            ? pane.selectedEntries
+            : [entry];
+        unawaited(controller.processWavEntries(pane, targets));
       case 'edit':
         unawaited(controller.editEntry(entry));
       case 'openwith':
@@ -1034,6 +1067,7 @@ class DesktopCommanderView extends StatelessWidget {
     final selected = pane.selectedEntries;
     final singleAudio =
         selected.length == 1 && !selected.first.isDirectory && isMpcAudioFile(selected.first.name);
+    final hasWav = pane.isMpc && selected.any(isWavEntry);
 
     Widget menuButton(
       String label,
@@ -1090,6 +1124,18 @@ class DesktopCommanderView extends StatelessWidget {
                     const PopupMenuItem(value: 'play', child: Text('Play / Preview (F3)')),
                   if (pane.isMpc && selected.length == 1 && !selected.first.isDirectory)
                     const PopupMenuItem(value: 'edit', child: Text('Edit (F4)')),
+                  if (hasWav)
+                    const PopupMenuItem(
+                      value: 'process_wav',
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.tune, size: 17),
+                          SizedBox(width: 8),
+                          Text('Process WAV (Normalize / BPM / Key)…'),
+                        ],
+                      ),
+                    ),
                   if (selected.isNotEmpty) ...[
                     if (pane.isMpc) const PopupMenuItem(value: 'copy', child: Text('Copy to… (F5)')),
                     if (pane.isMpc) const PopupMenuItem(value: 'move', child: Text('Move to…')),
@@ -1119,6 +1165,8 @@ class DesktopCommanderView extends StatelessWidget {
                       }
                     case 'edit':
                       if (selected.length == 1) unawaited(controller.editEntry(selected.first));
+                    case 'process_wav':
+                      unawaited(controller.processWavEntries(pane, selected));
                     case 'copy':
                       unawaited(controller.moveOrCopyWithPicker(pane, selected, move: false));
                     case 'move':

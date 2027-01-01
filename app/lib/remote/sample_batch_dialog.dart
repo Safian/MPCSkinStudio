@@ -52,12 +52,15 @@ class _SampleBatchDialogState extends State<_SampleBatchDialog> {
 
   // Set BPM
   bool _enableBpm = false;
+  bool _autoDetectBpm = false;
   final TextEditingController _bpmController = TextEditingController(text: '120');
 
   // Set Root Note
   bool _enableRootNote = false;
+  bool _autoDetectKey = false;
   int _notePitchClass = 0; // C
   int _noteOctave = 3; // C3 = MIDI 60 (Akai MPC convention)
+  String _keyScale = ''; // '', 'major', or 'minor'
 
   // Gain
   bool _enableGain = false;
@@ -102,12 +105,23 @@ class _SampleBatchDialogState extends State<_SampleBatchDialog> {
       ops.add(const ReverseOp());
     }
     if (_enableBpm) {
-      final parsedBpm = double.tryParse(_bpmController.text.trim().replaceAll(',', '.'));
-      final bpm = (parsedBpm ?? 120.0).clamp(20.0, 300.0).toDouble();
-      ops.add(SetBpmOp(bpm: bpm));
+      if (_autoDetectBpm) {
+        ops.add(const AutoDetectBpmOp());
+      } else {
+        final parsedBpm = double.tryParse(_bpmController.text.trim().replaceAll(',', '.'));
+        final bpm = (parsedBpm ?? 120.0).clamp(20.0, 300.0).toDouble();
+        ops.add(SetBpmOp(bpm: bpm));
+      }
     }
     if (_enableRootNote) {
-      ops.add(SetRootNoteOp(midiNote: _selectedMidiNote));
+      if (_autoDetectKey) {
+        ops.add(const AutoDetectKeyOp());
+      } else {
+        ops.add(SetRootNoteOp(midiNote: _selectedMidiNote));
+        if (_keyScale.isNotEmpty) {
+          ops.add(SetKeyLabelOp(keyLabel: '${_noteNames[_notePitchClass]} $_keyScale'));
+        }
+      }
     }
     return ops;
   }
@@ -312,63 +326,134 @@ class _SampleBatchDialogState extends State<_SampleBatchDialog> {
           SizedBox(height: tokens.spaceSm),
           _OpCard(
             title: 'Set BPM / Tempo',
-            subtitle: 'Write tempo metadata (ACID chunk) into each WAV',
+            subtitle: 'Write tempo metadata (ACID + LIST/INFO TBPM) into each WAV',
             enabled: _enableBpm,
             onToggle: (v) => setState(() => _enableBpm = v),
-            child: Row(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                SizedBox(
-                  width: 120,
-                  child: TextField(
-                    controller: _bpmController,
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    decoration: const InputDecoration(
-                      isDense: true,
-                      labelText: 'BPM (20–300)',
-                      border: OutlineInputBorder(),
-                      contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                Wrap(
+                  spacing: tokens.spaceXs,
+                  runSpacing: tokens.spaceXs,
+                  children: [
+                    ChoiceChip(
+                      label: const Text('Manual'),
+                      selected: !_autoDetectBpm,
+                      onSelected: (_) => setState(() => _autoDetectBpm = false),
                     ),
-                  ),
+                    ChoiceChip(
+                      label: const Text('Auto-detect BPM per file'),
+                      selected: _autoDetectBpm,
+                      onSelected: (_) => setState(() => _autoDetectBpm = true),
+                    ),
+                  ],
                 ),
-                SizedBox(width: tokens.spaceMd),
-                Text('Time signature: 4/4', style: tokens.caption),
+                SizedBox(height: tokens.spaceSm),
+                if (_autoDetectBpm)
+                  Text(
+                    'Analyzes each WAV individually (65–180 BPM) and writes ACID + TBPM metadata.',
+                    style: tokens.caption,
+                  )
+                else
+                  Row(
+                    children: [
+                      SizedBox(
+                        width: 120,
+                        child: TextField(
+                          controller: _bpmController,
+                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                          decoration: const InputDecoration(
+                            isDense: true,
+                            labelText: 'BPM (20–300)',
+                            border: OutlineInputBorder(),
+                            contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                          ),
+                        ),
+                      ),
+                      SizedBox(width: tokens.spaceMd),
+                      Text('Time signature: 4/4', style: tokens.caption),
+                    ],
+                  ),
               ],
             ),
           ),
           SizedBox(height: tokens.spaceSm),
           _OpCard(
             title: 'Set Root Note / Key',
-            subtitle: 'Write MIDI unity note (SMPL chunk, Akai C3 = 60)',
+            subtitle: 'Write MIDI unity note (SMPL/ACID + LIST/INFO IKEY, Akai C3 = 60)',
             enabled: _enableRootNote,
             onToggle: (v) => setState(() => _enableRootNote = v),
-            child: Row(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                DropdownButton<int>(
-                  value: _notePitchClass,
-                  items: [
-                    for (var i = 0; i < _noteNames.length; i++)
-                      DropdownMenuItem(value: i, child: Text(_noteNames[i])),
+                Wrap(
+                  spacing: tokens.spaceXs,
+                  runSpacing: tokens.spaceXs,
+                  children: [
+                    ChoiceChip(
+                      label: const Text('Manual'),
+                      selected: !_autoDetectKey,
+                      onSelected: (_) => setState(() => _autoDetectKey = false),
+                    ),
+                    ChoiceChip(
+                      label: const Text('Auto-detect Key / Root Note'),
+                      selected: _autoDetectKey,
+                      onSelected: (_) => setState(() => _autoDetectKey = true),
+                    ),
                   ],
-                  onChanged: (v) {
-                    if (v != null) setState(() => _notePitchClass = v);
-                  },
                 ),
-                SizedBox(width: tokens.spaceMd),
-                DropdownButton<int>(
-                  value: _noteOctave,
-                  items: [
-                    for (var oct = -2; oct <= 8; oct++)
-                      DropdownMenuItem(value: oct, child: Text('Octave $oct')),
-                  ],
-                  onChanged: (v) {
-                    if (v != null) setState(() => _noteOctave = v);
-                  },
-                ),
-                SizedBox(width: tokens.spaceMd),
-                Text(
-                  midiNoteLabel(_selectedMidiNote),
-                  style: tokens.bodyStrong.copyWith(color: tokens.accent),
-                ),
+                SizedBox(height: tokens.spaceSm),
+                if (_autoDetectKey)
+                  Text(
+                    'Detects musical key (major/minor) per WAV and writes SMPL, ACID, and IKEY.',
+                    style: tokens.caption,
+                  )
+                else
+                  Wrap(
+                    spacing: tokens.spaceMd,
+                    runSpacing: tokens.spaceXs,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      DropdownButton<int>(
+                        value: _notePitchClass,
+                        items: [
+                          for (var i = 0; i < _noteNames.length; i++)
+                            DropdownMenuItem(value: i, child: Text(_noteNames[i])),
+                        ],
+                        onChanged: (v) {
+                          if (v != null) setState(() => _notePitchClass = v);
+                        },
+                      ),
+                      DropdownButton<int>(
+                        value: _noteOctave,
+                        items: [
+                          for (var oct = -2; oct <= 8; oct++)
+                            DropdownMenuItem(value: oct, child: Text('Octave $oct')),
+                        ],
+                        onChanged: (v) {
+                          if (v != null) setState(() => _noteOctave = v);
+                        },
+                      ),
+                      DropdownButton<String>(
+                        value: _keyScale,
+                        items: const [
+                          DropdownMenuItem(value: '', child: Text('Note only')),
+                          DropdownMenuItem(value: 'major', child: Text('Major')),
+                          DropdownMenuItem(value: 'minor', child: Text('Minor')),
+                        ],
+                        onChanged: (v) {
+                          if (v != null) setState(() => _keyScale = v);
+                        },
+                      ),
+                      Text(
+                        _keyScale.isEmpty
+                            ? midiNoteLabel(_selectedMidiNote)
+                            : '${_noteNames[_notePitchClass]} $_keyScale · '
+                                '${midiNoteLabel(_selectedMidiNote)}',
+                        style: tokens.bodyStrong.copyWith(color: tokens.accent),
+                      ),
+                    ],
+                  ),
               ],
             ),
           ),

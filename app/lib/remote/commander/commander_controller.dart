@@ -22,6 +22,8 @@ enum SortColumn { name, ext, size, modified }
 
 enum CommanderViewMode { commander, list }
 
+bool isWavEntry(MpcFileEntry e) => !e.isDirectory && e.name.toLowerCase().endsWith('.wav');
+
 /// One side of the commander: either the MPC or this device.
 class CommanderPane {
   CommanderPane({required this.isMpc});
@@ -127,6 +129,12 @@ abstract class CommanderPrompts {
   });
 
   Future<({MpcEditorApp app, bool remember})?> pickOpenWith(String fileName);
+
+  Future<bool> openWavProcessDialog(
+    String endpoint,
+    String folderLabel,
+    List<MpcFileEntry> wavEntries,
+  );
 }
 
 class CommanderController extends ChangeNotifier {
@@ -1021,6 +1029,31 @@ class CommanderController extends ChangeNotifier {
     if (choice == null || _disposed) return;
     if (choice.remember) await mpcEditSessions.setPreferredEditor(choice.app.path);
     await editEntry(entry, appPath: choice.app.path);
+  }
+
+  Future<void> processWavEntries(CommanderPane pane, List<MpcFileEntry> entries) async {
+    if (transferring) return;
+    if (!pane.isMpc) {
+      say('WAV processing is available for files on the MPC.');
+      return;
+    }
+    final wavs = [
+      for (final e in entries)
+        if (isWavEntry(e)) e,
+    ];
+    if (wavs.isEmpty) {
+      say('Select one or more .wav files first.');
+      return;
+    }
+    if (!await _confirmIfOpenOnMpc(wavs, 'Processing')) return;
+    if (_disposed) return;
+    final dir = pane.dir;
+    final base = dir != null && dir.isNotEmpty ? p.posix.basename(dir) : '';
+    final folderLabel = base.isNotEmpty && base != '/' ? base : (deviceTitle ?? 'MPC');
+    final modified = await prompts.openWavProcessDialog(endpoint, folderLabel, wavs);
+    if (modified && !_disposed) {
+      await refresh(pane);
+    }
   }
 
   // -- Audio preview ---------------------------------------------------------

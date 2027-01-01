@@ -173,6 +173,7 @@ class _DeckAgentPanelState extends State<_DeckAgentPanel> {
 
     return [
       'Search all WAV kicks',
+      'Normalize selected WAVs to -1 dB & auto-detect BPM/Key',
       if (hasSelection) 'Create folder & organize selected' else 'Create a new Samples folder',
       if (connectedCount >= 2)
         'Copy selected to another MPC'
@@ -749,6 +750,22 @@ class _DeckAgentPanelState extends State<_DeckAgentPanel> {
     if (step.workspace != null) {
       parts.add('workspace: ${step.workspace}');
     }
+    if (step.normalizeDb != null) {
+      parts.add('norm: ${step.normalizeDb!.toStringAsFixed(1)} dB');
+    }
+    if (step.bpm != null) {
+      parts.add('${step.bpm!.toStringAsFixed(1)} BPM');
+    } else if (step.autoDetectBpm) {
+      parts.add('auto BPM');
+    }
+    if (step.rootNote != null) {
+      parts.add('key: ${step.rootNote}');
+    } else if (step.autoDetectKey) {
+      parts.add('auto key');
+    }
+    if (step.reverse) {
+      parts.add('reverse');
+    }
     return parts.isEmpty ? null : parts.join(' ');
   }
 
@@ -932,5 +949,6 @@ class _DeckAgentPanelState extends State<_DeckAgentPanel> {
     DeckActionKind.uploadToMpc => Icons.upload_outlined,
     DeckActionKind.downloadToLocal => Icons.download_outlined,
     DeckActionKind.transferBetweenDevices => Icons.swap_horiz,
+    DeckActionKind.processWav => Icons.tune,
   };
 }

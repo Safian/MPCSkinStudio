@@ -14,6 +14,7 @@ import 'commander/commander_controller.dart';
 import 'commander/desktop_commander_view.dart';
 import 'commander/mobile_file_browser_view.dart';
 import 'commander_widgets.dart';
+import 'sample_batch_dialog.dart';
 
 class MpcFileBrowserScreen extends StatefulWidget {
   const MpcFileBrowserScreen({
@@ -138,6 +139,32 @@ class _MpcFileBrowserScreenState extends State<MpcFileBrowserScreen>
   Future<({MpcEditorApp app, bool remember})?> pickOpenWith(String fileName) async {
     if (!mounted) return null;
     return showOpenWithDialog(context, fileName);
+  }
+
+  @override
+  Future<bool> openWavProcessDialog(
+    String endpoint,
+    String folderLabel,
+    List<MpcFileEntry> wavEntries,
+  ) async {
+    if (!mounted) return false;
+    final samples = [
+      for (final e in wavEntries)
+        MpcRemoteSample(
+          name: e.name,
+          relativePath: e.name,
+          remotePath: e.remotePath,
+          sizeBytes: e.sizeBytes,
+          modifiedEpochSec: e.modifiedEpochSec,
+        ),
+    ];
+    final result = await showSampleBatchProcessDialog(
+      context,
+      endpoint: endpoint,
+      projectName: folderLabel,
+      samples: samples,
+    );
+    return result != null && result.succeeded > 0;
   }
 
   // -- Recursive Search Dialog -----------------------------------------------

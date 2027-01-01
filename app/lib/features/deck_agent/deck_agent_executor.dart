@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import '../../core/lossless_json.dart' show CoreError;
+import '../../core/wav_processor.dart';
 import '../../mpc/mpc_remote_models.dart';
 import '../../mpc/mpc_remote_stub.dart'
     if (dart.library.io) '../../mpc/mpc_remote_projects.dart'
@@ -243,6 +244,74 @@ class DeckAgentExecutor {
         await _refreshMpcIfMatching(targetEndpoint);
         return '${step.move ? 'Moved' : 'Copied'} $count file(s) from $sourceEndpoint to '
             '$targetEndpoint:$dest.';
+
+      case DeckActionKind.processWav:
+        final endpoint = _requireEndpoint(step.endpoint);
+        if (step.sourcePaths.isEmpty) {
+          throw const CoreError('Missing WAV file paths to process.');
+        }
+        final ops = <SampleProcessOp>[];
+        if (step.normalizeDb != null) {
+          ops.add(NormalizeOp(targetDb: step.normalizeDb!.clamp(-48.0, 0.0).toDouble()));
+        }
+        if (step.reverse) {
+          ops.add(const ReverseOp());
+        }
+        if (step.bpm != null) {
+          ops.add(SetBpmOp(bpm: step.bpm!.clamp(20.0, 300.0).toDouble()));
+        } else if (step.autoDetectBpm) {
+          ops.add(const AutoDetectBpmOp());
+        }
+        final keyLabel = step.rootNote?.trim();
+        if (keyLabel != null && keyLabel.isNotEmpty) {
+          final midi = parseMusicalKeyToMidiNote(keyLabel);
+          if (midi != null) {
+            ops.add(SetRootNoteOp(midiNote: midi));
+          }
+          ops.add(SetKeyLabelOp(keyLabel: keyLabel));
+        } else if (step.autoDetectKey) {
+          ops.add(const AutoDetectKeyOp());
+        }
+        if (ops.isEmpty) {
+          throw const CoreError('No WAV processing operations specified.');
+        }
+        final resolved = await _resolveMpcEntries(endpoint, step.sourcePaths);
+        final wavEntries = [
+          for (final e in resolved)
+            if (isWavEntry(e)) e,
+        ];
+        if (wavEntries.isEmpty) {
+          throw const CoreError('No .wav files found in the target paths.');
+        }
+        final samples = [
+          for (final e in wavEntries)
+            MpcRemoteSample(
+              name: e.name,
+              relativePath: e.name,
+              remotePath: e.remotePath,
+              sizeBytes: e.sizeBytes,
+              modifiedEpochSec: e.modifiedEpochSec,
+            ),
+        ];
+        final progress = await remote_mpc.batchProcessSamples(
+          endpoint: endpoint,
+          samples: samples,
+          ops: ops,
+          cancelToken: BatchCancelToken(),
+          onProgress: (p) => onStatus?.call(
+            'Processing WAV (${p.completed}/${p.total}): ${p.currentFile ?? ''}',
+          ),
+        );
+        await _refreshMpcIfMatching(endpoint);
+        if (progress.failed > 0 && progress.succeeded == 0) {
+          throw CoreError('WAV processing failed for ${progress.failed} file(s).');
+        }
+        final summaryParts = <String>[
+          '${progress.succeeded} processed',
+          if (progress.skipped > 0) '${progress.skipped} unchanged',
+          if (progress.failed > 0) '${progress.failed} failed',
+        ];
+        return 'Processed WAVs (${summaryParts.join(', ')}).';
     }
   }
 

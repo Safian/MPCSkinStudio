@@ -22,6 +22,7 @@ enum DeckActionKind {
   uploadToMpc,
   downloadToLocal,
   transferBetweenDevices,
+  processWav,
 }
 
 extension DeckActionKindX on DeckActionKind {
@@ -39,7 +40,8 @@ extension DeckActionKindX on DeckActionKind {
     DeckActionKind.deleteFiles ||
     DeckActionKind.uploadToMpc ||
     DeckActionKind.downloadToLocal ||
-    DeckActionKind.transferBetweenDevices => true,
+    DeckActionKind.transferBetweenDevices ||
+    DeckActionKind.processWav => true,
   };
 
   bool get isDestructive => this == DeckActionKind.deleteFiles;
@@ -59,6 +61,7 @@ extension DeckActionKindX on DeckActionKind {
     DeckActionKind.uploadToMpc => 'Upload to MPC',
     DeckActionKind.downloadToLocal => 'Download to device',
     DeckActionKind.transferBetweenDevices => 'Transfer between MPCs',
+    DeckActionKind.processWav => 'Process WAV',
   };
 
   static DeckActionKind? fromWire(String? raw) {
@@ -85,6 +88,12 @@ class DeckActionStep {
     this.includeProjectData = true,
     this.move = false,
     this.workspace,
+    this.normalizeDb,
+    this.bpm,
+    this.autoDetectBpm = false,
+    this.rootNote,
+    this.autoDetectKey = false,
+    this.reverse = false,
   });
 
   final DeckActionKind kind;
@@ -99,6 +108,12 @@ class DeckActionStep {
   final bool includeProjectData;
   final bool move;
   final String? workspace;
+  final double? normalizeDb;
+  final double? bpm;
+  final bool autoDetectBpm;
+  final String? rootNote;
+  final bool autoDetectKey;
+  final bool reverse;
 
   bool get requiresConfirmation => kind.isMutating;
 }

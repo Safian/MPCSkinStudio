@@ -413,6 +413,16 @@ class DeckAgentService {
               : true,
           move: rawStep['move'] is bool ? rawStep['move'] as bool : false,
           workspace: _nonEmpty(rawStep['workspace']),
+          normalizeDb: _parseDouble(rawStep['normalizeDb']),
+          bpm: _parseDouble(rawStep['bpm']),
+          autoDetectBpm: rawStep['autoDetectBpm'] is bool
+              ? rawStep['autoDetectBpm'] as bool
+              : false,
+          rootNote: _nonEmpty(rawStep['rootNote']),
+          autoDetectKey: rawStep['autoDetectKey'] is bool
+              ? rawStep['autoDetectKey'] as bool
+              : false,
+          reverse: rawStep['reverse'] is bool ? rawStep['reverse'] as bool : false,
         ),
       );
     }
@@ -424,6 +434,14 @@ class DeckAgentService {
     if (value is! String) return null;
     final trimmed = value.trim();
     return trimmed.isEmpty ? null : trimmed;
+  }
+
+  static double? _parseDouble(Object? value) {
+    if (value is num) return value.toDouble();
+    if (value is String) {
+      return double.tryParse(value.trim().replaceAll(',', '.'));
+    }
+    return null;
   }
 
   String _buildSystemPrompt({String? userInstructions}) {
@@ -445,6 +463,15 @@ class DeckAgentService {
       ..writeln('- Multiple MPC devices may be connected simultaneously (each identified by its '
           '`endpoint`, e.g. `192.168.1.50:22`). Use `transferBetweenDevices` to copy or move files '
           'between two different MPC endpoints.')
+      ..writeln('- WAV audio processing (`process_wav`) edits `.wav` files directly on the MPC '
+          '(normalize peak dB, set exact BPM or auto-detect BPM, set exact musical key/root note '
+          'or auto-detect key, reverse audio). When the user says "selected" / "kijelölt", use '
+          'the `.wav` paths from `mpcPane.selected`. Examples:')
+      ..writeln('  * "normalizáld a kijelölt dobokat -1 dB-re, 124 BPM, F# minor" -> '
+          'kind: "process_wav", normalizeDb: -1.0, bpm: 124, rootNote: "F# minor"')
+      ..writeln('  * "mérd meg a BPM-et és a hangnemet és írd bele" -> '
+          'kind: "process_wav", autoDetectBpm: true, autoDetectKey: true')
+      ..writeln('  * "fordítsd meg ezt a WAV-ot" -> kind: "process_wav", reverse: true')
       ..writeln()
       ..writeln('STRICT SAFETY & ACCURACY RULES:')
       ..writeln('- NEVER invent or guess file paths that were not present in the context snapshot '
@@ -481,7 +508,7 @@ class DeckAgentService {
       ..writeln('      "kind": "openFolder" | "searchFiles" | "playPreview" | '
           '"switchWorkspace" | "switchDevice" | "refresh" | "createFolder" | "moveFiles" | '
           '"copyFiles" | "renameFile" | "deleteFiles" | "uploadToMpc" | "downloadToLocal" | '
-          '"transferBetweenDevices",')
+          '"transferBetweenDevices" | "process_wav",')
       ..writeln('      "summary": "<1-line human-readable description>",')
       ..writeln('      "endpoint": "<optional MPC endpoint>",')
       ..writeln('      "targetEndpoint": "<target MPC endpoint for transferBetweenDevices>",')
@@ -492,7 +519,13 @@ class DeckAgentService {
       ..writeln('      "extension": "<optional extension for searchFiles>",')
       ..writeln('      "includeProjectData": true,')
       ..writeln('      "move": false,')
-      ..writeln('      "workspace": "devices" | "files" | "remote" | "samples" | "skins"')
+      ..writeln('      "workspace": "devices" | "files" | "remote" | "samples" | "skins",')
+      ..writeln('      "normalizeDb": -1.0,')
+      ..writeln('      "bpm": 124.0,')
+      ..writeln('      "autoDetectBpm": false,')
+      ..writeln('      "rootNote": "F# minor",')
+      ..writeln('      "autoDetectKey": false,')
+      ..writeln('      "reverse": false')
       ..writeln('    }')
       ..writeln('  ]')
       ..writeln('}');

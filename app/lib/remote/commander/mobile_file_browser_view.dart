@@ -1191,6 +1191,12 @@ class _MobileFileBrowserViewState extends State<MobileFileBrowserView> {
         child: Row(
           children: [
             if (pane.isMpc) ...[
+              if (selected.any(isWavEntry))
+                actionBtn(
+                  Icons.tune,
+                  'Process',
+                  () => unawaited(c.processWavEntries(pane, selected)),
+                ),
               actionBtn(
                 Icons.download_outlined,
                 dual ? 'Download' : 'Save',
@@ -1450,6 +1456,18 @@ class _MobileFileBrowserViewState extends State<MobileFileBrowserView> {
                 },
               ),
             if (pane.isMpc) ...[
+              if (isWavEntry(entry))
+                ListTile(
+                  leading: Icon(Icons.tune, color: tokens.accent),
+                  title: Text(
+                    'Process WAV (Normalize / BPM / Key)',
+                    style: tokens.bodyStrong.copyWith(color: tokens.accent),
+                  ),
+                  onTap: () {
+                    Navigator.pop(sheetCtx);
+                    unawaited(c.processWavEntries(pane, [entry]));
+                  },
+                ),
               ListTile(
                 leading: const Icon(Icons.download_outlined),
                 title: Text(dual ? 'Download to Phone' : 'Save to Files…'),
