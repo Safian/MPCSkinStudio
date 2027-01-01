@@ -1098,6 +1098,7 @@ Future<int> downloadMpcEntriesToLocal({
   required String endpoint,
   required List<MpcFileEntry> entries,
   required String destinationDir,
+  Future<void> Function(String target)? checkTarget,
   MpcProgressCallback? onProgress,
   BatchCancelToken? cancelToken,
   bool requireComplete = false,
@@ -1164,6 +1165,12 @@ done
       throw CoreError(
         'Two of the selected files are named "${p.basename(item.local)}". Transfer them one at a time.',
       );
+    }
+  }
+  // Checked before anything is created, so a refused target leaves the computer untouched.
+  if (checkTarget != null) {
+    for (final target in [...localDirs, for (final item in localPlan) item.local]) {
+      await checkTarget(target);
     }
   }
   for (final dir in localDirs) {

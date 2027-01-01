@@ -44,4 +44,14 @@ void main() {
       await expectLater(check(path), throwsA(isA<CoreError>()), reason: path);
     }
   });
+
+  test('a link inside the destination cannot carry a download out of it', () async {
+    final samples = p.join(home.path, 'Samples');
+    await Link(p.join(samples, 'agents')).create(p.join(home.path, 'Library', 'LaunchAgents'));
+    await requireInsideLocalFolder(samples, p.join(samples, 'drums', 'kick.wav'));
+    await expectLater(
+      requireInsideLocalFolder(samples, p.join(samples, 'agents', 'run.plist')),
+      throwsA(isA<CoreError>()),
+    );
+  });
 }

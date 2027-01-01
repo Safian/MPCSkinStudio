@@ -3,3 +3,4 @@
 
 /// The web build has no local file system to protect.
 Future<void> requireAgentLocalPath(String path, {Map<String, String>? environment}) async {}
+Future<void> requireInsideLocalFolder(String folder, String path) async {}
