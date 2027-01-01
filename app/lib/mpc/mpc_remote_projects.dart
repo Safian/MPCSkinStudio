@@ -82,6 +82,7 @@ Widget buildMpcRemoteControlPage(String endpoint) {
         allowMalformed: true,
       ),
     ),
+    overlay: session.device.watchOverlay,
     fallback: (back) => XlRemoteView(
       endpoint: session.device.peer,
       frames: session.device.watchXlScreen,
@@ -105,11 +106,7 @@ Future<void> disconnectMpcEndpoint(String endpoint) async {
 }
 
 Future<bool> connectDiscoveredMpc(BuildContext context, String host, int port) async {
-  await newFromMpcLan(
-    context,
-    startAdding: true,
-    prefill: MpcAddress(host, port, 'root'),
-  );
+  await newFromMpcLan(context, startAdding: true, prefill: MpcAddress(host, port, 'root'));
   final target = '${host.toLowerCase()}:$port';
   return sessions.any((s) => !s.device.isClosed && s.address.endpoint == target);
 }
@@ -216,10 +213,7 @@ done
   return projects;
 }
 
-Future<List<MpcRemoteSample>> listProjectSamples(
-  String endpoint,
-  MpcRemoteProject project,
-) async {
+Future<List<MpcRemoteSample>> listProjectSamples(String endpoint, MpcRemoteProject project) async {
   _validateRemoteDir(project.dataDirPath);
   final device = _requireDevice(endpoint);
   final watch = Stopwatch()..start();
@@ -334,10 +328,7 @@ Future<BatchRunProgress> batchProcessSamples({
         try {
           final writeHandle = await sftp.open(
             tmpPath,
-            mode:
-                SftpFileOpenMode.create |
-                SftpFileOpenMode.write |
-                SftpFileOpenMode.truncate,
+            mode: SftpFileOpenMode.create | SftpFileOpenMode.write | SftpFileOpenMode.truncate,
           );
           try {
             await writeHandle.writeBytes(result.bytes);
@@ -490,7 +481,6 @@ Future<BatchRunProgress> exportProjectSamples({
   }
 }
 
-
 Future<({String path, String suggestedName, int count})?> _prepareMpcDownloadBundle({
   required String endpoint,
   required List<MpcFileEntry> entries,
@@ -574,7 +564,8 @@ Future<String> prepareMpcPreviewFile({
     throw const CoreError('This file is larger than 256 MB. Download it to preview it.');
   }
   final tmp = await getTemporaryDirectory();
-  final key = '${entry.remotePath.hashCode.toUnsigned(32).toRadixString(16)}_${entry.sizeBytes}_${entry.modifiedEpochSec}';
+  final key =
+      '${entry.remotePath.hashCode.toUnsigned(32).toRadixString(16)}_${entry.sizeBytes}_${entry.modifiedEpochSec}';
   final path = p.join(tmp.path, 'mpc_preview', key, entry.name);
   if (await File(path).exists()) return path;
   final previewRoot = Directory(p.join(tmp.path, 'mpc_preview'));
@@ -617,7 +608,8 @@ Future<({WavFormatInfo info, WavAnalysisResult analysis})?> analyzeMpcWav(
   try {
     final stat = await transport.statMpcEntry(endpoint, sample.remotePath);
     if (stat != null && stat.sizeBytes > maxInspectBytes) return null;
-    final entry = stat ??
+    final entry =
+        stat ??
         MpcFileEntry(
           name: sample.name,
           remotePath: sample.remotePath,

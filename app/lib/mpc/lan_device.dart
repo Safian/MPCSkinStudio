@@ -19,6 +19,7 @@ import '../core/plugin_export_layout.dart';
 import '../core/studio_log.dart';
 import '../image_candidate.dart';
 import 'mpc_screen_capture.dart';
+import 'remote_overlay.dart';
 import 'xl_frames.dart';
 import 'xl_plan.dart' show digest, protectedArt, visualContract;
 import 'xl_screen.dart';
@@ -616,6 +617,35 @@ if test -r /proc/asound/seq/clients; then head -n 40 /proc/asound/seq/clients; f
     } finally {
       session.close();
       await frames.close();
+      await errors.cancel();
+    }
+  }
+
+  /// The plugin plane alone, for the MPC's own screen sharing, which does not contain it.
+  Stream<RemoteOverlay?> watchOverlay() async* {
+    if (detectedModel == null && remoteTouchBinary == null) {
+      await modelName();
+    }
+    final (primaryPlane, overlayPlane) = displayPlanes;
+    final session = await _client
+        .execute("sh -c ${_quote(mpcOverlayCaptureScript)} overlay $primaryPlane $overlayPlane")
+        .timeout(const Duration(seconds: 8));
+    final overlays = RemoteOverlayReader(session.stdout, key61Rotation: primaryPlane == 33);
+    final errors = session.stderr.listen((chunk) {
+      StudioLog.warn('remote', 'overlay: ${utf8.decode(chunk, allowMalformed: true).trim()}');
+    });
+    try {
+      while (true) {
+        final stopwatch = Stopwatch()..start();
+        session.stdin.add(Uint8List.fromList(const [10]));
+        final next = await overlays.next().timeout(const Duration(seconds: 8));
+        if (next.changed) yield next.overlay;
+        final delay = const Duration(milliseconds: 66) - stopwatch.elapsed;
+        if (delay > Duration.zero) await Future<void>.delayed(delay);
+      }
+    } finally {
+      session.close();
+      await overlays.close();
       await errors.cancel();
     }
   }
