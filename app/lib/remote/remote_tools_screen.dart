@@ -18,7 +18,6 @@ import '../mpc/mpc_remote_stub.dart'
 import '../platform/platform_info.dart';
 import '../state/ui_effect_cubit.dart';
 import '../studio_theme.dart';
-import '../widgets/studio_chrome.dart';
 import 'sample_batch_dialog.dart';
 
 class RemoteToolsScreen extends StatefulWidget {

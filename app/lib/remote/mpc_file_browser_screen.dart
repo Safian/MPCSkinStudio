@@ -12,7 +12,6 @@ import '../state/ui_effect_cubit.dart';
 import 'commander/commander_controller.dart';
 import 'commander/desktop_commander_view.dart';
 import 'commander/mobile_file_browser_view.dart';
-import 'commander_host_bridge.dart';
 import 'commander_widgets.dart';
 
 class MpcFileBrowserScreen extends StatefulWidget {

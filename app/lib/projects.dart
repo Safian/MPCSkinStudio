@@ -31,7 +31,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
 import 'state/project_library_cubit.dart';
-import 'state/ui_effect_cubit.dart';
 
 import 'core/parameter_catalogue.dart';
 import 'document.dart';
@@ -42,7 +41,6 @@ import 'platform/store_image.dart' show ThumbnailImages;
 import 'main.dart';
 import 'studio_theme.dart';
 import 'platform/platform_info.dart';
-import 'platform/project_share.dart';
 import 'platform/skin_store_default.dart';
 import 'tool_bridge.dart';
 

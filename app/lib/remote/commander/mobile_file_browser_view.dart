@@ -13,6 +13,7 @@ import '../../mpc/mpc_remote_stub.dart'
 import '../../studio_theme.dart';
 import '../commander_widgets.dart';
 import '../local_fs.dart' as local_fs;
+import '../mpc_edit_sessions.dart' show isMpcAudioFile;
 import 'commander_controller.dart';
 
 class MobileFileBrowserView extends StatefulWidget {
