@@ -28,6 +28,8 @@ Future<BatchRunProgress?> showSampleBatchProcessDialog(
   ),
 );
 
+enum _ProcessFunction { normalize, gain, reverse, bpm, rootNote }
+
 class _SampleBatchDialog extends StatefulWidget {
   const _SampleBatchDialog({
     required this.endpoint,
@@ -44,30 +46,20 @@ class _SampleBatchDialog extends StatefulWidget {
 }
 
 class _SampleBatchDialogState extends State<_SampleBatchDialog> {
-  // Normalize
-  bool _enableNormalize = true;
-  double _targetDb = 0.0;
-  bool _removeDcOffset = false;
-  final TextEditingController _customDbController = TextEditingController(text: '0.0');
-
-  // Set BPM
-  bool _enableBpm = false;
-  bool _autoDetectBpm = false;
-  final TextEditingController _bpmController = TextEditingController(text: '120');
-
-  // Set Root Note
-  bool _enableRootNote = false;
-  bool _autoDetectKey = false;
-  int _notePitchClass = 0; // C
-  int _noteOctave = 3; // C3 = MIDI 60 (Akai MPC convention)
-  String _keyScale = ''; // '', 'major', or 'minor'
+  _ProcessFunction _selectedFunction = _ProcessFunction.normalize;
 
   // Gain
-  bool _enableGain = false;
   double _gainDb = 0.0;
 
-  // Reverse
-  bool _enableReverse = false;
+  // BPM
+  bool _autoDetectBpm = true;
+  final TextEditingController _bpmController = TextEditingController(text: '120.0');
+
+  // Root Note
+  bool _autoDetectKey = true;
+  int _notePitchClass = 0; // C
+  int _noteOctave = 3; // C3
+  String _keyScale = ''; // '', 'major', or 'minor'
 
   // Execution state
   bool _running = false;
@@ -76,58 +68,64 @@ class _SampleBatchDialogState extends State<_SampleBatchDialog> {
   BatchCancelToken? _cancelToken;
   BatchRunProgress? _progress;
 
-  static const _peakPresets = [0.0, -0.1, -0.3, -1.0, -3.0];
+  static const _gainQuickPills = [-6.0, -3.0, 3.0, 6.0];
   static const _noteNames = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 
   @override
   void dispose() {
-    _customDbController.dispose();
     _bpmController.dispose();
     super.dispose();
   }
 
+  bool get _isSingleSample => widget.samples.length == 1;
+
+  String get _dialogTitle =>
+      _isSingleSample ? 'Process Sample' : 'Process ${widget.samples.length} Samples';
+
+  String get _subtitleText =>
+      _isSingleSample ? widget.samples.first.name : widget.projectName;
+
   int get _selectedMidiNote => ((_noteOctave + 2) * 12 + _notePitchClass).clamp(0, 127);
 
-  bool get _hasAnyOp =>
-      _enableNormalize || _enableBpm || _enableRootNote || _enableGain || _enableReverse;
+  String get _selectedNoteDisplay {
+    final note = '${_noteNames[_notePitchClass]}$_noteOctave';
+    if (_keyScale == 'major') return '$note Major';
+    if (_keyScale == 'minor') return '$note Minor';
+    return note;
+  }
+
+  double get _currentBpm {
+    final parsed = double.tryParse(_bpmController.text.trim().replaceAll(',', '.'));
+    return (parsed ?? 120.0).clamp(20.0, 300.0).toDouble();
+  }
+
+  void _nudgeBpm(double delta) {
+    final next = (_currentBpm + delta).clamp(20.0, 300.0).toDouble();
+    setState(() {
+      _bpmController.text = next.toStringAsFixed(1);
+    });
+  }
 
   List<SampleProcessOp> _buildOps() {
-    final ops = <SampleProcessOp>[];
-    if (_enableNormalize) {
-      final parsed = double.tryParse(_customDbController.text.trim().replaceAll(',', '.'));
-      final db = (parsed ?? _targetDb).clamp(-48.0, 0.0).toDouble();
-      ops.add(NormalizeOp(targetDb: db, removeDcOffset: _removeDcOffset));
-    }
-    if (_enableGain) {
-      ops.add(GainOp(gainDb: _gainDb));
-    }
-    if (_enableReverse) {
-      ops.add(const ReverseOp());
-    }
-    if (_enableBpm) {
-      if (_autoDetectBpm) {
-        ops.add(const AutoDetectBpmOp());
-      } else {
-        final parsedBpm = double.tryParse(_bpmController.text.trim().replaceAll(',', '.'));
-        final bpm = (parsedBpm ?? 120.0).clamp(20.0, 300.0).toDouble();
-        ops.add(SetBpmOp(bpm: bpm));
-      }
-    }
-    if (_enableRootNote) {
-      if (_autoDetectKey) {
-        ops.add(const AutoDetectKeyOp());
-      } else {
-        ops.add(SetRootNoteOp(midiNote: _selectedMidiNote));
-        if (_keyScale.isNotEmpty) {
-          ops.add(SetKeyLabelOp(keyLabel: '${_noteNames[_notePitchClass]} $_keyScale'));
-        }
-      }
-    }
-    return ops;
+    return switch (_selectedFunction) {
+      _ProcessFunction.normalize => const [NormalizeOp(targetDb: 0.0)],
+      _ProcessFunction.gain => [GainOp(gainDb: _gainDb)],
+      _ProcessFunction.reverse => const [ReverseOp()],
+      _ProcessFunction.bpm => _autoDetectBpm
+          ? const [AutoDetectBpmOp()]
+          : [SetBpmOp(bpm: _currentBpm)],
+      _ProcessFunction.rootNote => _autoDetectKey
+          ? const [AutoDetectKeyOp()]
+          : [
+              SetRootNoteOp(midiNote: _selectedMidiNote),
+              if (_keyScale.isNotEmpty)
+                SetKeyLabelOp(keyLabel: '${_noteNames[_notePitchClass]} $_keyScale'),
+            ],
+    };
   }
 
   Future<void> _start() async {
-    if (_running || !_hasAnyOp) return;
+    if (_running) return;
     final ops = _buildOps();
     final token = BatchCancelToken();
     setState(() {
@@ -180,11 +178,9 @@ class _SampleBatchDialogState extends State<_SampleBatchDialog> {
     final inRunView = _running || _finished;
 
     return StudioModal(
-      title: inRunView
-          ? 'Processing ${widget.samples.length} samples'
-          : 'Batch Process (${widget.samples.length} WAVs)',
+      title: _dialogTitle,
       titleIcon: Icons.tune,
-      width: 560,
+      width: 520,
       canClose: !_running,
       onClose: () => Navigator.of(context).pop(_progress),
       footer: _buildFooter(tokens, inRunView),
@@ -202,10 +198,9 @@ class _SampleBatchDialogState extends State<_SampleBatchDialog> {
             child: const Text('Cancel'),
           ),
           SizedBox(width: tokens.spaceSm),
-          FilledButton.icon(
-            onPressed: _hasAnyOp ? () => unawaited(_start()) : null,
-            icon: const Icon(Icons.play_arrow_rounded, size: 18),
-            label: Text('Process ${widget.samples.length} samples'),
+          FilledButton(
+            onPressed: () => unawaited(_start()),
+            child: const Text('Do It'),
           ),
         ],
       );
@@ -215,10 +210,9 @@ class _SampleBatchDialogState extends State<_SampleBatchDialog> {
       return Row(
         mainAxisAlignment: MainAxisAlignment.end,
         children: [
-          OutlinedButton.icon(
+          OutlinedButton(
             onPressed: () => _cancelToken?.cancel(),
-            icon: const Icon(Icons.stop_rounded, size: 18),
-            label: const Text('Stop after current'),
+            child: const Text('Stop'),
           ),
         ],
       );
@@ -240,261 +234,333 @@ class _SampleBatchDialogState extends State<_SampleBatchDialog> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          Row(
+            children: [
+              Icon(
+                _isSingleSample ? Icons.audio_file_outlined : Icons.folder_outlined,
+                size: 15,
+                color: tokens.textSecondary,
+              ),
+              SizedBox(width: tokens.spaceSm),
+              Expanded(
+                child: Text(
+                  _subtitleText,
+                  style: tokens.caption,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
+          SizedBox(height: tokens.spaceMd),
+          _buildFunctionGrid(tokens),
+          SizedBox(height: tokens.spaceMd),
           Container(
-            padding: EdgeInsets.all(tokens.spaceMd),
+            padding: EdgeInsets.all(tokens.spaceLg),
             decoration: BoxDecoration(
               color: tokens.surface2,
               borderRadius: BorderRadius.circular(tokens.radiusMd),
               border: Border.all(color: tokens.borderSubtle),
             ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(Icons.info_outline, size: 16, color: tokens.accent),
-                SizedBox(width: tokens.spaceSm),
-                Expanded(
-                  child: Text(
-                    'Selected WAVs in "${widget.projectName}" are updated atomically on the MPC. '
-                    'Reload the project on your MPC afterwards to hear the changes.',
-                    style: tokens.caption,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          SizedBox(height: tokens.spaceMd),
-          _OpCard(
-            title: 'Normalize',
-            subtitle: 'Scale peak level to a target dBFS (linked stereo)',
-            enabled: _enableNormalize,
-            onToggle: (v) => setState(() => _enableNormalize = v),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Wrap(
-                  spacing: tokens.spaceXs,
-                  runSpacing: tokens.spaceXs,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    for (final preset in _peakPresets)
-                      ChoiceChip(
-                        label: Text('${preset.toStringAsFixed(1)} dB'),
-                        selected: (_targetDb - preset).abs() < 0.01,
-                        onSelected: (_) {
-                          setState(() {
-                            _targetDb = preset;
-                            _customDbController.text = preset.toStringAsFixed(1);
-                          });
-                        },
-                      ),
-                    SizedBox(
-                      width: 92,
-                      child: TextField(
-                        controller: _customDbController,
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
-                          signed: true,
-                        ),
-                        decoration: const InputDecoration(
-                          isDense: true,
-                          suffixText: 'dB',
-                          border: OutlineInputBorder(),
-                          contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-                        ),
-                        onChanged: (value) {
-                          final v = double.tryParse(value.trim().replaceAll(',', '.'));
-                          if (v != null) {
-                            setState(() => _targetDb = v.clamp(-48.0, 0.0));
-                          }
-                        },
-                      ),
-                    ),
-                  ],
-                ),
-                SizedBox(height: tokens.spaceXs),
-                CheckboxListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  controlAffinity: ListTileControlAffinity.leading,
-                  title: Text('Remove DC offset', style: tokens.body),
-                  value: _removeDcOffset,
-                  onChanged: (v) => setState(() => _removeDcOffset = v ?? false),
-                ),
-              ],
-            ),
-          ),
-          SizedBox(height: tokens.spaceSm),
-          _OpCard(
-            title: 'Set BPM / Tempo',
-            subtitle: 'Write tempo metadata (ACID + LIST/INFO TBPM) into each WAV',
-            enabled: _enableBpm,
-            onToggle: (v) => setState(() => _enableBpm = v),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Wrap(
-                  spacing: tokens.spaceXs,
-                  runSpacing: tokens.spaceXs,
-                  children: [
-                    ChoiceChip(
-                      label: const Text('Manual'),
-                      selected: !_autoDetectBpm,
-                      onSelected: (_) => setState(() => _autoDetectBpm = false),
-                    ),
-                    ChoiceChip(
-                      label: const Text('Auto-detect BPM per file'),
-                      selected: _autoDetectBpm,
-                      onSelected: (_) => setState(() => _autoDetectBpm = true),
-                    ),
-                  ],
-                ),
-                SizedBox(height: tokens.spaceSm),
-                if (_autoDetectBpm)
-                  Text(
-                    'Analyzes each WAV individually (65–180 BPM) and writes ACID + TBPM metadata.',
-                    style: tokens.caption,
-                  )
-                else
-                  Row(
-                    children: [
-                      SizedBox(
-                        width: 120,
-                        child: TextField(
-                          controller: _bpmController,
-                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                          decoration: const InputDecoration(
-                            isDense: true,
-                            labelText: 'BPM (20–300)',
-                            border: OutlineInputBorder(),
-                            contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-                          ),
-                        ),
-                      ),
-                      SizedBox(width: tokens.spaceMd),
-                      Text('Time signature: 4/4', style: tokens.caption),
-                    ],
-                  ),
-              ],
-            ),
-          ),
-          SizedBox(height: tokens.spaceSm),
-          _OpCard(
-            title: 'Set Root Note / Key',
-            subtitle: 'Write MIDI unity note (SMPL/ACID + LIST/INFO IKEY, Akai C3 = 60)',
-            enabled: _enableRootNote,
-            onToggle: (v) => setState(() => _enableRootNote = v),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Wrap(
-                  spacing: tokens.spaceXs,
-                  runSpacing: tokens.spaceXs,
-                  children: [
-                    ChoiceChip(
-                      label: const Text('Manual'),
-                      selected: !_autoDetectKey,
-                      onSelected: (_) => setState(() => _autoDetectKey = false),
-                    ),
-                    ChoiceChip(
-                      label: const Text('Auto-detect Key / Root Note'),
-                      selected: _autoDetectKey,
-                      onSelected: (_) => setState(() => _autoDetectKey = true),
-                    ),
-                  ],
-                ),
-                SizedBox(height: tokens.spaceSm),
-                if (_autoDetectKey)
-                  Text(
-                    'Detects musical key (major/minor) per WAV and writes SMPL, ACID, and IKEY.',
-                    style: tokens.caption,
-                  )
-                else
-                  Wrap(
-                    spacing: tokens.spaceMd,
-                    runSpacing: tokens.spaceXs,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      DropdownButton<int>(
-                        value: _notePitchClass,
-                        items: [
-                          for (var i = 0; i < _noteNames.length; i++)
-                            DropdownMenuItem(value: i, child: Text(_noteNames[i])),
-                        ],
-                        onChanged: (v) {
-                          if (v != null) setState(() => _notePitchClass = v);
-                        },
-                      ),
-                      DropdownButton<int>(
-                        value: _noteOctave,
-                        items: [
-                          for (var oct = -2; oct <= 8; oct++)
-                            DropdownMenuItem(value: oct, child: Text('Octave $oct')),
-                        ],
-                        onChanged: (v) {
-                          if (v != null) setState(() => _noteOctave = v);
-                        },
-                      ),
-                      DropdownButton<String>(
-                        value: _keyScale,
-                        items: const [
-                          DropdownMenuItem(value: '', child: Text('Note only')),
-                          DropdownMenuItem(value: 'major', child: Text('Major')),
-                          DropdownMenuItem(value: 'minor', child: Text('Minor')),
-                        ],
-                        onChanged: (v) {
-                          if (v != null) setState(() => _keyScale = v);
-                        },
-                      ),
-                      Text(
-                        _keyScale.isEmpty
-                            ? midiNoteLabel(_selectedMidiNote)
-                            : '${_noteNames[_notePitchClass]} $_keyScale · '
-                                '${midiNoteLabel(_selectedMidiNote)}',
-                        style: tokens.bodyStrong.copyWith(color: tokens.accent),
-                      ),
-                    ],
-                  ),
-              ],
-            ),
-          ),
-          SizedBox(height: tokens.spaceSm),
-          _OpCard(
-            title: 'Gain',
-            subtitle: 'Apply fixed gain adjustment before clipping at 0 dBFS',
-            enabled: _enableGain,
-            onToggle: (v) => setState(() => _enableGain = v),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Slider(
-                    min: -24.0,
-                    max: 24.0,
-                    divisions: 96,
-                    value: _gainDb,
-                    label: '${_gainDb >= 0 ? '+' : ''}${_gainDb.toStringAsFixed(1)} dB',
-                    onChanged: (v) => setState(() => _gainDb = v),
-                  ),
-                ),
-                SizedBox(
-                  width: 72,
-                  child: Text(
-                    '${_gainDb >= 0 ? '+' : ''}${_gainDb.toStringAsFixed(1)} dB',
-                    textAlign: TextAlign.end,
-                    style: tokens.mono,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          SizedBox(height: tokens.spaceSm),
-          _OpCard(
-            title: 'Reverse',
-            subtitle: 'Reverse sample audio frames',
-            enabled: _enableReverse,
-            onToggle: (v) => setState(() => _enableReverse = v),
+            child: _buildSelectedFunctionSettings(tokens),
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildFunctionGrid(StudioTokens tokens) {
+    return Column(
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: _FunctionPad(
+                icon: Icons.graphic_eq,
+                label: 'Normalize',
+                selected: _selectedFunction == _ProcessFunction.normalize,
+                onTap: () => setState(() => _selectedFunction = _ProcessFunction.normalize),
+              ),
+            ),
+            SizedBox(width: tokens.spaceSm),
+            Expanded(
+              child: _FunctionPad(
+                icon: Icons.volume_up_outlined,
+                label: 'Gain',
+                selected: _selectedFunction == _ProcessFunction.gain,
+                onTap: () => setState(() => _selectedFunction = _ProcessFunction.gain),
+              ),
+            ),
+            SizedBox(width: tokens.spaceSm),
+            Expanded(
+              child: _FunctionPad(
+                icon: Icons.swap_horiz,
+                label: 'Reverse',
+                selected: _selectedFunction == _ProcessFunction.reverse,
+                onTap: () => setState(() => _selectedFunction = _ProcessFunction.reverse),
+              ),
+            ),
+          ],
+        ),
+        SizedBox(height: tokens.spaceSm),
+        Row(
+          children: [
+            Expanded(
+              child: _FunctionPad(
+                icon: Icons.speed,
+                label: 'BPM',
+                selected: _selectedFunction == _ProcessFunction.bpm,
+                onTap: () => setState(() => _selectedFunction = _ProcessFunction.bpm),
+              ),
+            ),
+            SizedBox(width: tokens.spaceSm),
+            Expanded(
+              child: _FunctionPad(
+                icon: Icons.music_note_outlined,
+                label: 'Root Note',
+                selected: _selectedFunction == _ProcessFunction.rootNote,
+                onTap: () => setState(() => _selectedFunction = _ProcessFunction.rootNote),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildSelectedFunctionSettings(StudioTokens tokens) {
+    return switch (_selectedFunction) {
+      _ProcessFunction.normalize => _buildSimpleDescription(
+          tokens,
+          'Raises the level to full volume.',
+        ),
+      _ProcessFunction.reverse => _buildSimpleDescription(
+          tokens,
+          'Plays the sample backwards.',
+        ),
+      _ProcessFunction.gain => _buildGainSettings(tokens),
+      _ProcessFunction.bpm => _buildBpmSettings(tokens),
+      _ProcessFunction.rootNote => _buildRootNoteSettings(tokens),
+    };
+  }
+
+  Widget _buildSimpleDescription(StudioTokens tokens, String text) {
+    return Padding(
+      padding: EdgeInsets.symmetric(vertical: tokens.spaceSm),
+      child: Text(
+        text,
+        textAlign: TextAlign.center,
+        style: tokens.body.copyWith(color: tokens.textSecondary),
+      ),
+    );
+  }
+
+  Widget _buildGainSettings(StudioTokens tokens) {
+    final sign = _gainDb > 0 ? '+' : '';
+    final formatted = '$sign${_gainDb.toStringAsFixed(1)} dB';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          formatted,
+          textAlign: TextAlign.center,
+          style: tokens.heading.copyWith(
+            fontSize: 24,
+            color: _gainDb.abs() < 0.05 ? tokens.textPrimary : tokens.accent,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
+        SizedBox(height: tokens.spaceSm),
+        Slider(
+          min: -18.0,
+          max: 18.0,
+          divisions: 72,
+          value: _gainDb.clamp(-18.0, 18.0),
+          onChanged: (v) => setState(() => _gainDb = v),
+        ),
+        SizedBox(height: tokens.spaceSm),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            for (var i = 0; i < _gainQuickPills.length; i++) ...[
+              if (i > 0) SizedBox(width: tokens.spaceSm),
+              _QuickPill(
+                label: '${_gainQuickPills[i] > 0 ? '+' : ''}${_gainQuickPills[i].toInt()} dB',
+                selected: (_gainDb - _gainQuickPills[i]).abs() < 0.05,
+                onTap: () => setState(() => _gainDb = _gainQuickPills[i]),
+              ),
+            ],
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildBpmSettings(StudioTokens tokens) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SizedBox(
+          width: double.infinity,
+          child: SegmentedButton<bool>(
+            segments: const [
+              ButtonSegment<bool>(value: true, label: Text('Auto Detect')),
+              ButtonSegment<bool>(value: false, label: Text('Manual')),
+            ],
+            selected: {_autoDetectBpm},
+            onSelectionChanged: (selection) {
+              if (selection.isNotEmpty) {
+                setState(() => _autoDetectBpm = selection.first);
+              }
+            },
+          ),
+        ),
+        SizedBox(height: tokens.spaceLg),
+        if (_autoDetectBpm)
+          Text(
+            'Detects tempo automatically and saves it to the sample.',
+            textAlign: TextAlign.center,
+            style: tokens.body.copyWith(color: tokens.textSecondary),
+          )
+        else
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              _StepperButton(
+                icon: Icons.remove,
+                tooltip: 'Decrease BPM',
+                onTap: () => _nudgeBpm(-1.0),
+              ),
+              SizedBox(width: tokens.spaceMd),
+              SizedBox(
+                width: 132,
+                child: TextField(
+                  controller: _bpmController,
+                  textAlign: TextAlign.center,
+                  style: tokens.heading.copyWith(
+                    fontSize: 22,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  decoration: InputDecoration(
+                    isDense: true,
+                    suffixText: 'BPM',
+                    suffixStyle: tokens.caption,
+                    border: const OutlineInputBorder(),
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  ),
+                ),
+              ),
+              SizedBox(width: tokens.spaceMd),
+              _StepperButton(
+                icon: Icons.add,
+                tooltip: 'Increase BPM',
+                onTap: () => _nudgeBpm(1.0),
+              ),
+            ],
+          ),
+      ],
+    );
+  }
+
+  Widget _buildRootNoteSettings(StudioTokens tokens) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SizedBox(
+          width: double.infinity,
+          child: SegmentedButton<bool>(
+            segments: const [
+              ButtonSegment<bool>(value: true, label: Text('Auto Detect')),
+              ButtonSegment<bool>(value: false, label: Text('Manual')),
+            ],
+            selected: {_autoDetectKey},
+            onSelectionChanged: (selection) {
+              if (selection.isNotEmpty) {
+                setState(() => _autoDetectKey = selection.first);
+              }
+            },
+          ),
+        ),
+        SizedBox(height: tokens.spaceLg),
+        if (_autoDetectKey)
+          Text(
+            'Detects the root note automatically and saves it to the sample.',
+            textAlign: TextAlign.center,
+            style: tokens.body.copyWith(color: tokens.textSecondary),
+          )
+        else ...[
+          Text(
+            _selectedNoteDisplay,
+            textAlign: TextAlign.center,
+            style: tokens.heading.copyWith(fontSize: 20, color: tokens.accent),
+          ),
+          SizedBox(height: tokens.spaceMd),
+          _buildPitchRow(tokens, 0, 6),
+          SizedBox(height: tokens.spaceXs + 2),
+          _buildPitchRow(tokens, 6, 12),
+          SizedBox(height: tokens.spaceMd),
+          Row(
+            children: [
+              Text('Octave', style: tokens.caption),
+              SizedBox(width: tokens.spaceSm),
+              _StepperButton(
+                icon: Icons.remove,
+                tooltip: 'Octave down',
+                onTap: _noteOctave > -2 ? () => setState(() => _noteOctave--) : null,
+              ),
+              SizedBox(
+                width: 36,
+                child: Text(
+                  '$_noteOctave',
+                  textAlign: TextAlign.center,
+                  style: tokens.bodyStrong.copyWith(
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
+              _StepperButton(
+                icon: Icons.add,
+                tooltip: 'Octave up',
+                onTap: _noteOctave < 8 ? () => setState(() => _noteOctave++) : null,
+              ),
+              const Spacer(),
+              _QuickPill(
+                label: 'Major',
+                selected: _keyScale == 'major',
+                onTap: () => setState(() {
+                  _keyScale = _keyScale == 'major' ? '' : 'major';
+                }),
+              ),
+              SizedBox(width: tokens.spaceXs + 2),
+              _QuickPill(
+                label: 'Minor',
+                selected: _keyScale == 'minor',
+                onTap: () => setState(() {
+                  _keyScale = _keyScale == 'minor' ? '' : 'minor';
+                }),
+              ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildPitchRow(StudioTokens tokens, int start, int end) {
+    return Row(
+      children: [
+        for (var i = start; i < end; i++) ...[
+          if (i > start) SizedBox(width: tokens.spaceXs + 2),
+          Expanded(
+            child: _PitchTile(
+              label: _noteNames[i],
+              selected: _notePitchClass == i,
+              onTap: () => setState(() => _notePitchClass = i),
+            ),
+          ),
+        ],
+      ],
     );
   }
 
@@ -503,7 +569,6 @@ class _SampleBatchDialogState extends State<_SampleBatchDialog> {
     final total = p?.total ?? widget.samples.length;
     final completed = p?.completed ?? 0;
     final succeeded = p?.succeeded ?? 0;
-    final skipped = p?.skipped ?? 0;
     final failed = p?.failed ?? 0;
     final errors = [
       if (p != null)
@@ -511,43 +576,101 @@ class _SampleBatchDialogState extends State<_SampleBatchDialog> {
           if (item.status == BatchItemStatus.error) item,
     ];
 
+    if (_running) {
+      final statusLine = total > 1 ? 'Processing… $completed / $total' : 'Processing…';
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(statusLine, style: tokens.bodyStrong),
+          if (p?.currentFile != null) ...[
+            const SizedBox(height: 4),
+            Text(
+              p!.currentFile!,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: tokens.caption,
+            ),
+          ],
+          SizedBox(height: tokens.spaceMd),
+          LinearProgressIndicator(value: total > 0 ? completed / total : null),
+        ],
+      );
+    }
+
+    final hasErrors = _runError != null || failed > 0;
+    final wasCancelled = p?.cancelled == true;
+
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        LinearProgressIndicator(value: total > 0 ? completed / total : null),
-        SizedBox(height: tokens.spaceMd),
-        Row(
-          children: [
-            Text('$completed / $total', style: tokens.bodyStrong),
-            SizedBox(width: tokens.spaceMd),
-            if (_running && p?.currentFile != null)
-              Expanded(
-                child: Text(
-                  p!.currentFile!,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: tokens.caption,
-                ),
-              )
-            else if (p?.cancelled == true)
-              Text('Cancelled', style: tokens.caption.copyWith(color: tokens.warning))
-            else if (_finished)
-              Text('Completed', style: tokens.caption.copyWith(color: tokens.success)),
-          ],
-        ),
-        SizedBox(height: tokens.spaceMd),
-        Wrap(
-          spacing: tokens.spaceSm,
-          runSpacing: tokens.spaceXs,
-          children: [
-            _StatusPill(label: 'Updated: $succeeded', color: tokens.success),
-            _StatusPill(label: 'Skipped: $skipped', color: tokens.textSecondary),
-            _StatusPill(
-              label: 'Errors: $failed',
-              color: failed > 0 ? tokens.danger : tokens.textSecondary,
+        Container(
+          padding: EdgeInsets.all(tokens.spaceMd),
+          decoration: BoxDecoration(
+            color: (hasErrors
+                    ? tokens.danger
+                    : wasCancelled
+                        ? tokens.warning
+                        : tokens.success)
+                .withValues(alpha: 0.10),
+            borderRadius: BorderRadius.circular(tokens.radiusMd),
+            border: Border.all(
+              color: (hasErrors
+                      ? tokens.danger
+                      : wasCancelled
+                          ? tokens.warning
+                          : tokens.success)
+                  .withValues(alpha: 0.40),
             ),
-          ],
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(
+                hasErrors
+                    ? Icons.error_outline
+                    : wasCancelled
+                        ? Icons.info_outline
+                        : Icons.check_circle_outline,
+                size: 20,
+                color: hasErrors
+                    ? tokens.danger
+                    : wasCancelled
+                        ? tokens.warning
+                        : tokens.success,
+              ),
+              SizedBox(width: tokens.spaceSm),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      hasErrors
+                          ? 'Finished with errors'
+                          : wasCancelled
+                              ? 'Stopped'
+                              : 'Done!',
+                      style: tokens.bodyStrong.copyWith(
+                        color: hasErrors
+                            ? tokens.danger
+                            : wasCancelled
+                                ? tokens.warning
+                                : tokens.success,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      succeeded > 0
+                          ? 'Reload the project on your MPC to hear changes.'
+                          : 'No changes were needed.',
+                      style: tokens.caption,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
         if (_runError != null) ...[
           SizedBox(height: tokens.spaceMd),
@@ -555,10 +678,8 @@ class _SampleBatchDialogState extends State<_SampleBatchDialog> {
         ],
         if (errors.isNotEmpty) ...[
           SizedBox(height: tokens.spaceMd),
-          Text('Errors', style: tokens.sectionHeader),
-          SizedBox(height: tokens.spaceXs),
           ConstrainedBox(
-            constraints: const BoxConstraints(maxHeight: 180),
+            constraints: const BoxConstraints(maxHeight: 160),
             child: Container(
               decoration: BoxDecoration(
                 color: tokens.surface1,
@@ -589,68 +710,187 @@ class _SampleBatchDialogState extends State<_SampleBatchDialog> {
   }
 }
 
-class _OpCard extends StatelessWidget {
-  const _OpCard({
-    required this.title,
-    required this.subtitle,
-    required this.enabled,
-    required this.onToggle,
-    this.child,
+class _FunctionPad extends StatelessWidget {
+  const _FunctionPad({
+    required this.icon,
+    required this.label,
+    required this.selected,
+    required this.onTap,
   });
 
-  final String title;
-  final String subtitle;
-  final bool enabled;
-  final ValueChanged<bool> onToggle;
-  final Widget? child;
+  final IconData icon;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final tokens = context.studio;
-    return Container(
-      decoration: BoxDecoration(
-        color: enabled ? tokens.surface2 : tokens.surface1,
+    return Material(
+      color: selected ? tokens.accent.withValues(alpha: 0.16) : tokens.surface2,
+      borderRadius: BorderRadius.circular(tokens.radiusMd),
+      child: InkWell(
+        onTap: onTap,
         borderRadius: BorderRadius.circular(tokens.radiusMd),
-        border: Border.all(color: enabled ? tokens.accent.withValues(alpha: 0.5) : tokens.borderSubtle),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SwitchListTile(
-            dense: true,
-            value: enabled,
-            onChanged: onToggle,
-            title: Text(title, style: tokens.bodyStrong),
-            subtitle: Text(subtitle, style: tokens.caption),
-          ),
-          if (enabled && child != null)
-            Padding(
-              padding: EdgeInsets.fromLTRB(tokens.spaceLg, 0, tokens.spaceLg, tokens.spaceMd),
-              child: child!,
+        child: Container(
+          height: 64,
+          padding: EdgeInsets.symmetric(horizontal: tokens.spaceSm, vertical: tokens.spaceSm),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(tokens.radiusMd),
+            border: Border.all(
+              color: selected ? tokens.accent : tokens.borderSubtle,
+              width: selected ? 1.5 : 1.0,
             ),
-        ],
+          ),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                icon,
+                size: 20,
+                color: selected ? tokens.accent : tokens.textSecondary,
+              ),
+              const SizedBox(height: 5),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: tokens.bodyStrong.copyWith(
+                  fontSize: 12.5,
+                  color: selected ? tokens.textPrimary : tokens.textSecondary,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
 }
 
-class _StatusPill extends StatelessWidget {
-  const _StatusPill({required this.label, required this.color});
+class _QuickPill extends StatelessWidget {
+  const _QuickPill({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
 
   final String label;
-  final Color color;
+  final bool selected;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final tokens = context.studio;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.14),
+    return Material(
+      color: selected ? tokens.accent.withValues(alpha: 0.18) : tokens.surface3,
+      borderRadius: BorderRadius.circular(tokens.radiusPill),
+      child: InkWell(
+        onTap: onTap,
         borderRadius: BorderRadius.circular(tokens.radiusPill),
-        border: Border.all(color: color.withValues(alpha: 0.35)),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(tokens.radiusPill),
+            border: Border.all(
+              color: selected ? tokens.accent : tokens.borderSubtle,
+            ),
+          ),
+          child: Text(
+            label,
+            style: tokens.caption.copyWith(
+              fontWeight: FontWeight.w600,
+              color: selected ? tokens.accent : tokens.textPrimary,
+            ),
+          ),
+        ),
       ),
-      child: Text(label, style: tokens.caption.copyWith(color: color, fontWeight: FontWeight.w600)),
+    );
+  }
+}
+
+class _PitchTile extends StatelessWidget {
+  const _PitchTile({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.studio;
+    return Material(
+      color: selected ? tokens.accent.withValues(alpha: 0.20) : tokens.surface3,
+      borderRadius: BorderRadius.circular(tokens.radiusSm),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(tokens.radiusSm),
+        child: Container(
+          height: 34,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(tokens.radiusSm),
+            border: Border.all(
+              color: selected ? tokens.accent : tokens.borderSubtle,
+              width: selected ? 1.5 : 1.0,
+            ),
+          ),
+          child: Text(
+            label,
+            style: tokens.bodyStrong.copyWith(
+              fontSize: 12.5,
+              color: selected ? tokens.accent : tokens.textPrimary,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _StepperButton extends StatelessWidget {
+  const _StepperButton({
+    required this.icon,
+    required this.tooltip,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.studio;
+    final enabled = onTap != null;
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: tokens.surface3,
+        borderRadius: BorderRadius.circular(tokens.radiusSm),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(tokens.radiusSm),
+          child: Container(
+            width: 34,
+            height: 34,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(tokens.radiusSm),
+              border: Border.all(color: tokens.borderSubtle),
+            ),
+            child: Icon(
+              icon,
+              size: 18,
+              color: enabled ? tokens.textPrimary : tokens.textMuted,
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

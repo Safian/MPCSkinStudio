@@ -93,6 +93,17 @@ class _StemSeparationDialogState extends State<_StemSeparationDialog> {
     setState(() => _copiedHint = false);
   }
 
+  void _toggleStem(StemTrack track) {
+    if (_running) return;
+    setState(() {
+      if (_selectedStems.contains(track)) {
+        _selectedStems.remove(track);
+      } else {
+        _selectedStems.add(track);
+      }
+    });
+  }
+
   Future<void> _startSeparation() async {
     if (_running || _selectedStems.isEmpty) return;
     if (!widget.isLocal && (widget.endpoint == null || widget.endpoint!.isEmpty)) {
@@ -105,7 +116,7 @@ class _StemSeparationDialogState extends State<_StemSeparationDialog> {
       _running = true;
       _cancelToken = token;
       _errorMessage = null;
-      _statusText = 'Starting stem separation…';
+      _statusText = 'Starting…';
       _progress = null;
     });
 
@@ -154,7 +165,7 @@ class _StemSeparationDialogState extends State<_StemSeparationDialog> {
         _cancelToken = null;
         _statusText = '';
         _progress = null;
-        _errorMessage = 'Stem separation cancelled.';
+        _errorMessage = 'Cancelled.';
       });
     } on CoreError catch (error) {
       if (!mounted) return;
@@ -175,7 +186,7 @@ class _StemSeparationDialogState extends State<_StemSeparationDialog> {
 
   void _cancelRun() {
     _cancelToken?.cancel();
-    setState(() => _statusText = 'Cancelling…');
+    setState(() => _statusText = 'Stopping…');
   }
 
   String _formatDuration(int durationMs) {
@@ -187,6 +198,18 @@ class _StemSeparationDialogState extends State<_StemSeparationDialog> {
     final rem = (seconds % 60).round();
     return '${mins}m ${rem}s';
   }
+
+  static IconData _stemIcon(StemTrack track) => switch (track) {
+    StemTrack.vocals => Icons.mic_none,
+    StemTrack.drums => Icons.album_outlined,
+    StemTrack.bass => Icons.graphic_eq,
+    StemTrack.other => Icons.piano,
+  };
+
+  static String _qualityLabel(StemQuality quality) => switch (quality) {
+    StemQuality.fast => 'Fast',
+    StemQuality.high => 'Studio',
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -201,9 +224,9 @@ class _StemSeparationDialogState extends State<_StemSeparationDialog> {
         (widget.isLocal || (widget.endpoint != null && widget.endpoint!.isNotEmpty));
 
     return StudioModal(
-      title: 'Separate Audio Stems',
+      title: 'Separate Stems',
       titleIcon: Icons.graphic_eq,
-      width: 540,
+      width: 480,
       canClose: !_running,
       onClose: () => Navigator.of(context).pop(_result),
       footer: _buildFooter(context, canStart: canStart),
@@ -212,22 +235,27 @@ class _StemSeparationDialogState extends State<_StemSeparationDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _buildSourceSummary(tokens),
+            _buildSampleSubtitle(tokens),
+            if (_checkingEngine) ...[
+              SizedBox(height: tokens.spaceMd),
+              _buildCheckingBanner(tokens),
+            ] else if (status != null && !status.available) ...[
+              SizedBox(height: tokens.spaceMd),
+              _buildUnavailableCard(tokens, status),
+            ],
             SizedBox(height: tokens.spaceMd),
-            _buildEngineCard(tokens, status),
-            SizedBox(height: tokens.spaceLg),
             if (_result != null)
               _buildSuccessSummary(tokens, _result!)
             else ...[
-              _buildStemSelector(tokens),
-              SizedBox(height: tokens.spaceMd),
+              _buildStemPadGrid(tokens),
+              SizedBox(height: tokens.spaceLg),
               _buildQualitySelector(tokens),
               SizedBox(height: tokens.spaceSm),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 dense: true,
                 title: Text(
-                  'Save into "${_baseName}_Stems" subfolder',
+                  'Save in "${_baseName}_Stems" folder',
                   style: tokens.body,
                 ),
                 value: _createSubfolder,
@@ -248,9 +276,26 @@ class _StemSeparationDialogState extends State<_StemSeparationDialog> {
     );
   }
 
-  Widget _buildSourceSummary(StudioTokens tokens) {
+  Widget _buildSampleSubtitle(StudioTokens tokens) {
+    return Row(
+      children: [
+        Icon(Icons.audio_file_outlined, size: 15, color: tokens.textSecondary),
+        SizedBox(width: tokens.spaceSm),
+        Expanded(
+          child: Text(
+            widget.entry.name,
+            style: tokens.caption,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildCheckingBanner(StudioTokens tokens) {
     return Container(
-      padding: EdgeInsets.all(tokens.spaceMd),
+      padding: EdgeInsets.symmetric(horizontal: tokens.spaceMd, vertical: 10),
       decoration: BoxDecoration(
         color: tokens.surface2,
         borderRadius: BorderRadius.circular(tokens.radiusMd),
@@ -258,97 +303,24 @@ class _StemSeparationDialogState extends State<_StemSeparationDialog> {
       ),
       child: Row(
         children: [
-          Icon(Icons.audio_file_outlined, size: 18, color: tokens.accent),
-          SizedBox(width: tokens.spaceSm),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  widget.entry.name,
-                  style: tokens.bodyStrong,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  widget.isLocal ? 'Local file' : 'MPC · ${widget.entry.remotePath}',
-                  style: tokens.caption,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ],
-            ),
+          const SizedBox(
+            width: 14,
+            height: 14,
+            child: CircularProgressIndicator(strokeWidth: 2),
           ),
+          SizedBox(width: tokens.spaceSm),
+          Text('Checking computer readiness…', style: tokens.caption),
         ],
       ),
     );
   }
 
-  Widget _buildEngineCard(StudioTokens tokens, StemEngineStatus? status) {
-    if (_checkingEngine) {
-      return Container(
-        padding: EdgeInsets.all(tokens.spaceMd),
-        decoration: BoxDecoration(
-          color: tokens.surface2,
-          borderRadius: BorderRadius.circular(tokens.radiusMd),
-          border: Border.all(color: tokens.borderSubtle),
-        ),
-        child: Row(
-          children: [
-            const SizedBox(
-              width: 14,
-              height: 14,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            ),
-            SizedBox(width: tokens.spaceSm),
-            Text('Checking stem separation engine…', style: tokens.caption),
-          ],
-        ),
-      );
-    }
-
-    if (status == null) return const SizedBox.shrink();
-
-    if (status.available) {
-      return Container(
-        padding: EdgeInsets.symmetric(horizontal: tokens.spaceMd, vertical: 10),
-        decoration: BoxDecoration(
-          color: tokens.success.withValues(alpha: 0.10),
-          borderRadius: BorderRadius.circular(tokens.radiusMd),
-          border: Border.all(color: tokens.success.withValues(alpha: 0.40)),
-        ),
-        child: Row(
-          children: [
-            Icon(Icons.check_circle_outline, size: 18, color: tokens.success),
-            SizedBox(width: tokens.spaceSm),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Ready · ${status.engineName}',
-                    style: tokens.bodyStrong.copyWith(color: tokens.success),
-                  ),
-                  Text(
-                    status.detail,
-                    style: tokens.caption,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-
+  Widget _buildUnavailableCard(StudioTokens tokens, StemEngineStatus status) {
     final hint = status.installHint;
     return Container(
       padding: EdgeInsets.all(tokens.spaceMd),
       decoration: BoxDecoration(
-        color: tokens.warning.withValues(alpha: 0.10),
+        color: tokens.surface2,
         borderRadius: BorderRadius.circular(tokens.radiusMd),
         border: Border.all(color: tokens.warning.withValues(alpha: 0.45)),
       ),
@@ -357,82 +329,95 @@ class _StemSeparationDialogState extends State<_StemSeparationDialog> {
         children: [
           Row(
             children: [
-              Icon(Icons.warning_amber_rounded, size: 18, color: tokens.warning),
+              Icon(Icons.info_outline, size: 18, color: tokens.warning),
               SizedBox(width: tokens.spaceSm),
               Expanded(
                 child: Text(
-                  status.engineName,
+                  'Not set up on this computer yet',
                   style: tokens.bodyStrong.copyWith(color: tokens.warning),
                 ),
               ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Stems requires the Mac helper to separate audio on this computer.',
+            style: tokens.caption,
+          ),
+          SizedBox(height: tokens.spaceSm),
+          Row(
+            children: [
+              if (hint != null && hint.isNotEmpty)
+                OutlinedButton.icon(
+                  onPressed: () => unawaited(_copyInstallHint(hint)),
+                  icon: Icon(
+                    _copiedHint ? Icons.check : Icons.copy,
+                    size: 15,
+                    color: _copiedHint ? tokens.success : null,
+                  ),
+                  label: Text(_copiedHint ? 'Copied' : 'Copy setup command'),
+                ),
+              const Spacer(),
               TextButton.icon(
                 onPressed: _running ? null : _loadEngineStatus,
                 icon: const Icon(Icons.refresh, size: 15),
-                label: const Text('Re-check'),
+                label: const Text('Check again'),
               ),
             ],
           ),
-          const SizedBox(height: 4),
-          Text(status.detail, style: tokens.caption),
-          if (hint != null && hint.isNotEmpty) ...[
-            SizedBox(height: tokens.spaceSm),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              decoration: BoxDecoration(
-                color: tokens.surface1,
-                borderRadius: BorderRadius.circular(tokens.radiusSm),
-                border: Border.all(color: tokens.borderSubtle),
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: SelectableText(hint, style: tokens.mono),
-                  ),
-                  IconButton(
-                    tooltip: _copiedHint ? 'Copied' : 'Copy install command',
-                    visualDensity: VisualDensity.compact,
-                    onPressed: () => unawaited(_copyInstallHint(hint)),
-                    icon: Icon(
-                      _copiedHint ? Icons.check : Icons.copy,
-                      size: 16,
-                      color: _copiedHint ? tokens.success : tokens.textSecondary,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
         ],
       ),
     );
   }
 
-  Widget _buildStemSelector(StudioTokens tokens) {
+  Widget _buildStemPadGrid(StudioTokens tokens) {
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('STEMS TO EXTRACT', style: tokens.sectionHeader),
-        SizedBox(height: tokens.spaceSm),
-        Wrap(
-          spacing: tokens.spaceSm,
-          runSpacing: tokens.spaceSm,
+        Row(
           children: [
-            for (final track in StemTrack.values)
-              FilterChip(
-                label: Text(track.label),
-                selected: _selectedStems.contains(track),
-                onSelected: _running
-                    ? null
-                    : (selected) {
-                        setState(() {
-                          if (selected) {
-                            _selectedStems.add(track);
-                          } else {
-                            _selectedStems.remove(track);
-                          }
-                        });
-                      },
+            Expanded(
+              child: _StemPad(
+                icon: _stemIcon(StemTrack.vocals),
+                label: StemTrack.vocals.label,
+                selected: _selectedStems.contains(StemTrack.vocals),
+                enabled: !_running,
+                onTap: () => _toggleStem(StemTrack.vocals),
               ),
+            ),
+            SizedBox(width: tokens.spaceSm),
+            Expanded(
+              child: _StemPad(
+                icon: _stemIcon(StemTrack.drums),
+                label: StemTrack.drums.label,
+                selected: _selectedStems.contains(StemTrack.drums),
+                enabled: !_running,
+                onTap: () => _toggleStem(StemTrack.drums),
+              ),
+            ),
+          ],
+        ),
+        SizedBox(height: tokens.spaceSm),
+        Row(
+          children: [
+            Expanded(
+              child: _StemPad(
+                icon: _stemIcon(StemTrack.bass),
+                label: StemTrack.bass.label,
+                selected: _selectedStems.contains(StemTrack.bass),
+                enabled: !_running,
+                onTap: () => _toggleStem(StemTrack.bass),
+              ),
+            ),
+            SizedBox(width: tokens.spaceSm),
+            Expanded(
+              child: _StemPad(
+                icon: _stemIcon(StemTrack.other),
+                label: StemTrack.other.label,
+                selected: _selectedStems.contains(StemTrack.other),
+                enabled: !_running,
+                onTap: () => _toggleStem(StemTrack.other),
+              ),
+            ),
           ],
         ),
       ],
@@ -452,7 +437,7 @@ class _StemSeparationDialogState extends State<_StemSeparationDialog> {
               for (final preset in StemQuality.values)
                 ButtonSegment<StemQuality>(
                   value: preset,
-                  label: Text(preset.label),
+                  label: Text(_qualityLabel(preset)),
                 ),
             ],
             selected: {_quality},
@@ -541,20 +526,16 @@ class _StemSeparationDialogState extends State<_StemSeparationDialog> {
         children: [
           Row(
             children: [
-              Icon(Icons.check_circle, size: 18, color: tokens.success),
+              Icon(Icons.check_circle_outline, size: 20, color: tokens.success),
               SizedBox(width: tokens.spaceSm),
               Expanded(
                 child: Text(
-                  'Created ${result.stemPaths.length} stems in ${_formatDuration(result.durationMs)}',
+                  'Done! Created ${result.stemPaths.length} stems in '
+                  '${_formatDuration(result.durationMs)}',
                   style: tokens.bodyStrong.copyWith(color: tokens.success),
                 ),
               ),
             ],
-          ),
-          const SizedBox(height: 6),
-          Text(
-            'Saved to ${result.destinationDir}',
-            style: tokens.caption,
           ),
           SizedBox(height: tokens.spaceSm),
           for (final entry in result.stemPaths.entries)
@@ -562,14 +543,14 @@ class _StemSeparationDialogState extends State<_StemSeparationDialog> {
               padding: const EdgeInsets.symmetric(vertical: 2),
               child: Row(
                 children: [
-                  Icon(Icons.music_note, size: 14, color: tokens.textSecondary),
-                  const SizedBox(width: 6),
+                  Icon(_stemIcon(entry.key), size: 14, color: tokens.textSecondary),
+                  const SizedBox(width: 8),
                   Expanded(
                     child: Text(
                       widget.isLocal
                           ? p.basename(entry.value)
                           : p.posix.basename(entry.value),
-                      style: tokens.mono,
+                      style: tokens.caption.copyWith(color: tokens.textPrimary),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -610,17 +591,90 @@ class _StemSeparationDialogState extends State<_StemSeparationDialog> {
     return Row(
       mainAxisAlignment: MainAxisAlignment.end,
       children: [
-        OutlinedButton(
+        TextButton(
           onPressed: () => Navigator.of(context).pop(),
           child: const Text('Cancel'),
         ),
         const SizedBox(width: 8),
-        FilledButton.icon(
+        FilledButton(
           onPressed: canStart ? () => unawaited(_startSeparation()) : null,
-          icon: const Icon(Icons.graphic_eq, size: 16),
-          label: const Text('Separate Stems'),
+          child: const Text('Do It'),
         ),
       ],
+    );
+  }
+}
+
+class _StemPad extends StatelessWidget {
+  const _StemPad({
+    required this.icon,
+    required this.label,
+    required this.selected,
+    required this.enabled,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool selected;
+  final bool enabled;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.studio;
+    return Material(
+      color: selected ? tokens.accent.withValues(alpha: 0.16) : tokens.surface2,
+      borderRadius: BorderRadius.circular(tokens.radiusMd),
+      child: InkWell(
+        onTap: enabled ? onTap : null,
+        borderRadius: BorderRadius.circular(tokens.radiusMd),
+        child: Container(
+          height: 82,
+          padding: EdgeInsets.all(tokens.spaceMd),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(tokens.radiusMd),
+            border: Border.all(
+              color: selected ? tokens.accent : tokens.borderSubtle,
+              width: selected ? 1.5 : 1.0,
+            ),
+          ),
+          child: Stack(
+            children: [
+              Align(
+                alignment: Alignment.topRight,
+                child: Container(
+                  width: 8,
+                  height: 8,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: selected ? tokens.accent : tokens.borderStrong.withValues(alpha: 0.4),
+                  ),
+                ),
+              ),
+              Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      icon,
+                      size: 24,
+                      color: selected ? tokens.accent : tokens.textSecondary,
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      label,
+                      style: tokens.bodyStrong.copyWith(
+                        color: selected ? tokens.textPrimary : tokens.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

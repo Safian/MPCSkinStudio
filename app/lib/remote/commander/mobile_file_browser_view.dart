@@ -201,9 +201,7 @@ class _MobileFileBrowserViewState extends State<MobileFileBrowserView> {
 
   Widget _buildTopSelector(BuildContext context, CommanderPane pane, StudioTokens tokens) {
     final label = _currentDriveLabel(pane);
-    final isSftp = c.mode == MpcTransportMode.sftp;
-    final showBadge = pane.isMpc && c.mode != MpcTransportMode.unknown;
-    final badgeColor = isSftp ? tokens.success : tokens.warning;
+    final connected = pane.isMpc && c.mode != MpcTransportMode.unknown;
 
     return InkWell(
       borderRadius: BorderRadius.circular(tokens.radiusSm),
@@ -213,15 +211,12 @@ class _MobileFileBrowserViewState extends State<MobileFileBrowserView> {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (showBadge)
-              Tooltip(
-                message: isSftp ? 'SFTP transport' : 'SSH shell transport',
-                child: Container(
-                  width: 7,
-                  height: 7,
-                  margin: const EdgeInsets.only(right: 6),
-                  decoration: BoxDecoration(color: badgeColor, shape: BoxShape.circle),
-                ),
+            if (connected)
+              Container(
+                width: 7,
+                height: 7,
+                margin: const EdgeInsets.only(right: 6),
+                decoration: BoxDecoration(color: tokens.success, shape: BoxShape.circle),
               ),
             Flexible(
               child: Text(
@@ -1199,16 +1194,9 @@ class _MobileFileBrowserViewState extends State<MobileFileBrowserView> {
                 ),
               actionBtn(
                 Icons.download_outlined,
-                dual ? 'Download' : 'Save',
+                'Save',
                 hasSel
                     ? () => unawaited(c.downloadSelected(only: selected, isDual: dual))
-                    : null,
-              ),
-              actionBtn(
-                Icons.content_copy_outlined,
-                'Copy',
-                hasSel
-                    ? () => unawaited(c.moveOrCopyWithPicker(pane, selected, move: false))
                     : null,
               ),
               actionBtn(
@@ -1216,6 +1204,13 @@ class _MobileFileBrowserViewState extends State<MobileFileBrowserView> {
                 'Move',
                 hasSel
                     ? () => unawaited(c.moveOrCopyWithPicker(pane, selected, move: true))
+                    : null,
+              ),
+              actionBtn(
+                Icons.content_copy_outlined,
+                'Copy',
+                hasSel
+                    ? () => unawaited(c.moveOrCopyWithPicker(pane, selected, move: false))
                     : null,
               ),
               if (selected.length == 1)
@@ -1277,21 +1272,14 @@ class _MobileFileBrowserViewState extends State<MobileFileBrowserView> {
                 padding: EdgeInsets.fromLTRB(tokens.spaceLg, 0, tokens.spaceLg, tokens.spaceXs),
                 child: Row(
                   children: [
-                    Text('MPC Drives', style: tokens.title),
-                    const Spacer(),
                     if (c.mode != MpcTransportMode.unknown)
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: (c.mode == MpcTransportMode.sftp ? tokens.success : tokens.warning)
-                              .withValues(alpha: 0.14),
-                          borderRadius: BorderRadius.circular(tokens.radiusPill),
-                        ),
-                        child: Text(
-                          c.mode == MpcTransportMode.sftp ? 'SFTP' : 'SSH',
-                          style: tokens.caption,
-                        ),
+                        width: 7,
+                        height: 7,
+                        margin: const EdgeInsets.only(right: 8),
+                        decoration: BoxDecoration(color: tokens.success, shape: BoxShape.circle),
                       ),
+                    Text('MPC Drives', style: tokens.title),
                   ],
                 ),
               ),
@@ -1458,7 +1446,7 @@ class _MobileFileBrowserViewState extends State<MobileFileBrowserView> {
               ListTile(
                 leading: Icon(Icons.graphic_eq, color: tokens.accent),
                 title: Text(
-                  'Separate Stems (Vocals / Drums / Bass / Other)',
+                  'Separate Stems',
                   style: tokens.bodyStrong.copyWith(color: tokens.accent),
                 ),
                 onTap: () {
@@ -1472,7 +1460,7 @@ class _MobileFileBrowserViewState extends State<MobileFileBrowserView> {
                 ListTile(
                   leading: Icon(Icons.tune, color: tokens.accent),
                   title: Text(
-                    'Process WAV (Normalize / BPM / Key)',
+                    'Process Sample',
                     style: tokens.bodyStrong.copyWith(color: tokens.accent),
                   ),
                   onTap: () {

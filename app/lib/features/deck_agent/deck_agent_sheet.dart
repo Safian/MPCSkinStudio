@@ -4,6 +4,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:path/path.dart' as p;
 
 import '../../agent_dictation.dart';
 import '../../studio_theme.dart';
@@ -126,23 +127,140 @@ class _DeckAgentPanelState extends State<_DeckAgentPanel> {
   String _nextId() => 'deck-msg-${++_messageSeq}';
 
   String _buildContextSubtitle() {
-    final deviceTitle = deckAgentRegistry.getActiveDeviceTitle?.call();
+    final rawTitle = deckAgentRegistry.getActiveDeviceTitle?.call()?.trim();
     final endpoint = deckAgentRegistry.getActiveEndpoint?.call();
     final commander = deckAgentRegistry.activeCommander;
     final activeDir = commander != null && !commander.isDisposed ? commander.mpc.dir : null;
     final workspace = deckAgentRegistry.getActiveWorkspace?.call() ?? 'devices';
 
-    final deviceLabel = (deviceTitle != null && deviceTitle.trim().isNotEmpty)
-        ? deviceTitle.trim()
-        : endpoint;
+    String? deviceLabel = (rawTitle != null && rawTitle.isNotEmpty) ? rawTitle : null;
+    if (deviceLabel == null && endpoint != null) {
+      final devices = deckAgentRegistry.getDevices?.call() ?? const <DeckDeviceInfo>[];
+      final match = devices
+          .where((d) => d.endpoint.toLowerCase() == endpoint.toLowerCase())
+          .firstOrNull;
+      final matchedTitle = match?.title.trim();
+      deviceLabel = (matchedTitle != null && matchedTitle.isNotEmpty) ? matchedTitle : 'MPC';
+    }
 
     if (deviceLabel != null && activeDir != null && activeDir.isNotEmpty) {
-      return '$deviceLabel · $activeDir';
+      final folderLabel = _friendlyFolderName(activeDir);
+      return '$deviceLabel · $folderLabel';
     }
     if (deviceLabel != null) {
       return '$deviceLabel · ${_workspaceLabel(workspace)}';
     }
     return _workspaceLabel(workspace);
+  }
+
+  String _friendlyFolderName(String dir) {
+    final trimmed = _trimTrailingSlash(dir);
+    final commander = deckAgentRegistry.activeCommander;
+    if (commander != null && !commander.isDisposed) {
+      for (final drive in commander.drives) {
+        if (_trimTrailingSlash(drive.path) == trimmed) {
+          return drive.label;
+        }
+      }
+    }
+    final driveMatch = _matchDrivePrefix(trimmed);
+    if (driveMatch != null && driveMatch.relative.isEmpty) {
+      return driveMatch.label;
+    }
+    final base = p.posix.basename(trimmed);
+    return base.isEmpty ? 'Files' : base;
+  }
+
+  String _trimTrailingSlash(String path) {
+    var result = path.trim();
+    while (result.length > 1 && result.endsWith('/')) {
+      result = result.substring(0, result.length - 1);
+    }
+    return result;
+  }
+
+  ({String label, String relative})? _matchDrivePrefix(String trimmedPath) {
+    final commander = deckAgentRegistry.activeCommander;
+    if (commander != null && !commander.isDisposed && commander.drives.isNotEmpty) {
+      final sorted = List.of(commander.drives)
+        ..sort((a, b) => b.path.length.compareTo(a.path.length));
+      for (final drive in sorted) {
+        final root = _trimTrailingSlash(drive.path);
+        if (trimmedPath == root) {
+          return (label: drive.label, relative: '');
+        }
+        if (trimmedPath.startsWith('$root/')) {
+          return (label: drive.label, relative: trimmedPath.substring(root.length + 1));
+        }
+      }
+    }
+
+    const knownRoots = <(String, String)>[
+      ('/media/az01-internal-sd', 'SD Card'),
+      ('/media/az01-internal', 'Internal'),
+      ('/media/az01-sata', 'SSD'),
+      ('/sdcard', 'SD Card'),
+    ];
+    for (final (root, label) in knownRoots) {
+      if (trimmedPath == root) {
+        return (label: label, relative: '');
+      }
+      if (trimmedPath.startsWith('$root/')) {
+        return (label: label, relative: trimmedPath.substring(root.length + 1));
+      }
+    }
+    if (trimmedPath.startsWith('/media/az01-usb')) {
+      final rest = trimmedPath.substring('/media/'.length);
+      final slash = rest.indexOf('/');
+      if (slash < 0) {
+        return (label: 'USB', relative: '');
+      }
+      return (label: 'USB', relative: rest.substring(slash + 1));
+    }
+    return null;
+  }
+
+  String _friendlyPath(String path, {bool isDirectory = false}) {
+    final trimmed = _trimTrailingSlash(path);
+    if (trimmed.isEmpty) return path;
+    if (!isDirectory) {
+      final base = p.posix.basename(trimmed);
+      return base.isEmpty ? trimmed : base;
+    }
+
+    final driveMatch = _matchDrivePrefix(trimmed);
+    if (driveMatch != null) {
+      if (driveMatch.relative.isEmpty) return driveMatch.label;
+      var segments = driveMatch.relative.split('/').where((s) => s.isNotEmpty).toList();
+      if (segments.length > 1 && segments.first.toLowerCase() == 'mpc documents') {
+        segments = segments.sublist(1);
+      }
+      if (segments.length > 2) {
+        segments = segments.sublist(segments.length - 2);
+      }
+      return '${driveMatch.label} › ${segments.join(' › ')}';
+    }
+
+    final base = p.posix.basename(trimmed);
+    return base.isEmpty ? 'Folder' : base;
+  }
+
+  String _friendlyDeviceName(String? endpoint) {
+    if (endpoint == null || endpoint.trim().isEmpty) return 'Other MPC';
+    final devices = deckAgentRegistry.getDevices?.call() ?? const <DeckDeviceInfo>[];
+    final match = devices
+        .where((d) => d.endpoint.toLowerCase() == endpoint.trim().toLowerCase())
+        .firstOrNull;
+    final title = match?.title.trim();
+    return (title != null && title.isNotEmpty) ? title : 'Other MPC';
+  }
+
+  String _friendlyLiveStatus(String status) {
+    final lower = status.toLowerCase();
+    if (status.contains('/') || lower.contains('recon') || lower.contains('inspect')) {
+      return 'Checking your files…';
+    }
+    return status;
   }
 
   String _workspaceLabel(String workspace) => switch (workspace) {
@@ -154,36 +272,12 @@ class _DeckAgentPanelState extends State<_DeckAgentPanel> {
     _ => workspace,
   };
 
-  List<String> _starterSuggestions() {
-    final endpoint = deckAgentRegistry.getActiveEndpoint?.call();
-    final devices = deckAgentRegistry.getDevices?.call() ?? const <DeckDeviceInfo>[];
-    final connectedCount = devices.where((d) => d.connected).length;
-    final commander = deckAgentRegistry.activeCommander;
-    final hasSelection =
-        commander != null && !commander.isDisposed && commander.mpc.selected.isNotEmpty;
-    final workspace = deckAgentRegistry.getActiveWorkspace?.call() ?? 'devices';
-
-    if (endpoint == null) {
-      return const [
-        'Open Files',
-        'Switch to Skins',
-        'Show connected devices',
-      ];
-    }
-
-    return [
-      'Search all WAV kicks',
-      'Normalize selected WAVs to -1 dB & auto-detect BPM/Key',
-      if (hasSelection) 'Create folder & organize selected' else 'Create a new Samples folder',
-      if (connectedCount >= 2)
-        'Copy selected to another MPC'
-      else if (workspace != 'files')
-        'Open Files'
-      else
-        'Find all .xpj projects',
-      if (workspace != 'remote') 'Open Remote' else 'Open Files',
-    ];
-  }
+  List<({String label, IconData icon})> _starterSuggestions() => const [
+    (label: 'Normalize selected samples', icon: Icons.tune),
+    (label: 'Separate stems from a track', icon: Icons.graphic_eq),
+    (label: 'Move files to another MPC', icon: Icons.swap_horiz),
+    (label: 'Find all kick samples', icon: Icons.search),
+  ];
 
   void _scrollToBottom({bool animate = true}) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -253,7 +347,7 @@ class _DeckAgentPanelState extends State<_DeckAgentPanel> {
         ),
       );
       _planning = true;
-      _planningStatus = 'Reading workspace context…';
+      _planningStatus = 'Checking your files…';
     });
     _scrollToBottom();
 
@@ -267,7 +361,7 @@ class _DeckAgentPanelState extends State<_DeckAgentPanel> {
         history: historySnapshot,
         onStatus: (status) {
           if (!mounted || _cancelledPlanning) return;
-          setState(() => _planningStatus = status);
+          setState(() => _planningStatus = _friendlyLiveStatus(status));
         },
       );
       if (!mounted || _cancelledPlanning) return;
@@ -317,7 +411,7 @@ class _DeckAgentPanelState extends State<_DeckAgentPanel> {
     setState(() {
       _executing = true;
       message.status = DeckPlanStatus.running;
-      message.statusDetail = 'Executing…';
+      message.statusDetail = 'Working…';
     });
     _scrollToBottom();
 
@@ -423,7 +517,7 @@ class _DeckAgentPanelState extends State<_DeckAgentPanel> {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text('Deck Agent', style: tokens.title),
+                Text('Assistant', style: tokens.title),
                 Text(
                   subtitle,
                   maxLines: 1,
@@ -468,7 +562,7 @@ class _DeckAgentPanelState extends State<_DeckAgentPanel> {
             ),
             SizedBox(height: tokens.spaceMd),
             Text(
-              'Search, organize, preview, and transfer MPC files by text or voice.',
+              'Ask by voice or text to organize samples, split stems, or move files between MPCs.',
               textAlign: TextAlign.center,
               style: tokens.body.copyWith(color: tokens.textSecondary),
             ),
@@ -480,11 +574,11 @@ class _DeckAgentPanelState extends State<_DeckAgentPanel> {
               children: [
                 for (final suggestion in suggestions)
                   ActionChip(
-                    avatar: Icon(Icons.bolt, size: 15, color: tokens.accent),
-                    label: Text(suggestion, style: tokens.body),
+                    avatar: Icon(suggestion.icon, size: 15, color: tokens.accent),
+                    label: Text(suggestion.label, style: tokens.body),
                     backgroundColor: tokens.surface2,
                     side: BorderSide(color: tokens.borderSubtle),
-                    onPressed: () => unawaited(_submitPrompt(suggestion)),
+                    onPressed: () => unawaited(_submitPrompt(suggestion.label)),
                   ),
               ],
             ),
@@ -566,10 +660,6 @@ class _DeckAgentPanelState extends State<_DeckAgentPanel> {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (message.reconTrace.isNotEmpty) ...[
-                _buildReconTraceChip(tokens, message.reconTrace),
-                SizedBox(height: tokens.spaceSm),
-              ],
               SelectableText(
                 message.text,
                 style: isPlanlessError ? tokens.body.copyWith(color: tokens.danger) : tokens.body,
@@ -584,38 +674,6 @@ class _DeckAgentPanelState extends State<_DeckAgentPanel> {
               ],
             ],
           ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildReconTraceChip(StudioTokens tokens, List<String> trace) {
-    final label = trace.length == 1
-        ? trace.first
-        : 'Inspected ${trace.length} locations';
-    return Tooltip(
-      message: trace.join('\n'),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        decoration: BoxDecoration(
-          color: tokens.surface3,
-          borderRadius: BorderRadius.circular(tokens.radiusPill),
-          border: Border.all(color: tokens.borderSubtle),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.travel_explore, size: 13, color: tokens.textMuted),
-            const SizedBox(width: 5),
-            Flexible(
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: tokens.caption.copyWith(color: tokens.textMuted),
-              ),
-            ),
-          ],
         ),
       ),
     );
@@ -679,7 +737,7 @@ class _DeckAgentPanelState extends State<_DeckAgentPanel> {
   );
 
   Widget _buildStepRow(StudioTokens tokens, DeckActionStep step) {
-    final pathPreview = _stepPathPreview(step);
+    final detailPreview = _stepDetailPreview(step);
     final iconColor = step.kind.isDestructive ? tokens.danger : tokens.accent;
 
     return Row(
@@ -706,13 +764,30 @@ class _DeckAgentPanelState extends State<_DeckAgentPanel> {
                   ],
                 ),
               ),
-              if (pathPreview != null) ...[
-                const SizedBox(height: 2),
+              if (step.sourcePaths.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 4,
+                  runSpacing: 4,
+                  children: [
+                    for (final path in step.sourcePaths.take(4))
+                      _buildFileChip(tokens, _friendlyPath(path)),
+                    if (step.sourcePaths.length > 4)
+                      _buildFileChip(
+                        tokens,
+                        '+${step.sourcePaths.length - 4} more',
+                        muted: true,
+                      ),
+                  ],
+                ),
+              ],
+              if (detailPreview != null) ...[
+                const SizedBox(height: 4),
                 Text(
-                  pathPreview,
+                  detailPreview,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: tokens.mono.copyWith(fontSize: 10.5, color: tokens.textMuted),
+                  style: tokens.caption.copyWith(color: tokens.textSecondary),
                 ),
               ],
             ],
@@ -722,54 +797,67 @@ class _DeckAgentPanelState extends State<_DeckAgentPanel> {
     );
   }
 
-  String? _stepPathPreview(DeckActionStep step) {
+  Widget _buildFileChip(StudioTokens tokens, String label, {bool muted = false}) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+    decoration: BoxDecoration(
+      color: muted ? tokens.surface3 : tokens.surface2,
+      borderRadius: BorderRadius.circular(tokens.radiusPill),
+      border: Border.all(color: tokens.borderSubtle),
+    ),
+    child: Text(
+      label,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: tokens.caption.copyWith(
+        fontSize: 11,
+        color: muted ? tokens.textMuted : tokens.textPrimary,
+      ),
+    ),
+  );
+
+  String? _stepDetailPreview(DeckActionStep step) {
     final parts = <String>[];
-    if (step.sourcePaths.isNotEmpty) {
-      final first = step.sourcePaths.first;
-      final extra = step.sourcePaths.length > 1 ? ' (+${step.sourcePaths.length - 1} more)' : '';
-      parts.add('$first$extra');
-    }
     if (step.destinationDir != null) {
-      final targetPrefix = step.targetEndpoint != null ? '${step.targetEndpoint}:' : '';
-      if (parts.isNotEmpty) {
-        parts.add('→ $targetPrefix${step.destinationDir}');
+      final dirLabel = _friendlyPath(step.destinationDir!, isDirectory: true);
+      if (step.targetEndpoint != null) {
+        parts.add('To ${_friendlyDeviceName(step.targetEndpoint)} · $dirLabel');
       } else {
-        parts.add('$targetPrefix${step.destinationDir}');
+        parts.add('To $dirLabel');
       }
     }
     if (step.newName != null) {
-      parts.add('name: ${step.newName}');
+      parts.add('Rename to ${step.newName}');
     }
     if (step.query != null || step.extension != null) {
       final q = [
         if (step.query != null) '"${step.query}"',
         if (step.extension != null) '.${step.extension}',
       ].join(' ');
-      if (q.isNotEmpty) parts.add('filter: $q');
+      if (q.isNotEmpty) parts.add('Search $q');
     }
     if (step.workspace != null) {
-      parts.add('workspace: ${step.workspace}');
+      parts.add('Open ${_workspaceLabel(step.workspace!)}');
     }
     if (step.normalizeDb != null) {
-      parts.add('norm: ${step.normalizeDb!.toStringAsFixed(1)} dB');
+      parts.add('Normalize ${step.normalizeDb!.toStringAsFixed(1)} dB');
     }
     if (step.bpm != null) {
       parts.add('${step.bpm!.toStringAsFixed(1)} BPM');
     } else if (step.autoDetectBpm) {
-      parts.add('auto BPM');
+      parts.add('Auto BPM');
     }
     if (step.rootNote != null) {
-      parts.add('key: ${step.rootNote}');
+      parts.add('Key ${step.rootNote}');
     } else if (step.autoDetectKey) {
-      parts.add('auto key');
+      parts.add('Auto key');
     }
     if (step.reverse) {
-      parts.add('reverse');
+      parts.add('Reverse');
     }
     if (step.stems.isNotEmpty) {
-      parts.add('stems: ${step.stems.join(', ')}');
+      parts.add('Stems: ${step.stems.join(', ')}');
     }
-    return parts.isEmpty ? null : parts.join(' ');
+    return parts.isEmpty ? null : parts.join(' · ');
   }
 
   Widget _buildPlanActionRow(
@@ -809,7 +897,7 @@ class _DeckAgentPanelState extends State<_DeckAgentPanel> {
                     )
                   : null,
               onPressed: busy ? null : () => unawaited(_executeMessagePlan(message)),
-              child: const Text('Approve & Run'),
+              child: Text(plan.hasDestructive ? 'Delete' : 'Do It'),
             ),
           ],
         );
@@ -825,7 +913,7 @@ class _DeckAgentPanelState extends State<_DeckAgentPanel> {
             SizedBox(width: tokens.spaceSm),
             Expanded(
               child: Text(
-                message.statusDetail ?? 'Executing…',
+                message.statusDetail ?? 'Working…',
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: tokens.caption,
@@ -865,7 +953,7 @@ class _DeckAgentPanelState extends State<_DeckAgentPanel> {
             SizedBox(width: tokens.spaceSm),
             Expanded(
               child: Text(
-                message.statusDetail ?? 'Execution failed.',
+                message.statusDetail ?? 'Something went wrong.',
                 style: tokens.caption.copyWith(color: tokens.danger),
               ),
             ),
@@ -894,7 +982,7 @@ class _DeckAgentPanelState extends State<_DeckAgentPanel> {
               minLines: 1,
               maxLines: 3,
               decoration: InputDecoration(
-                hintText: 'Ask or command TUISkinDeck…',
+                hintText: 'Ask your assistant…',
                 isDense: true,
                 filled: true,
                 fillColor: tokens.surface2,
@@ -912,11 +1000,17 @@ class _DeckAgentPanelState extends State<_DeckAgentPanel> {
             ),
           ),
           if (supportsAgentDictation) ...[
-            const SizedBox(width: 4),
-            IconButton(
-              tooltip: 'Dictate command',
+            const SizedBox(width: 6),
+            IconButton.filledTonal(
+              tooltip: 'Speak',
+              style: IconButton.styleFrom(
+                backgroundColor: tokens.accent.withValues(alpha: 0.16),
+                foregroundColor: tokens.accent,
+                shape: const CircleBorder(),
+              ),
+              constraints: const BoxConstraints.tightFor(width: 42, height: 42),
               onPressed: (_planning || _executing) ? null : () => unawaited(_startDictation()),
-              icon: const Icon(Icons.mic_none, size: 20),
+              icon: const Icon(Icons.mic_rounded, size: 22),
             ),
           ],
           const SizedBox(width: 2),
