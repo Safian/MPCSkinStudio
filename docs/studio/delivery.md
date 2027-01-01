@@ -52,6 +52,12 @@ Back up and open the installed SynthyBoy instrument over the Studio network conn
 
 Studio does not install XL developer helpers. Automatic reload needs executable `/tmp/drmgrab` and `/tmp/xtouch` on the MPC. Live Cutoff control also requires executable `/tmp/pgrab` and `gzip`. Reconnect after installing helpers. Without them the corresponding actions stay hidden and you can still send files for the next plugin insert. Studio verifies the installed layout, page markers, and Cutoff nameplate before sending a touch. If the screen changes, bring Filter 1 back and open the live view again.
 
+## MPC Remote Screen
+
+Studio can show and touch an MPC over the screen sharing of the MPC itself ([protocol](https://github.com/inmusic-software/mpc-sdk/tree/main/features/protocols/screen-sharing), MPC OS 3.10.1 or later). No SSH is needed. On the MPC, open **Preferences > Enhancements** and switch on **Enable Enhancements**, then **Remote Screen**. In Studio, choose **MPC Remote Screen** on the Remote tab while no MPC is connected, and enter the address and password that the MPC shows. The password is not stored.
+
+The picture is the one the MPC software draws, so graphics that a plugin draws on its own display layer are not expected to appear in it. Sound is not played. The MPC accepts one viewer at a time.
+
 ## Exchange projects
 
 On iOS and Android use **Share editable Studio ZIP** to send an editable copy using the system share sheet. To receive a ZIP, open it with MPC Editor from Files on iOS, use Open With on macOS, or use Android's share or open action if the source app offers the ZIP. Each accepted archive imports as a new project in Skin Projects. Desktop versions can also open a saved ZIP through the import picker.
