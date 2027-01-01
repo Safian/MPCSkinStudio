@@ -238,7 +238,8 @@ class _StudioSettingsDialogState extends State<_StudioSettingsDialog> {
   Widget _generalTab() {
     final appearance = StudioAppearance.of(context);
     final vaultNote = StudioVault.usesDesktopFileVault
-        ? 'Saved in ~/.synthyboy-skin-studio (survives app reinstalls)'
+        ? 'Settings in ~/.synthyboy-skin-studio; passwords and keys in the system credential '
+              'store where this build can use it'
         : 'Stored in device Keychain (survives reinstalls on iOS)';
     return ListView(
       padding: EdgeInsets.zero,
@@ -397,8 +398,9 @@ class _StudioSettingsDialogState extends State<_StudioSettingsDialog> {
           _SettingsGroup(
             title: 'AI PROVIDER',
             footer: StudioVault.usesDesktopFileVault
-                ? 'API keys are saved on this computer in a file that only your user account can '
-                      'read. They are never included in exported skins.'
+                ? 'API keys are saved in the system credential store where this build can use it, and '
+                      'otherwise in a file that only your user account can read. They are never '
+                      'included in exported skins.'
                 : 'API keys are stored securely on this device and never included in exported skins.',
             children: [
               _SettingsRow(
