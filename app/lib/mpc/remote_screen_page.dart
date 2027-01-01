@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/studio_log.dart';
 import 'lan_sessions.dart' show mpcSecureStorage;
 import 'remote_screen_client.dart';
+import '../widgets/page_header.dart';
 import 'remote_screen_settings.dart';
 import 'xl_remote_view.dart';
 import 'xl_screen.dart';
@@ -31,12 +32,15 @@ class RemoteScreenPage extends StatefulWidget {
   const RemoteScreenPage({
     super.key,
     required this.host,
-    this.title = 'MPC Remote Screen',
+    this.deviceName,
+    this.headerActions = const [],
     this.settings,
     this.fallback,
   });
 
-  final String host, title;
+  final String host;
+  final String? deviceName;
+  final List<Widget> headerActions;
   final Future<RemoteScreenSettings> Function()? settings;
   final Widget Function(XlViewAction back)? fallback;
 
@@ -161,7 +165,7 @@ class _RemoteScreenPageState extends State<RemoteScreenPage> {
             label: 'SSH capture (shows plugin graphics)',
             onPressed: () => setState(() => _useFallback = true),
           );
-    if (_loading) return const Center(child: CircularProgressIndicator());
+    if (_loading) return _page(context, const Center(child: CircularProgressIndicator()));
     if (_switchedOff) {
       return _message(context, 'Remote Screen is off on this MPC. $_howToSwitchOn', [
         FilledButton(onPressed: () => unawaited(_load()), child: const Text('Retry')),
@@ -189,7 +193,9 @@ class _RemoteScreenPageState extends State<RemoteScreenPage> {
       frames: () => _frames(client),
       onTap: client.tap,
       onDrag: client.drag,
-      title: widget.title,
+      deviceName: widget.deviceName,
+      headerActions: widget.headerActions,
+      connection: 'Remote Screen',
       captureHint: 'MPC Remote Screen unavailable. $_howToSwitchOn',
       actions: [
         if (!_fromMpc)
@@ -199,9 +205,28 @@ class _RemoteScreenPageState extends State<RemoteScreenPage> {
     );
   }
 
-  Widget _message(BuildContext context, String text, List<Widget> controls) => Scaffold(
-    appBar: Navigator.of(context).canPop() ? AppBar(title: Text(widget.title)) : null,
-    body: Center(
+  /// The page before there is a picture, under the same header.
+  Widget _page(BuildContext context, Widget body) => Scaffold(
+    body: SafeArea(
+      child: Column(
+        children: [
+          PageHeader(
+            title: 'Screen',
+            chip: widget.deviceName,
+            actions: [
+              if (Navigator.of(context).canPop()) const BackButton(),
+              ...widget.headerActions,
+            ],
+          ),
+          Expanded(child: body),
+        ],
+      ),
+    ),
+  );
+
+  Widget _message(BuildContext context, String text, List<Widget> controls) => _page(
+    context,
+    Center(
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(24),
         child: ConstrainedBox(

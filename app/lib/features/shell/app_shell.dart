@@ -399,30 +399,32 @@ class _AppShellState extends ConsumerState<AppShell> {
           ),
         if (!_activatedTabs.contains(ShellTab.screen))
           const SizedBox.shrink()
-        else
+        else if (endpoint == null)
           _page(
             ShellTab.screen,
             headerActions,
-            endpoint == null
-                ? _noMpc(
-                    icon: Icons.touch_app_outlined,
-                    title: 'Connect an MPC to see its screen',
-                    subtitle:
-                        'Mirror and control your MPC touchscreen, and capture screenshots '
-                        'and video.',
-                    onRemoteScreen: remote_mpc.remoteMpcSupported
-                        ? () => unawaited(remote_mpc.showRemoteScreen(context))
-                        : null,
-                  )
-                // Only keep the live framebuffer stream active while visible.
-                : _tab == ShellTab.screen
-                ? _SafeLiveScreenView(
-                    key: ValueKey('live-$endpoint'),
-                    endpoint: endpoint,
-                    onGoToDevices: () => _switchToTab(ShellTab.devices),
-                  )
-                : const SizedBox.shrink(),
-          ),
+            _noMpc(
+              icon: Icons.touch_app_outlined,
+              title: 'Connect an MPC to see its screen',
+              subtitle:
+                  'Mirror and control your MPC touchscreen, and capture screenshots '
+                  'and video.',
+              onRemoteScreen: remote_mpc.remoteMpcSupported
+                  ? () => unawaited(remote_mpc.showRemoteScreen(context))
+                  : null,
+            ),
+          )
+        // Only keep the live framebuffer stream active while visible.
+        else if (_tab == ShellTab.screen)
+          _SafeLiveScreenView(
+            key: ValueKey('live-$endpoint'),
+            endpoint: endpoint,
+            deviceName: _activeTitle,
+            headerActions: headerActions,
+            onGoToDevices: () => _switchToTab(ShellTab.devices),
+          )
+        else
+          const SizedBox.shrink(),
         if (!_activatedTabs.contains(ShellTab.skins))
           const SizedBox.shrink()
         else
@@ -613,29 +615,49 @@ class _SafeLiveScreenView extends StatelessWidget {
     super.key,
     required this.endpoint,
     required this.onGoToDevices,
+    this.deviceName,
+    this.headerActions = const [],
   });
 
   final String endpoint;
   final VoidCallback onGoToDevices;
+  final String? deviceName;
+  final List<Widget> headerActions;
+
+  Widget _withHeader(Widget body) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      PageHeader(title: ShellTab.screen.title, actions: headerActions),
+      Expanded(child: body),
+    ],
+  );
 
   @override
   Widget build(BuildContext context) {
     if (!remote_mpc.remoteMpcSupported) {
-      return _NoMpcEmptyState(
-        icon: Icons.monitor_outlined,
-        title: 'Live Screen requires native app',
-        subtitle: 'MPC screen mirroring connects over LAN SSH on desktop and mobile.',
-        onGoToDevices: onGoToDevices,
+      return _withHeader(
+        _NoMpcEmptyState(
+          icon: Icons.monitor_outlined,
+          title: 'Live Screen requires native app',
+          subtitle: 'MPC screen mirroring connects over LAN SSH on desktop and mobile.',
+          onGoToDevices: onGoToDevices,
+        ),
       );
     }
     try {
-      return remote_mpc.buildMpcRemoteControlPage(endpoint);
+      return remote_mpc.buildMpcRemoteControlPage(
+        endpoint,
+        deviceName: deviceName,
+        headerActions: headerActions,
+      );
     } catch (_) {
-      return _NoMpcEmptyState(
-        icon: Icons.link_off_outlined,
-        title: 'MPC session disconnected',
-        subtitle: 'Reconnect to $endpoint to resume live screen control.',
-        onGoToDevices: onGoToDevices,
+      return _withHeader(
+        _NoMpcEmptyState(
+          icon: Icons.link_off_outlined,
+          title: 'MPC session disconnected',
+          subtitle: 'Reconnect to $endpoint to resume live screen control.',
+          onGoToDevices: onGoToDevices,
+        ),
       );
     }
   }

@@ -65,13 +65,18 @@ LanSession _requireSession(String endpoint) {
   throw const CoreError('MPC is not connected. Connect to the device first.');
 }
 
-Widget buildMpcRemoteControlPage(String endpoint) {
+Widget buildMpcRemoteControlPage(
+  String endpoint, {
+  String? deviceName,
+  List<Widget> headerActions = const [],
+}) {
   final session = _requireSession(endpoint);
   // The MPC's own screen sharing first; the SSH capture stays for MPCs where it is off or missing.
   return RemoteScreenPage(
     key: ValueKey('remote-screen-${session.address.endpoint}'),
     host: session.address.host,
-    title: '${session.displayName} · Remote Control',
+    deviceName: deviceName ?? session.displayName,
+    headerActions: headerActions,
     settings: () async => parseRemoteScreenSettings(
       utf8.decode(
         await session.device.runShell(
@@ -87,7 +92,8 @@ Widget buildMpcRemoteControlPage(String endpoint) {
       frames: session.device.watchXlScreen,
       onTap: session.device.remoteTap,
       onDrag: session.device.remoteDrag,
-      title: '${session.displayName} · SSH capture',
+      deviceName: deviceName ?? session.displayName,
+      headerActions: headerActions,
       actions: [back],
     ),
   );

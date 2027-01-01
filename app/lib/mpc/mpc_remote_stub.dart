@@ -10,7 +10,11 @@ import 'mpc_remote_models.dart';
 
 const bool remoteMpcSupported = false;
 
-Widget buildMpcRemoteControlPage(String endpoint) => const SizedBox.shrink();
+Widget buildMpcRemoteControlPage(
+  String endpoint, {
+  String? deviceName,
+  List<Widget> headerActions = const [],
+}) => const SizedBox.shrink();
 
 Future<void> showRemoteScreen(BuildContext context) async {}
 
