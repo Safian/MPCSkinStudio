@@ -365,15 +365,6 @@ true
         'Nothing was changed: an installed plug-in cannot be modified while the MPC application runs.',
       );
     }
-    await _shell(device, '''
-run systemctl stop acvs
-n=0
-while pidof MPC >/dev/null 2>&1; do
-  n=\$((n+1))
-  [ "\$n" -lt 30 ] || fail 'The MPC application did not stop, so nothing was changed.'
-  sleep 1
-done
-''', timeout: const Duration(minutes: 1));
     Future<bool> start() async {
       try {
         await _shell(device, 'run systemctl start acvs', timeout: const Duration(minutes: 1));
@@ -384,6 +375,21 @@ done
       }
     }
 
+    try {
+      await _shell(device, '''
+run systemctl stop acvs
+n=0
+while pidof MPC >/dev/null 2>&1; do
+  n=\$((n+1))
+  [ "\$n" -lt 30 ] || fail 'The MPC application did not stop, so nothing was changed.'
+  sleep 1
+done
+''', timeout: const Duration(minutes: 1));
+    } catch (error) {
+      // The application may be down already, for example when the link dropped after the stop.
+      if (await start()) rethrow;
+      throw CoreError('$error The MPC application did not start again. Restart the MPC.');
+    }
     final T result;
     try {
       result = await change();
