@@ -177,7 +177,7 @@ class _OnboardingDialogState extends State<_OnboardingDialog> {
   String get _stepTitle => switch (_step) {
     0 => 'Connect MPC & GitHub (Optional)',
     1 => 'Connect an AI Agent (Optional)',
-    _ => 'Welcome to TUISkinDeck',
+    _ => 'Welcome',
   };
 
   @override

@@ -11,6 +11,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'app_name.dart';
 import 'issue_report.dart';
 import 'mpc/lan_stub.dart' if (dart.library.io) 'mpc/lan_dialog.dart' as lan;
 import 'mpc/mpc_device_assets.dart';
@@ -623,7 +624,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             const SizedBox(width: 10),
             const Flexible(
               child: Text(
-                'TUISkinDeck',
+                'Devices',
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
               ),
@@ -663,7 +664,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     return ScreenMenus(
       menus: [
         PlatformMenu(
-          label: 'TUISkinDeck',
+          label: appName,
           menus: [
             if (PlatformProvidedMenuItem.hasMenu(PlatformProvidedMenuItemType.about))
               const PlatformProvidedMenuItem(type: PlatformProvidedMenuItemType.about),

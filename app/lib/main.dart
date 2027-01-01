@@ -12,6 +12,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
 import 'ai_connection.dart';
+import 'app_name.dart';
 import 'canvas.dart';
 import 'core/skin_core.dart' show SdkKit;
 import 'core/studio_log_sink_stub.dart'
@@ -148,7 +149,7 @@ class _StudioAppState extends ConsumerState<StudioApp> with WidgetsBindingObserv
           dark: appearance.dark,
           onToggle: _appearanceCubit.toggle,
           child: MaterialApp(
-            title: 'TUISkinDeck',
+            title: appName,
             debugShowCheckedModeBanner: false,
             theme: studioTheme(Brightness.light),
             darkTheme: studioTheme(Brightness.dark),

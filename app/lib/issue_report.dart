@@ -297,7 +297,7 @@ class _IssueReporterState extends State<_IssueReporter> {
   Widget build(BuildContext context) => PopScope(
     canPop: !busy,
     child: StudioModal(
-      title: 'Report a TUISkinDeck issue',
+      title: 'Report a problem',
       titleIcon: Icons.bug_report_outlined,
       width: 540,
       canClose: !busy,

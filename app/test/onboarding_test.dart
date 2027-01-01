@@ -119,7 +119,7 @@ void main() {
       // Forward to Step 3: Welcome / sources
       await tapText(tester, 'Next');
       expect(find.text('3/3'), findsOneWidget);
-      expect(find.text('Welcome to TUISkinDeck'), findsOneWidget);
+      expect(find.text('Welcome'), findsOneWidget);
       expect(find.text('Open ZIP'), findsOneWidget);
       expect(find.text('Open folder'), findsOneWidget);
       expect(find.text('From GitHub'), findsOneWidget);

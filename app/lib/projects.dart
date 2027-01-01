@@ -5,6 +5,7 @@ import 'dart:async' show unawaited;
 import 'dart:convert';
 import 'dart:math' as math;
 
+import 'app_name.dart';
 import 'project_thumbnail.dart';
 import 'mpc/lan_stub.dart' if (dart.library.io) 'mpc/lan_dialog.dart' as lan;
 import 'mpc/mpc_picker_stub.dart' if (dart.library.io) 'mpc/mpc_picker_dialog.dart' as mpc_picker;
@@ -18,6 +19,7 @@ import 'project_export_dialog.dart';
 import 'widgets/add_project_dialog.dart';
 import 'widgets/app_menu.dart';
 import 'widgets/onboarding_dialog.dart';
+import 'widgets/page_header.dart';
 import 'widgets/studio_chrome.dart';
 import 'widgets/studio_settings_dialog.dart';
 
@@ -53,9 +55,12 @@ bool get _iosFolderPicker =>
 
 /// Start a blank skin, import an existing one, or return to an earlier project.
 class ProjectsScreen extends ConsumerStatefulWidget {
-  const ProjectsScreen({super.key, this.embedded = false});
+  const ProjectsScreen({super.key, this.embedded = false, this.headerActions = const []});
 
   final bool embedded;
+
+  /// Actions of the application shell, shown after the page's own.
+  final List<Widget> headerActions;
 
   @override
   ConsumerState<ProjectsScreen> createState() => _ProjectsScreenState();
@@ -672,45 +677,27 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Padding(
-                padding: EdgeInsets.fromLTRB(hPad, narrow ? 16 : 20, hPad, narrow ? 12 : 16),
-                child: Row(
-                  children: [
-                    const Text(
-                      'Projects',
-                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+              PageHeader(
+                title: 'Skins',
+                chip: !loaded
+                    ? null
+                    : narrow
+                    ? '${projects.length}'
+                    : '${projects.length} ${projects.length == 1 ? 'project' : 'projects'}',
+                actions: [
+                  FilledButton.icon(
+                    onPressed: working ? null : _add,
+                    style: FilledButton.styleFrom(
+                      minimumSize: Size(0, narrow ? 36 : 32),
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
                     ),
-                    const SizedBox(width: 8),
-                    if (loaded)
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: colours.surfaceContainerHigh,
-                          borderRadius: BorderRadius.circular(999),
-                          border: Border.all(color: colours.outlineVariant),
-                        ),
-                        child: Text(
-                          '${projects.length}',
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w600,
-                            color: colours.onSurfaceVariant,
-                          ),
-                        ),
-                      ),
-                    const Spacer(),
-                    FilledButton.icon(
-                      onPressed: working ? null : _add,
-                      style: FilledButton.styleFrom(
-                        minimumSize: Size(0, narrow ? 36 : 32),
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
-                      ),
-                      icon: const Icon(Icons.add, size: 17),
-                      label: Text(narrow ? 'Add' : 'New / Import'),
-                    ),
-                  ],
-                ),
+                    icon: const Icon(Icons.add, size: 17),
+                    label: Text(narrow ? 'Add' : 'New / Import'),
+                  ),
+                  ...widget.headerActions,
+                ],
               ),
+              SizedBox(height: narrow ? 8 : 16),
               if (libraryState.working)
                 Padding(
                   padding: EdgeInsets.symmetric(horizontal: hPad),
@@ -805,7 +792,7 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
     return ScreenMenus(
       menus: [
         PlatformMenu(
-          label: 'TUISkinDeck',
+          label: appName,
           menus: [
             if (PlatformProvidedMenuItem.hasMenu(PlatformProvidedMenuItemType.about))
               const PlatformProvidedMenuItem(type: PlatformProvidedMenuItemType.about),

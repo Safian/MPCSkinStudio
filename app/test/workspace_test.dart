@@ -16,7 +16,7 @@ import 'document_test.dart' show FakeBridge, GpuBridge;
 import 'package:tuiskindeck/canvas.dart';
 
 void main() {
-  testWidgets('startup shows projects and opens the Add project menu', (tester) async {
+  testWidgets('startup shows devices, and Skins opens the Add project menu', (tester) async {
     FlutterSecureStorage.setMockInitialValues({});
     await tester.pumpWidget(
       ProviderScope(
@@ -25,10 +25,11 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('TUISkinDeck'), findsOneWidget);
-    expect(find.text('Projects'), findsOneWidget);
+    expect(find.text('TUISkinDeck'), findsNothing);
     expect(find.byTooltip('Dismiss'), findsNothing);
     await tester.tap(find.byTooltip('Close'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Skins').last);
     await tester.pumpAndSettle();
     await tester.runAsync(() async {
       await tester.tap(find.text('New / Import'));

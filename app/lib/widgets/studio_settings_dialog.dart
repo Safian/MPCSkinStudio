@@ -11,6 +11,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../ai_connection.dart';
+import '../app_name.dart';
 import '../diagnostic_log_dialog.dart';
 import '../document.dart';
 import '../github_accounts.dart';
@@ -28,7 +29,7 @@ import 'midi_cc_dialog.dart';
 import 'onboarding_dialog.dart';
 import 'studio_chrome.dart';
 
-const String _appVersionLabel = 'TUISkinDeck v$appVersion (build $appBuildNumber)';
+const String _appVersionLabel = '$appName v$appVersion (build $appBuildNumber)';
 
 enum _SettingsSection { general, ai, mpc, github }
 

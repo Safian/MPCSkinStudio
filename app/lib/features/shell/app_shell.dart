@@ -6,15 +6,13 @@ import 'dart:async';
 import 'package:flutter/foundation.dart'
     as platform
     show kIsWeb, defaultTargetPlatform, TargetPlatform;
-import 'package:flutter/services.dart' show LogicalKeyboardKey;
-import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey, SystemUiOverlayStyle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../agent_dictation.dart';
+import '../../app_name.dart';
 import '../../dashboard_screen.dart';
-import '../../github_accounts.dart' show savedGitHubRepoCount;
-import '../../github_picker_dialog.dart' show showAddGitHubRepoFlow;
 import '../../issue_report.dart';
 import '../../mpc/lan_stub.dart' if (dart.library.io) '../../mpc/lan_dialog.dart' as lan;
 import '../../mpc/mpc_picker_stub.dart'
@@ -24,31 +22,26 @@ import '../../mpc/mpc_remote_stub.dart'
     if (dart.library.io) '../../mpc/mpc_remote_projects.dart'
     as remote_mpc;
 import '../../platform/platform_info.dart';
-import '../../platform/project_share.dart';
-import '../../projects.dart';
 import '../../remote/mpc_file_browser_screen.dart';
 import '../../remote/remote_tools_screen.dart';
-import '../../state/project_library_cubit.dart';
-import '../../state/ui_effect_cubit.dart';
 import '../../studio_theme.dart';
 import '../../widgets/app_menu.dart';
 import '../../widgets/onboarding_dialog.dart';
+import '../../widgets/page_header.dart';
 import '../../widgets/studio_settings_dialog.dart';
-import '../../widgets/workspace_dialogs.dart' show StudioMark;
 import '../deck_agent/deck_agent_models.dart';
 import '../deck_agent/deck_agent_sheet.dart';
+import '../skin_studio/skin_studio.dart';
 import 'active_device_pill.dart';
+import 'shell_sidebar.dart';
+
+export 'shell_sidebar.dart' show ShellTab;
 
 bool get _iosFolderPicker =>
     !platform.kIsWeb && platform.defaultTargetPlatform == platform.TargetPlatform.iOS;
 
-/// Top-level workspaces in the unified MPC Companion Shell.
-enum ShellTab { devices, files, remote, skins }
-
-enum _RemoteSubTab { liveScreen, samples }
-
-/// Unified 4-workspace root shell for TUISkinDeck:
-/// Devices · Files · Remote · Skins.
+/// The root shell: Devices, Files, Samples and Screen for the active MPC, and
+/// Skins for Skin Studio. A sidebar on wide windows, bottom tabs on phones.
 class AppShell extends ConsumerStatefulWidget {
   const AppShell({super.key, this.initialTab = ShellTab.devices});
 
@@ -60,7 +53,6 @@ class AppShell extends ConsumerStatefulWidget {
 
 class _AppShellState extends ConsumerState<AppShell> {
   late ShellTab _tab;
-  _RemoteSubTab _remoteSubTab = _RemoteSubTab.liveScreen;
   final Set<ShellTab> _activatedTabs = <ShellTab>{};
 
   List<mpc_picker.MpcDeviceEntry> _devices = const [];
@@ -78,23 +70,11 @@ class _AppShellState extends ConsumerState<AppShell> {
     lan.lanStatus.addListener(_onLanChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      context.read<ProjectLibraryCubit>().refresh();
+      refreshSkins(context);
       unawaited(_openOnboarding(auto: true));
       unawaited(_syncDevices());
     });
-    _stopSharedProjects = listenForSharedProjects(
-      (name, bytes) async {
-        if (!mounted) return;
-        await context.read<ProjectLibraryCubit>().importSharedArchive(name, bytes);
-      },
-      onError: (failure) {
-        if (!mounted) return;
-        context.read<UiEffectCubit>().showError(
-          failure,
-          prefix: 'Could not import the shared skin:',
-        );
-      },
-    );
+    _stopSharedProjects = listenForSharedSkins(context);
   }
 
   @override
@@ -106,12 +86,7 @@ class _AppShellState extends ConsumerState<AppShell> {
   }
 
   void _registerDeckAgent() {
-    deckAgentRegistry.getActiveWorkspace = () {
-      if (_tab == ShellTab.remote && _remoteSubTab == _RemoteSubTab.samples) {
-        return 'samples';
-      }
-      return _tab.name;
-    };
+    deckAgentRegistry.getActiveWorkspace = () => _tab.name;
     deckAgentRegistry.getActiveEndpoint = () => _activeEndpoint;
     deckAgentRegistry.getActiveDeviceTitle = () => _activeTitle;
     deckAgentRegistry.getDevices = () => [
@@ -129,10 +104,10 @@ class _AppShellState extends ConsumerState<AppShell> {
           _switchToTab(ShellTab.devices);
         case 'files':
           _switchToTab(ShellTab.files);
-        case 'remote':
-          _switchToTab(ShellTab.remote);
+        case 'screen' || 'remote':
+          _switchToTab(ShellTab.screen);
         case 'samples':
-          _switchToTab(ShellTab.remote, openSamples: true);
+          _switchToTab(ShellTab.samples);
         case 'skins':
           _switchToTab(ShellTab.skins);
       }
@@ -223,12 +198,7 @@ class _AppShellState extends ConsumerState<AppShell> {
     });
   }
 
-  void _switchToTab(
-    ShellTab tab, {
-    String? endpoint,
-    String? title,
-    bool openSamples = false,
-  }) {
+  void _switchToTab(ShellTab tab, {String? endpoint, String? title}) {
     setState(() {
       _tab = tab;
       _activatedTabs.add(tab);
@@ -237,9 +207,6 @@ class _AppShellState extends ConsumerState<AppShell> {
         if (title != null) {
           _activeTitle = title;
         }
-      }
-      if (tab == ShellTab.remote) {
-        _remoteSubTab = openSamples ? _RemoteSubTab.samples : _RemoteSubTab.liveScreen;
       }
     });
   }
@@ -290,18 +257,14 @@ class _AppShellState extends ConsumerState<AppShell> {
             if (mounted) await _syncDevices();
           }
         : null;
-    final onAddGitHub = !platform.kIsWeb
-        ? () async {
-            await showAddGitHubRepoFlow(context);
-          }
-        : null;
+    final onAddGitHub = !platform.kIsWeb ? () => addSkinRepository(context) : null;
     return auto
         ? maybeShowOnboarding(
             context,
             onAddMpc: onAddMpc,
             onAddGitHub: onAddGitHub,
             savedMpcCount: mpc_picker.savedMpcCount,
-            savedGitHubCount: savedGitHubRepoCount,
+            savedGitHubCount: savedSkinRepositoryCount,
             showMpc: lan.lanAvailable,
             showGitHub: !platform.kIsWeb,
             showFolder: isDesktop || _iosFolderPicker,
@@ -311,445 +274,330 @@ class _AppShellState extends ConsumerState<AppShell> {
             onAddMpc: onAddMpc,
             onAddGitHub: onAddGitHub,
             savedMpcCount: mpc_picker.savedMpcCount,
-            savedGitHubCount: savedGitHubRepoCount,
+            savedGitHubCount: savedSkinRepositoryCount,
             showMpc: lan.lanAvailable,
             showGitHub: !platform.kIsWeb,
             showFolder: isDesktop || _iosFolderPicker,
           );
   }
 
-  String _tabTitle(ShellTab tab) => switch (tab) {
-    ShellTab.devices => 'Devices',
-    ShellTab.files => 'Files',
-    ShellTab.remote => 'Remote',
-    ShellTab.skins => 'Skins',
-  };
+  void _openAssistant({bool dictate = false}) =>
+      unawaited(showDeckAgentSheet(context, startDictation: dictate));
 
-  Widget _buildActiveDevicePill({required bool compact}) => ActiveDevicePill(
+  void _openSettings() => showStudioSettings(
+    context,
+    onOpenOnboarding: () => unawaited(_openOnboarding(auto: false)),
+  );
+
+  Widget _buildActiveDevicePill({bool compact = false, bool sidebar = false}) => ActiveDevicePill(
     activeEndpoint: _activeEndpoint,
     activeTitle: _activeTitle,
     devices: _devices,
     connecting: _connecting,
     compact: compact,
+    sidebar: sidebar,
     onSelectDevice: _onSelectDeviceFromPill,
     onDisconnectDevice: _onDisconnectDevice,
     onAddDevice: lan.lanAvailable ? _onAddMpc : null,
     onManageDevices: _tab == ShellTab.devices ? null : () => _switchToTab(ShellTab.devices),
   );
 
-  Widget _buildTabBody() {
+  /// On phones the page header carries what the sidebar holds on wide windows.
+  List<Widget> _phoneActions() => [
+    IconButton(
+      tooltip: 'Assistant — voice & AI commands',
+      onPressed: _openAssistant,
+      icon: Icon(Icons.auto_awesome, size: 20, color: context.studio.accent),
+    ),
+    if (supportsAgentDictation)
+      IconButton(
+        tooltip: 'Voice command',
+        onPressed: () => _openAssistant(dictate: true),
+        icon: const Icon(Icons.mic_none, size: 20),
+      ),
+    // The Devices page lists the MPCs itself.
+    if (lan.lanAvailable && _tab != ShellTab.devices) _buildActiveDevicePill(compact: true),
+    if (!isMacOs)
+      IconButton(
+        tooltip: 'Settings',
+        onPressed: _openSettings,
+        icon: const Icon(Icons.settings_outlined, size: 20),
+      ),
+  ];
+
+  Widget _buildTabBody(List<Widget> headerActions) {
     final endpoint = _activeEndpoint;
     return IndexedStack(
       index: _tab.index,
       children: [
-        // Tab 0: Devices
-        DashboardScreen(
-          embedded: true,
-          activeEndpoint: endpoint,
-          onSelectDevice: _setActiveDevice,
-          onOpenWorkspace: (tabIndex, {endpoint, title, openSamples}) {
-            if (tabIndex >= 0 && tabIndex < ShellTab.values.length) {
-              _switchToTab(
-                ShellTab.values[tabIndex],
-                endpoint: endpoint,
-                title: title,
-                openSamples: openSamples ?? false,
-              );
-            }
-          },
-        ),
-        // Tab 1: Files (lazy)
+        _buildDevicesPage(headerActions),
+        // Files and the later pages are built on the first visit.
         if (!_activatedTabs.contains(ShellTab.files))
           const SizedBox.shrink()
-        else if (endpoint != null)
-          MpcFileBrowserScreen(
-            key: ValueKey('files-$endpoint'),
-            endpoint: endpoint,
-            deviceTitle: _activeTitle,
-            embedded: true,
-            active: _tab == ShellTab.files,
-          )
         else
-          _NoMpcEmptyState(
-            icon: Icons.folder_outlined,
-            title: 'Connect an MPC to browse files',
-            subtitle:
-                'Browse drives, move loops and samples, upload folders, and edit files '
-                'with auto-save back to your MPC.',
-            onGoToDevices: () => _switchToTab(ShellTab.devices),
-            onAddMpc: lan.lanAvailable ? () => unawaited(_onAddMpc()) : null,
+          _page(
+            ShellTab.files,
+            headerActions,
+            endpoint != null
+                ? MpcFileBrowserScreen(
+                    key: ValueKey('files-$endpoint'),
+                    endpoint: endpoint,
+                    deviceTitle: _activeTitle,
+                    embedded: true,
+                    active: _tab == ShellTab.files,
+                  )
+                : _noMpc(
+                    icon: Icons.folder_outlined,
+                    title: 'Connect an MPC to browse files',
+                    subtitle:
+                        'Browse drives, move loops and samples, upload folders, and edit files '
+                        'with auto-save back to your MPC.',
+                  ),
           ),
-        // Tab 2: Remote (lazy)
-        if (!_activatedTabs.contains(ShellTab.remote))
+        if (!_activatedTabs.contains(ShellTab.samples))
           const SizedBox.shrink()
-        else if (endpoint != null)
-          _buildRemoteWorkspace(endpoint)
         else
-          _NoMpcEmptyState(
-            icon: Icons.touch_app_outlined,
-            title: 'Connect an MPC for Remote Control',
-            subtitle:
-                'Mirror and control your MPC touchscreen, capture screenshots & video, '
-                'or batch-process project samples.',
-            onGoToDevices: () => _switchToTab(ShellTab.devices),
-            onRemoteScreen: remote_mpc.remoteMpcSupported
-                ? () => unawaited(remote_mpc.showRemoteScreen(context))
-                : null,
-            onAddMpc: lan.lanAvailable ? () => unawaited(_onAddMpc()) : null,
+          _page(
+            ShellTab.samples,
+            headerActions,
+            endpoint != null
+                ? RemoteToolsScreen(
+                    key: ValueKey('samples-$endpoint'),
+                    initialEndpoint: endpoint,
+                    standalone: false,
+                    embedded: true,
+                  )
+                : _noMpc(
+                    icon: Icons.graphic_eq,
+                    title: 'Connect an MPC to work with samples',
+                    subtitle:
+                        'Browse project samples, normalize them, set BPM and root note, '
+                        'and export WAVs.',
+                  ),
           ),
-        // Tab 3: Skins (lazy)
+        if (!_activatedTabs.contains(ShellTab.screen))
+          const SizedBox.shrink()
+        else
+          _page(
+            ShellTab.screen,
+            headerActions,
+            endpoint == null
+                ? _noMpc(
+                    icon: Icons.touch_app_outlined,
+                    title: 'Connect an MPC to see its screen',
+                    subtitle:
+                        'Mirror and control your MPC touchscreen, and capture screenshots '
+                        'and video.',
+                    onRemoteScreen: remote_mpc.remoteMpcSupported
+                        ? () => unawaited(remote_mpc.showRemoteScreen(context))
+                        : null,
+                  )
+                // Only keep the live framebuffer stream active while visible.
+                : _tab == ShellTab.screen
+                ? _SafeLiveScreenView(
+                    key: ValueKey('live-$endpoint'),
+                    endpoint: endpoint,
+                    onGoToDevices: () => _switchToTab(ShellTab.devices),
+                  )
+                : const SizedBox.shrink(),
+          ),
         if (!_activatedTabs.contains(ShellTab.skins))
           const SizedBox.shrink()
         else
-          const ProjectsScreen(embedded: true),
+          skinStudioHome(headerActions: headerActions),
       ],
     );
   }
 
-  Widget _buildRemoteWorkspace(String endpoint) {
-    final showLiveScreen =
-        _tab == ShellTab.remote && _remoteSubTab == _RemoteSubTab.liveScreen;
+  Widget _buildDevicesPage(List<Widget> headerActions) => _page(
+    ShellTab.devices,
+    headerActions,
+    DashboardScreen(
+      embedded: true,
+      activeEndpoint: _activeEndpoint,
+      onSelectDevice: _setActiveDevice,
+      onOpenWorkspace: (index, {endpoint, title, openSamples}) {
+        final tab = switch (index) {
+          1 => ShellTab.files,
+          2 => openSamples == true ? ShellTab.samples : ShellTab.screen,
+          _ => ShellTab.skins,
+        };
+        _switchToTab(tab, endpoint: endpoint, title: title);
+      },
+    ),
+  );
 
-    return IndexedStack(
-      index: _remoteSubTab.index,
-      children: [
-        // Only keep live framebuffer stream active while visible.
-        if (showLiveScreen)
-          _SafeLiveScreenView(
-            key: ValueKey('live-$endpoint'),
-            endpoint: endpoint,
-            onGoToDevices: () => _switchToTab(ShellTab.devices),
-          )
-        else
-          const SizedBox.shrink(),
-        RemoteToolsScreen(
-          key: ValueKey('samples-$endpoint'),
-          initialEndpoint: endpoint,
-          standalone: false,
-          embedded: true,
+  Widget _page(ShellTab tab, List<Widget> headerActions, Widget body) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      PageHeader(title: tab.title, actions: headerActions),
+      Expanded(child: body),
+    ],
+  );
+
+  Widget _noMpc({
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    VoidCallback? onRemoteScreen,
+  }) => _NoMpcEmptyState(
+    icon: icon,
+    title: title,
+    subtitle: subtitle,
+    onGoToDevices: () => _switchToTab(ShellTab.devices),
+    onRemoteScreen: onRemoteScreen,
+    onAddMpc: lan.lanAvailable ? () => unawaited(_onAddMpc()) : null,
+  );
+
+  List<PlatformMenu> _menus(StudioAppearance? appearance) => [
+    PlatformMenu(
+      label: appName,
+      menus: [
+        if (PlatformProvidedMenuItem.hasMenu(PlatformProvidedMenuItemType.about))
+          const PlatformProvidedMenuItem(type: PlatformProvidedMenuItemType.about),
+        PlatformMenuItem(
+          label: 'Settings…',
+          shortcut: const SingleActivator(LogicalKeyboardKey.comma, meta: true),
+          onSelected: _openSettings,
+        ),
+        if (PlatformProvidedMenuItem.hasMenu(PlatformProvidedMenuItemType.quit))
+          const PlatformProvidedMenuItem(type: PlatformProvidedMenuItemType.quit),
+      ],
+    ),
+    PlatformMenu(
+      label: 'File',
+      menus: [
+        if (lan.lanAvailable)
+          PlatformMenuItem(
+            label: 'Add MPC Device…',
+            onSelected: _connecting ? null : () => unawaited(_onAddMpc()),
+          ),
+        for (final (tab, key) in const [
+          (ShellTab.devices, LogicalKeyboardKey.digit1),
+          (ShellTab.files, LogicalKeyboardKey.digit2),
+          (ShellTab.samples, LogicalKeyboardKey.digit3),
+          (ShellTab.screen, LogicalKeyboardKey.digit4),
+          (ShellTab.skins, LogicalKeyboardKey.digit5),
+        ])
+          PlatformMenuItem(
+            label: tab.title,
+            shortcut: SingleActivator(key, meta: true),
+            onSelected: () => _switchToTab(tab),
+          ),
+        PlatformMenuItem(
+          label: 'Assistant',
+          shortcut: const SingleActivator(LogicalKeyboardKey.keyK, meta: true),
+          onSelected: _openAssistant,
         ),
       ],
-    );
-  }
-
-  Widget _buildRemoteModeToggleIcon(StudioTokens tokens) {
-    final onSamples = _remoteSubTab == _RemoteSubTab.samples;
-    return IconButton(
-      tooltip: onSamples ? 'Switch to Live Screen' : 'Switch to Samples & Projects',
-      onPressed: () => setState(() {
-        _remoteSubTab =
-            onSamples ? _RemoteSubTab.liveScreen : _RemoteSubTab.samples;
-      }),
-      icon: Icon(
-        onSamples ? Icons.monitor_outlined : Icons.graphic_eq,
-        size: 20,
-        color: onSamples ? tokens.accent : null,
+    ),
+    if (appearance != null)
+      PlatformMenu(
+        label: 'View',
+        menus: [
+          PlatformMenuItem(
+            label: appearance.dark ? 'Switch to Light Mode' : 'Switch to Dark Mode',
+            onSelected: appearance.onToggle,
+          ),
+        ],
       ),
-    );
-  }
+    PlatformMenu(
+      label: 'Help',
+      menus: [
+        PlatformMenuItem(
+          label: 'Setup Guide',
+          onSelected: () => unawaited(_openOnboarding(auto: false)),
+        ),
+        PlatformMenuItem(
+          label: 'Report a Problem…',
+          onSelected: () => showIssueReporter(context),
+        ),
+      ],
+    ),
+  ];
 
   @override
   Widget build(BuildContext context) {
     final tokens = context.studio;
-    final colours = Theme.of(context).colorScheme;
-    final size = MediaQuery.sizeOf(context);
-    final width = size.width;
-    final compactHeight = size.height < 500;
-    final wide = width >= 720;
+    final width = MediaQuery.sizeOf(context).width;
 
     final Widget scaffold;
-    if (wide) {
+    if (width >= 720) {
       scaffold = Scaffold(
-        backgroundColor: colours.surfaceContainerLow,
+        backgroundColor: tokens.surface1,
         body: SafeArea(
           child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              NavigationRail(
-                backgroundColor: tokens.surface1,
-                minWidth: compactHeight ? 52 : 72,
-                selectedIndex: _tab.index,
-                labelType: compactHeight
-                    ? NavigationRailLabelType.none
-                    : NavigationRailLabelType.all,
-                onDestinationSelected: (index) => _switchToTab(ShellTab.values[index]),
-                leading: Padding(
-                  padding: EdgeInsets.only(top: compactHeight ? 4 : 8, bottom: compactHeight ? 4 : 12),
-                  child: Tooltip(
-                    message: 'TUISkinDeck',
-                    child: StudioMark(),
-                  ),
-                ),
-                destinations: const [
-                  NavigationRailDestination(
-                    icon: Icon(Icons.speaker_group_outlined),
-                    selectedIcon: Icon(Icons.speaker_group),
-                    label: Text('Devices'),
-                  ),
-                  NavigationRailDestination(
-                    icon: Icon(Icons.folder_outlined),
-                    selectedIcon: Icon(Icons.folder),
-                    label: Text('Files'),
-                  ),
-                  NavigationRailDestination(
-                    icon: Icon(Icons.touch_app_outlined),
-                    selectedIcon: Icon(Icons.touch_app),
-                    label: Text('Remote'),
-                  ),
-                  NavigationRailDestination(
-                    icon: Icon(Icons.palette_outlined),
-                    selectedIcon: Icon(Icons.palette),
-                    label: Text('Skins'),
-                  ),
-                ],
-                trailing: isMacOs ? null : Expanded(
-                  child: Align(
-                    alignment: Alignment.bottomCenter,
-                    child: Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          IconButton(
-                            tooltip: 'Setup guide',
-                            onPressed: () => unawaited(_openOnboarding(auto: false)),
-                            icon: const Icon(Icons.help_outline, size: 20),
-                          ),
-                          IconButton(
-                            tooltip: 'Report a problem',
-                            onPressed: () => showIssueReporter(context),
-                            icon: const Icon(Icons.bug_report_outlined, size: 20),
-                          ),
-                          IconButton(
-                            tooltip: 'Settings',
-                            onPressed: () => showStudioSettings(
-                              context,
-                              onOpenOnboarding: () => unawaited(_openOnboarding(auto: false)),
-                            ),
-                            icon: const Icon(Icons.settings_outlined, size: 20),
-                          ),
-                          const StudioThemeButton(),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
+              ShellSidebar(
+                width: width >= 900 ? 220 : 180,
+                selected: _tab,
+                onSelect: _switchToTab,
+                onAssistant: _openAssistant,
+                onDictate: supportsAgentDictation ? () => _openAssistant(dictate: true) : null,
+                switcher: lan.lanAvailable ? _buildActiveDevicePill(sidebar: true) : null,
+                utilities: isMacOs
+                    ? const []
+                    : [
+                        IconButton(
+                          tooltip: 'Setup guide',
+                          onPressed: () => unawaited(_openOnboarding(auto: false)),
+                          icon: const Icon(Icons.help_outline, size: 20),
+                        ),
+                        IconButton(
+                          tooltip: 'Report a problem',
+                          onPressed: () => showIssueReporter(context),
+                          icon: const Icon(Icons.bug_report_outlined, size: 20),
+                        ),
+                        IconButton(
+                          tooltip: 'Settings',
+                          onPressed: _openSettings,
+                          icon: const Icon(Icons.settings_outlined, size: 20),
+                        ),
+                        const StudioThemeButton(),
+                      ],
               ),
-              VerticalDivider(width: 1, thickness: 1, color: tokens.borderSubtle),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Container(
-                      height: compactHeight ? 40 : 52,
-                      padding: EdgeInsets.symmetric(horizontal: compactHeight ? 12 : 20),
-                      decoration: BoxDecoration(
-                        color: tokens.surface1,
-                        border: Border(bottom: BorderSide(color: tokens.borderSubtle)),
-                      ),
-                      child: Row(
-                        children: [
-                          Text(
-                            _tab == ShellTab.devices
-                                ? 'TUISkinDeck'
-                                : (_tab == ShellTab.remote &&
-                                        _remoteSubTab == _RemoteSubTab.samples
-                                    ? 'Samples & Projects'
-                                    : _tabTitle(_tab)),
-                            style: compactHeight ? tokens.title : tokens.heading,
-                          ),
-                          const Spacer(),
-                          if (_tab == ShellTab.remote && _activeEndpoint != null)
-                            _buildRemoteModeToggleIcon(tokens),
-                          IconButton(
-                            tooltip: 'Assistant — voice & AI commands',
-                            onPressed: () => unawaited(showDeckAgentSheet(context)),
-                            icon: Icon(Icons.auto_awesome, size: 20, color: tokens.accent),
-                          ),
-                          if (supportsAgentDictation)
-                            IconButton(
-                              tooltip: 'Voice command',
-                              onPressed: () =>
-                                  unawaited(showDeckAgentSheet(context, startDictation: true)),
-                              icon: const Icon(Icons.mic_none, size: 20),
-                            ),
-                          if (lan.lanAvailable) ...[
-                            const SizedBox(width: 4),
-                            _buildActiveDevicePill(compact: compactHeight),
-                          ],
-                        ],
-                      ),
-                    ),
-                    Expanded(child: _buildTabBody()),
-                  ],
-                ),
-              ),
+              Expanded(child: _buildTabBody(const [])),
             ],
           ),
         ),
       );
     } else {
-      scaffold = Scaffold(
-        backgroundColor: colours.surfaceContainerLow,
-        appBar: AppBar(
-          centerTitle: false,
-          titleSpacing: 14,
-          title: Row(
-            children: [
-              if (_tab == ShellTab.devices) ...[
-                StudioMark(),
-                const SizedBox(width: 8),
-              ],
-              Flexible(
-                child: Text(
-                  _tab == ShellTab.devices ? 'TUISkinDeck' : _tabTitle(_tab),
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
+      scaffold = AnnotatedRegion<SystemUiOverlayStyle>(
+        // There is no app bar to set the status bar's icon colour.
+        value: tokens.dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
+        child: Scaffold(
+          backgroundColor: tokens.surface1,
+          body: SafeArea(bottom: false, child: _buildTabBody(_phoneActions())),
+          bottomNavigationBar: NavigationBar(
+            selectedIndex: _tab.index,
+            onDestinationSelected: (index) => _switchToTab(ShellTab.values[index]),
+            destinations: [
+              for (final tab in ShellTab.values)
+                NavigationDestination(
+                  icon: Icon(tab.icon),
+                  selectedIcon: Icon(tab.selectedIcon),
+                  label: tab.title,
                 ),
-              ),
             ],
           ),
-          actions: [
-            if (_tab == ShellTab.remote && _activeEndpoint != null)
-              _buildRemoteModeToggleIcon(tokens),
-            IconButton(
-              tooltip: 'Assistant — voice & AI commands',
-              onPressed: () => unawaited(showDeckAgentSheet(context)),
-              icon: Icon(Icons.auto_awesome, size: 20, color: tokens.accent),
-            ),
-            if (supportsAgentDictation)
-              IconButton(
-                tooltip: 'Voice command',
-                onPressed: () => unawaited(showDeckAgentSheet(context, startDictation: true)),
-                icon: const Icon(Icons.mic_none, size: 20),
-              ),
-            if (lan.lanAvailable)
-              Padding(
-                padding: const EdgeInsets.only(right: 4),
-                child: _buildActiveDevicePill(compact: true),
-              ),
-            if (!isMacOs)
-            IconButton(
-              tooltip: 'Settings',
-              onPressed: () => showStudioSettings(
-                context,
-                onOpenOnboarding: () => unawaited(_openOnboarding(auto: false)),
-              ),
-              icon: const Icon(Icons.settings_outlined, size: 20),
-            ),
-            if (!isMacOs) const StudioThemeButton(),
-            const SizedBox(width: 4),
-          ],
-        ),
-        body: SafeArea(
-          top: false,
-          bottom: false,
-          child: _buildTabBody(),
-        ),
-        bottomNavigationBar: NavigationBar(
-          selectedIndex: _tab.index,
-          onDestinationSelected: (index) => _switchToTab(ShellTab.values[index]),
-          destinations: const [
-            NavigationDestination(
-              icon: Icon(Icons.speaker_group_outlined),
-              selectedIcon: Icon(Icons.speaker_group),
-              label: 'Devices',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.folder_outlined),
-              selectedIcon: Icon(Icons.folder),
-              label: 'Files',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.touch_app_outlined),
-              selectedIcon: Icon(Icons.touch_app),
-              label: 'Remote',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.palette_outlined),
-              selectedIcon: Icon(Icons.palette),
-              label: 'Skins',
-            ),
-          ],
         ),
       );
     }
 
-    if (!isMacOs) return scaffold;
-    final appearance = StudioAppearance.of(context);
+    if (!isMacOs) {
+      // macOS gets this shortcut from its menu.
+      return CallbackShortcuts(
+        bindings: {
+          const SingleActivator(LogicalKeyboardKey.keyK, control: true): _openAssistant,
+          const SingleActivator(LogicalKeyboardKey.keyK, meta: true): _openAssistant,
+        },
+        child: Focus(autofocus: true, child: scaffold),
+      );
+    }
     return ScreenMenus(
       base: true,
-      menus: [
-        PlatformMenu(
-          label: 'TUISkinDeck',
-          menus: [
-            if (PlatformProvidedMenuItem.hasMenu(PlatformProvidedMenuItemType.about))
-              const PlatformProvidedMenuItem(type: PlatformProvidedMenuItemType.about),
-            PlatformMenuItem(
-              label: 'Settings…',
-              shortcut: const SingleActivator(LogicalKeyboardKey.comma, meta: true),
-              onSelected: () => showStudioSettings(
-                context,
-                onOpenOnboarding: () => unawaited(_openOnboarding(auto: false)),
-              ),
-            ),
-            if (PlatformProvidedMenuItem.hasMenu(PlatformProvidedMenuItemType.quit))
-              const PlatformProvidedMenuItem(type: PlatformProvidedMenuItemType.quit),
-          ],
-        ),
-        PlatformMenu(
-          label: 'File',
-          menus: [
-            if (lan.lanAvailable)
-              PlatformMenuItem(
-                label: 'Add MPC Device…',
-                onSelected: _connecting ? null : () => unawaited(_onAddMpc()),
-              ),
-            PlatformMenuItem(
-              label: 'Devices',
-              shortcut: const SingleActivator(LogicalKeyboardKey.digit1, meta: true),
-              onSelected: () => _switchToTab(ShellTab.devices),
-            ),
-            PlatformMenuItem(
-              label: 'Files',
-              shortcut: const SingleActivator(LogicalKeyboardKey.digit2, meta: true),
-              onSelected: () => _switchToTab(ShellTab.files),
-            ),
-            PlatformMenuItem(
-              label: 'Remote',
-              shortcut: const SingleActivator(LogicalKeyboardKey.digit3, meta: true),
-              onSelected: () => _switchToTab(ShellTab.remote),
-            ),
-            PlatformMenuItem(
-              label: 'Skins',
-              shortcut: const SingleActivator(LogicalKeyboardKey.digit4, meta: true),
-              onSelected: () => _switchToTab(ShellTab.skins),
-            ),
-          ],
-        ),
-        if (appearance != null)
-          PlatformMenu(
-            label: 'View',
-            menus: [
-              PlatformMenuItem(
-                label: appearance.dark ? 'Switch to Light Mode' : 'Switch to Dark Mode',
-                onSelected: appearance.onToggle,
-              ),
-            ],
-          ),
-        PlatformMenu(
-          label: 'Help',
-          menus: [
-            PlatformMenuItem(
-              label: 'Setup Guide',
-              onSelected: () => unawaited(_openOnboarding(auto: false)),
-            ),
-            PlatformMenuItem(
-              label: 'Report a Problem…',
-              onSelected: () => showIssueReporter(context),
-            ),
-          ],
-        ),
-      ],
+      menus: _menus(StudioAppearance.of(context)),
       child: scaffold,
     );
   }

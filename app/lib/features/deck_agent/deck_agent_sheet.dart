@@ -275,8 +275,8 @@ class _DeckAgentPanelState extends State<_DeckAgentPanel> {
   String _workspaceLabel(String workspace) => switch (workspace) {
     'devices' => 'Devices',
     'files' => 'Files',
-    'remote' => 'Remote',
-    'samples' => 'Samples & Projects',
+    'screen' || 'remote' => 'Screen',
+    'samples' => 'Samples',
     'skins' => 'Skins',
     _ => workspace,
   };

@@ -562,7 +562,7 @@ class DeckAgentService {
       ..writeln('      "extension": "<optional extension for searchFiles>",')
       ..writeln('      "includeProjectData": true,')
       ..writeln('      "move": false,')
-      ..writeln('      "workspace": "devices" | "files" | "remote" | "samples" | "skins",')
+      ..writeln('      "workspace": "devices" | "files" | "samples" | "screen" | "skins",')
       ..writeln('      "normalizeDb": -1.0,')
       ..writeln('      "bpm": 124.0,')
       ..writeln('      "autoDetectBpm": false,')

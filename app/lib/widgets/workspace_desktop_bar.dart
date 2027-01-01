@@ -9,7 +9,7 @@ import '../document.dart';
 import '../state/document_providers.dart';
 import '../state/workspace_layout_cubit.dart';
 
-import 'workspace_dialogs.dart';
+
 import 'workspace_history_button.dart';
 import 'workspace_mpc_badge.dart';
 
@@ -106,17 +106,7 @@ class WorkspaceDesktopBar extends ConsumerWidget {
                   Icons.view_sidebar_outlined,
                   () => layoutCubit.setSidebarVisible(true),
                 ),
-              const SizedBox(width: 4),
-              const StudioMark(),
               const SizedBox(width: 8),
-              const Text(
-                'TUISkinDeck',
-                style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
-              ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                child: Icon(Icons.chevron_right, size: 16, color: colours.onSurfaceVariant),
-              ),
             ],
             Expanded(
               child: Text(

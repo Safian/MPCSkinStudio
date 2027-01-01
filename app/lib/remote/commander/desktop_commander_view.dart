@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
+import '../../app_name.dart';
 import '../../mpc/mpc_remote_models.dart';
 import '../../mpc/mpc_remote_stub.dart'
     if (dart.library.io) '../../mpc/mpc_remote_projects.dart'
@@ -256,7 +257,7 @@ class DesktopCommanderView extends StatelessWidget {
 
     return [
       PlatformMenu(
-        label: 'TUISkinDeck',
+        label: appName,
         menus: [
           if (PlatformProvidedMenuItem.hasMenu(PlatformProvidedMenuItemType.about))
             const PlatformProvidedMenuItem(type: PlatformProvidedMenuItemType.about),
