@@ -2,7 +2,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //
 // The MPC files of a scene: TUI.json, Q-Links.json and the names of the images a renderer has to provide.
+import '../skin_structure.dart' show fontHeightPerEm;
 import 'scene.dart';
+
+/// Value text size in canvas pixels (em).
+const valueTextSize = 18.0;
 
 String backgroundImage(int page) => 'background_${page + 1}.png';
 const needleImage = 'needle_64f.png';
@@ -107,7 +111,12 @@ List<Map<String, Object>> sceneEntries(Scene scene, SceneElement e) {
               'version': 1,
               'textStyle': {
                 'version': 1,
-                'font': {'version': 1, 'name': 'Titillium Web', 'style': 'Bold', 'height': 18.0},
+                'font': {
+                  'version': 1,
+                  'name': 'Titillium Web',
+                  'style': 'Bold',
+                  'height': (valueTextSize * fontHeightPerEm).roundToDouble(),
+                },
                 'colour': _hex(scene.role('accent', 0xffffaa3c)),
                 'justification': 'horizontallyCentred verticallyCentred',
                 'case': 'Original',
@@ -115,7 +124,7 @@ List<Map<String, Object>> sceneEntries(Scene scene, SceneElement e) {
               'handleName': 'Data',
               'type': 'Value',
             },
-            [x - 55, y + b.height / 2 - 6, 110, 22],
+            [x - 55, y + b.height / 2 - 9, 110, 28],
             parameter,
           ),
       ];

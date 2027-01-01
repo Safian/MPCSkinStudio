@@ -195,7 +195,7 @@ Future<ui.Image> composePreview(
             parameter.previewText,
             target.center.dx,
             target.center.dy,
-            18,
+            valueTextSize,
             ui.Color(scene.role('accent', 0xffffaa3c)),
           );
       }
