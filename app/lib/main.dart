@@ -522,12 +522,9 @@ class _WorkspaceState extends ConsumerState<Workspace> with WidgetsBindingObserv
     Widget icon(String text, IconData shape, VoidCallback? action) =>
         IconButton(tooltip: text, onPressed: action, icon: Icon(shape, size: 21));
     final play = shell.busy || !shell.hasProjection ? null : () => _play(doc);
-    final export = shell.busy || shell.source == null
-        ? null
-        : () => showProjectExportDialog(context, doc);
+
     final menu = WorkspaceMenu(
-      phone: phone,
-      export: export,
+      onToggleFullscreen: _layout.toggleFocus,
       onOpen: ({genericMode = false}) =>
           _fileActions.openSkinFolder(context, doc, genericMode: genericMode),
       onExport: ({native = false}) => _fileActions.exportSkin(context, doc, native: native),
@@ -538,7 +535,7 @@ class _WorkspaceState extends ConsumerState<Workspace> with WidgetsBindingObserv
       onConfirmArchiveOpen: () => _fileActions.confirmArchiveOpen(context, doc),
       onStartXlFilterTouch: () => _fileActions.startXlFilterTouch(context, doc),
     );
-    void report() => showIssueReporter(context);
+
     void inspect() {
       if (!mounted) return;
       _layout.openInspector(tablet: tablet);
@@ -622,7 +619,6 @@ class _WorkspaceState extends ConsumerState<Workspace> with WidgetsBindingObserv
               viewOptions: viewOptions,
               syncControls: syncControls,
               onOpenDrawer: () => _scaffoldKey.currentState?.openDrawer(),
-              onReport: report,
               agent: phoneAgent,
               toolbar: IconButtonTheme(
                 data: IconButtonThemeData(
@@ -676,10 +672,12 @@ class _WorkspaceState extends ConsumerState<Workspace> with WidgetsBindingObserv
             compactActions: compactActions,
             onCloseEditor: closeEditor,
             onSave: () => _fileActions.saveProjectChanges(context, doc),
+            onPoint: () => aiConnection.value != null || appleAgentSelected.value
+                ? _openAgent()
+                : unawaited(showStudioSettings(context, initialTab: SettingsTab.assistant)),
+            onAdjust: _minimizeAgent,
             onPlay: () => _play(doc),
-            onToggleFullscreen: _layout.toggleFocus,
             onExport: () => showProjectExportDialog(context, doc),
-            onReport: report,
             syncControls: syncControls,
             menu: menu,
           ),
@@ -805,8 +803,7 @@ class _WorkspaceState extends ConsumerState<Workspace> with WidgetsBindingObserv
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('TUISKINDECK', style: tokens.sectionHeader),
-                  const SizedBox(height: 4),
+
                   Text(
                     projectName,
                     maxLines: 1,
@@ -818,7 +815,7 @@ class _WorkspaceState extends ConsumerState<Workspace> with WidgetsBindingObserv
             ),
             ListTile(
               leading: Icon(Icons.arrow_back, color: tokens.textPrimary),
-              title: Text('Back to Projects', style: tokens.bodyStrong),
+              title: Text('Back to Skins', style: tokens.bodyStrong),
               enabled: !busy,
               onTap: () => closeAndRun(onCloseEditor),
             ),
@@ -857,11 +854,6 @@ class _WorkspaceState extends ConsumerState<Workspace> with WidgetsBindingObserv
               leading: Icon(Icons.settings_outlined, color: tokens.textSecondary),
               title: Text('Settings…', style: tokens.body),
               onTap: () => closeAndRun(() => showStudioSettings(context)),
-            ),
-            ListTile(
-              leading: Icon(Icons.bug_report_outlined, color: tokens.textSecondary),
-              title: Text('Report a problem…', style: tokens.body),
-              onTap: () => closeAndRun(() => showIssueReporter(context)),
             ),
           ],
         ),
