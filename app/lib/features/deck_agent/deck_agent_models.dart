@@ -23,6 +23,7 @@ enum DeckActionKind {
   downloadToLocal,
   transferBetweenDevices,
   processWav,
+  separateStems,
 }
 
 extension DeckActionKindX on DeckActionKind {
@@ -41,7 +42,8 @@ extension DeckActionKindX on DeckActionKind {
     DeckActionKind.uploadToMpc ||
     DeckActionKind.downloadToLocal ||
     DeckActionKind.transferBetweenDevices ||
-    DeckActionKind.processWav => true,
+    DeckActionKind.processWav ||
+    DeckActionKind.separateStems => true,
   };
 
   bool get isDestructive => this == DeckActionKind.deleteFiles;
@@ -62,6 +64,7 @@ extension DeckActionKindX on DeckActionKind {
     DeckActionKind.downloadToLocal => 'Download to device',
     DeckActionKind.transferBetweenDevices => 'Transfer between MPCs',
     DeckActionKind.processWav => 'Process WAV',
+    DeckActionKind.separateStems => 'Separate Stems',
   };
 
   static DeckActionKind? fromWire(String? raw) {
@@ -94,6 +97,8 @@ class DeckActionStep {
     this.rootNote,
     this.autoDetectKey = false,
     this.reverse = false,
+    this.stems = const [],
+    this.createSubfolder = true,
   });
 
   final DeckActionKind kind;
@@ -114,6 +119,8 @@ class DeckActionStep {
   final String? rootNote;
   final bool autoDetectKey;
   final bool reverse;
+  final List<String> stems;
+  final bool createSubfolder;
 
   bool get requiresConfirmation => kind.isMutating;
 }

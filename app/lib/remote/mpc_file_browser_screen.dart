@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
 import '../features/deck_agent/deck_agent_models.dart';
+import '../features/stems/stem_separation_dialog.dart';
 import '../mpc/mpc_remote_models.dart';
 import '../platform/platform_info.dart';
 import '../state/ui_effect_cubit.dart';
@@ -165,6 +166,22 @@ class _MpcFileBrowserScreenState extends State<MpcFileBrowserScreen>
       samples: samples,
     );
     return result != null && result.succeeded > 0;
+  }
+
+  @override
+  Future<bool> openStemSeparationDialog(
+    String? endpoint,
+    MpcFileEntry entry, {
+    required bool isLocal,
+  }) async {
+    if (!mounted) return false;
+    final result = await showStemSeparationDialog(
+      context,
+      endpoint: endpoint,
+      entry: entry,
+      isLocal: isLocal,
+    );
+    return result != null && result.stemPaths.isNotEmpty;
   }
 
   // -- Recursive Search Dialog -----------------------------------------------

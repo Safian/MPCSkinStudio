@@ -766,6 +766,9 @@ class _DeckAgentPanelState extends State<_DeckAgentPanel> {
     if (step.reverse) {
       parts.add('reverse');
     }
+    if (step.stems.isNotEmpty) {
+      parts.add('stems: ${step.stems.join(', ')}');
+    }
     return parts.isEmpty ? null : parts.join(' ');
   }
 
@@ -950,5 +953,6 @@ class _DeckAgentPanelState extends State<_DeckAgentPanel> {
     DeckActionKind.downloadToLocal => Icons.download_outlined,
     DeckActionKind.transferBetweenDevices => Icons.swap_horiz,
     DeckActionKind.processWav => Icons.tune,
+    DeckActionKind.separateStems => Icons.graphic_eq,
   };
 }

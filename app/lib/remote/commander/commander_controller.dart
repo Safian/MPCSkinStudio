@@ -135,6 +135,12 @@ abstract class CommanderPrompts {
     String folderLabel,
     List<MpcFileEntry> wavEntries,
   );
+
+  Future<bool> openStemSeparationDialog(
+    String? endpoint,
+    MpcFileEntry entry, {
+    required bool isLocal,
+  });
 }
 
 class CommanderController extends ChangeNotifier {
@@ -1052,6 +1058,22 @@ class CommanderController extends ChangeNotifier {
     final folderLabel = base.isNotEmpty && base != '/' ? base : (deviceTitle ?? 'MPC');
     final modified = await prompts.openWavProcessDialog(endpoint, folderLabel, wavs);
     if (modified && !_disposed) {
+      await refresh(pane);
+    }
+  }
+
+  Future<void> separateStemsEntry(CommanderPane pane, MpcFileEntry entry) async {
+    if (transferring) return;
+    if (entry.isDirectory || !isMpcAudioFile(entry.name)) {
+      say('Select an audio file to separate stems.');
+      return;
+    }
+    final created = await prompts.openStemSeparationDialog(
+      pane.isMpc ? endpoint : null,
+      entry,
+      isLocal: !pane.isMpc,
+    );
+    if (created && !_disposed) {
       await refresh(pane);
     }
   }

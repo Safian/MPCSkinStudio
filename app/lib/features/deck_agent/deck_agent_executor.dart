@@ -8,6 +8,8 @@ import '../../mpc/mpc_remote_stub.dart'
     if (dart.library.io) '../../mpc/mpc_remote_projects.dart'
     as remote_mpc;
 import '../../remote/commander/commander_controller.dart';
+import '../../remote/mpc_edit_sessions.dart' show isMpcAudioFile;
+import '../stems/stem_separator.dart';
 import 'deck_agent_models.dart';
 import 'deck_cross_transfer_stub.dart'
     if (dart.library.io) 'deck_cross_transfer_io.dart'
@@ -312,7 +314,49 @@ class DeckAgentExecutor {
           if (progress.failed > 0) '${progress.failed} failed',
         ];
         return 'Processed WAVs (${summaryParts.join(', ')}).';
+
+      case DeckActionKind.separateStems:
+        final endpoint = _requireEndpoint(step.endpoint);
+        if (step.sourcePaths.isEmpty) {
+          throw const CoreError('Missing audio file path for stem separation.');
+        }
+        final resolved = await _resolveMpcEntries(endpoint, [step.sourcePaths.first]);
+        final entry = resolved.first;
+        if (entry.isDirectory || !isMpcAudioFile(entry.name)) {
+          throw CoreError('Not an audio file: ${entry.name}');
+        }
+        final selectedStems = _parseStemTracks(step.stems);
+        final result = await separateMpcAudioToStems(
+          endpoint: endpoint,
+          entry: entry,
+          selectedStems: selectedStems,
+          createSubfolder: step.createSubfolder,
+          onProgress: (status, _) => onStatus?.call(status),
+          cancelToken: BatchCancelToken(),
+        );
+        await _refreshMpcIfMatching(endpoint);
+        final names = [for (final t in result.stemPaths.keys) t.name];
+        return 'Separated ${result.stemPaths.length} stem(s) (${names.join(', ')}) '
+            'into ${result.destinationDir}.';
     }
+  }
+
+  Set<StemTrack> _parseStemTracks(List<String> raw) {
+    if (raw.isEmpty) return StemTrack.values.toSet();
+    final tracks = <StemTrack>{};
+    for (final item in raw) {
+      switch (item.trim().toLowerCase()) {
+        case 'vocals' || 'vocal' || 'voice' || 'ének' || 'enek':
+          tracks.add(StemTrack.vocals);
+        case 'drums' || 'drum' || 'dob' || 'dobok':
+          tracks.add(StemTrack.drums);
+        case 'bass' || 'basszus':
+          tracks.add(StemTrack.bass);
+        case 'other' || 'music' || 'melody' || 'egyéb' || 'egyeb':
+          tracks.add(StemTrack.other);
+      }
+    }
+    return tracks.isEmpty ? StemTrack.values.toSet() : tracks;
   }
 
   CommanderController? _activeCommander() {

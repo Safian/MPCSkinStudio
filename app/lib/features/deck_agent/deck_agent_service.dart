@@ -395,6 +395,10 @@ class DeckAgentService {
         for (final p in (rawStep['sourcePaths'] as List? ?? const []))
           if (p is String && p.trim().isNotEmpty) p.trim(),
       ];
+      final stems = <String>[
+        for (final s in (rawStep['stems'] as List? ?? const []))
+          if (s is String && s.trim().isNotEmpty) s.trim().toLowerCase(),
+      ];
       final summary = _nonEmpty(rawStep['summary']) ?? kind.label;
 
       steps.add(
@@ -423,6 +427,10 @@ class DeckAgentService {
               ? rawStep['autoDetectKey'] as bool
               : false,
           reverse: rawStep['reverse'] is bool ? rawStep['reverse'] as bool : false,
+          stems: stems,
+          createSubfolder: rawStep['createSubfolder'] is bool
+              ? rawStep['createSubfolder'] as bool
+              : true,
         ),
       );
     }
@@ -472,6 +480,14 @@ class DeckAgentService {
       ..writeln('  * "mérd meg a BPM-et és a hangnemet és írd bele" -> '
           'kind: "process_wav", autoDetectBpm: true, autoDetectKey: true')
       ..writeln('  * "fordítsd meg ezt a WAV-ot" -> kind: "process_wav", reverse: true')
+      ..writeln('- Stem separation (`separate_stems`) splits an audio file (`.wav`, `.mp3`, `.flac`, '
+          '`.m4a`, `.aif`, `.aiff`) on the MPC into isolated stems (`vocals`, `drums`, `bass`, '
+          '`other`) and uploads them back to the MPC (into a `<Name>_Stems` subfolder when '
+          '`createSubfolder: true`). Leave `stems` empty to extract all 4 stems. Examples:')
+      ..writeln('  * "bontsd szét stemekre a Beat.wav-ot" -> '
+          'kind: "separate_stems", sourcePaths: [".../Beat.wav"], stems: [], createSubfolder: true')
+      ..writeln('  * "extract drums and vocals from Track.wav" -> '
+          'kind: "separate_stems", sourcePaths: [".../Track.wav"], stems: ["drums", "vocals"]')
       ..writeln()
       ..writeln('STRICT SAFETY & ACCURACY RULES:')
       ..writeln('- NEVER invent or guess file paths that were not present in the context snapshot '
@@ -508,7 +524,7 @@ class DeckAgentService {
       ..writeln('      "kind": "openFolder" | "searchFiles" | "playPreview" | '
           '"switchWorkspace" | "switchDevice" | "refresh" | "createFolder" | "moveFiles" | '
           '"copyFiles" | "renameFile" | "deleteFiles" | "uploadToMpc" | "downloadToLocal" | '
-          '"transferBetweenDevices" | "process_wav",')
+          '"transferBetweenDevices" | "process_wav" | "separate_stems",')
       ..writeln('      "summary": "<1-line human-readable description>",')
       ..writeln('      "endpoint": "<optional MPC endpoint>",')
       ..writeln('      "targetEndpoint": "<target MPC endpoint for transferBetweenDevices>",')
@@ -525,7 +541,9 @@ class DeckAgentService {
       ..writeln('      "autoDetectBpm": false,')
       ..writeln('      "rootNote": "F# minor",')
       ..writeln('      "autoDetectKey": false,')
-      ..writeln('      "reverse": false')
+      ..writeln('      "reverse": false,')
+      ..writeln('      "stems": ["vocals", "drums", "bass", "other"],')
+      ..writeln('      "createSubfolder": true')
       ..writeln('    }')
       ..writeln('  ]')
       ..writeln('}');

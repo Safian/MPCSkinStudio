@@ -1446,7 +1446,7 @@ class _MobileFileBrowserViewState extends State<MobileFileBrowserView> {
               ),
             ),
             const Divider(height: 1),
-            if (audio)
+            if (audio) ...[
               ListTile(
                 leading: const Icon(Icons.play_arrow_outlined),
                 title: const Text('Preview'),
@@ -1455,6 +1455,18 @@ class _MobileFileBrowserViewState extends State<MobileFileBrowserView> {
                   unawaited(c.previewEntry(entry, fromMpc: pane.isMpc));
                 },
               ),
+              ListTile(
+                leading: Icon(Icons.graphic_eq, color: tokens.accent),
+                title: Text(
+                  'Separate Stems (Vocals / Drums / Bass / Other)',
+                  style: tokens.bodyStrong.copyWith(color: tokens.accent),
+                ),
+                onTap: () {
+                  Navigator.pop(sheetCtx);
+                  unawaited(c.separateStemsEntry(pane, entry));
+                },
+              ),
+            ],
             if (pane.isMpc) ...[
               if (isWavEntry(entry))
                 ListTile(

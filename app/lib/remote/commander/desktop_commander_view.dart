@@ -283,6 +283,12 @@ class DesktopCommanderView extends StatelessWidget {
                     ? () => unawaited(controller.processWavEntries(pane, selected))
                     : null,
               ),
+              PlatformMenuItem(
+                label: 'Separate Stems (Vocals / Drums / Bass / Other)…',
+                onSelected: singleAudio && !busy
+                    ? () => unawaited(controller.separateStemsEntry(pane, selected.first))
+                    : null,
+              ),
             ],
           ),
           PlatformMenuItemGroup(
@@ -1010,6 +1016,18 @@ class DesktopCommanderView extends StatelessWidget {
             ],
           ),
         ),
+      if (!entry.isDirectory && isMpcAudioFile(entry.name))
+        const PopupMenuItem(
+          value: 'separate_stems',
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.graphic_eq, size: 17),
+              SizedBox(width: 8),
+              Text('Separate Stems (Vocals / Drums / Bass / Other)…'),
+            ],
+          ),
+        ),
       if (pane.isMpc && !entry.isDirectory) ...[
         const PopupMenuItem(value: 'edit', child: Text('Edit (auto-save to MPC)')),
         const PopupMenuItem(value: 'openwith', child: Text('Open With…')),
@@ -1041,6 +1059,8 @@ class DesktopCommanderView extends StatelessWidget {
             ? pane.selectedEntries
             : [entry];
         unawaited(controller.processWavEntries(pane, targets));
+      case 'separate_stems':
+        unawaited(controller.separateStemsEntry(pane, entry));
       case 'edit':
         unawaited(controller.editEntry(entry));
       case 'openwith':
@@ -1136,6 +1156,18 @@ class DesktopCommanderView extends StatelessWidget {
                         ],
                       ),
                     ),
+                  if (singleAudio)
+                    const PopupMenuItem(
+                      value: 'separate_stems',
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.graphic_eq, size: 17),
+                          SizedBox(width: 8),
+                          Text('Separate Stems (Vocals / Drums / Bass / Other)…'),
+                        ],
+                      ),
+                    ),
                   if (selected.isNotEmpty) ...[
                     if (pane.isMpc) const PopupMenuItem(value: 'copy', child: Text('Copy to… (F5)')),
                     if (pane.isMpc) const PopupMenuItem(value: 'move', child: Text('Move to…')),
@@ -1167,6 +1199,10 @@ class DesktopCommanderView extends StatelessWidget {
                       if (selected.length == 1) unawaited(controller.editEntry(selected.first));
                     case 'process_wav':
                       unawaited(controller.processWavEntries(pane, selected));
+                    case 'separate_stems':
+                      if (singleAudio) {
+                        unawaited(controller.separateStemsEntry(pane, selected.first));
+                      }
                     case 'copy':
                       unawaited(controller.moveOrCopyWithPicker(pane, selected, move: false));
                     case 'move':
