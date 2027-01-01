@@ -7,7 +7,7 @@ import 'dart:math' as math;
 
 import 'app_name.dart';
 import 'features/skin_studio/new_skin_screen.dart';
-
+import 'features/skin_studio/open_scene.dart';
 import 'last_skin.dart';
 import 'project_thumbnail.dart';
 import 'mpc/lan_stub.dart' if (dart.library.io) 'mpc/lan_dialog.dart' as lan;
@@ -60,7 +60,21 @@ Future<bool> openSkinRecord(BuildContext context, WidgetRef ref, Json record) as
   final project = {...record};
   final incoming = project.remove('mpcIncoming');
   final link = project.remove('mpcLink');
-
+  // A skin made from a scene opens in the scene editor. An incoming MPC copy goes to the classic one.
+  if (incoming == null) {
+    var shown = false;
+    try {
+      shown = await openSceneProject(context, project);
+    } catch (e) {
+      if (!library.isClosed) library.setError('Could not open the scene of this skin. $e');
+    }
+    if (!context.mounted) return false;
+    if (shown) {
+      await rememberSkin(project);
+      if (!library.isClosed) await library.refresh();
+      return true;
+    }
+  }
   final opened = await library.runGuarded(
     'open this skin',
     () async {
