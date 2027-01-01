@@ -117,6 +117,7 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--root", default=str(Path(__file__).resolve().parent.parent))
     ap.add_argument("--self", dest="own", help="OWNER/REPO that DIR is published as")
+    ap.add_argument("--pending-tag", help="release tag of --self being prepared; its download and tag links do not exist yet")
     ap.add_argument("--private", action="append", default=[], help="OWNER/REPO that must not be linked")
     ap.add_argument("--exclude", action="append", default=[], help="tracked paths to leave out")
     ap.add_argument("--extra", action="append", default=[], type=Path, help="further file to check")
@@ -136,6 +137,8 @@ def main(argv: list[str] | None = None) -> int:
         private = next((r for r in args.private if re.search(rf"github(?:usercontent)?\.com[/:]{re.escape(r)}(?![\w-])", url)), None)
         if private:
             failures.extend(f"{place}: {url} (private repository)" for place in places)
+        elif args.pending_tag and re.match(rf"https://github\.com/{re.escape(args.own or str())}/releases/(?:download/{re.escape(args.pending_tag)}/|tag/{re.escape(args.pending_tag)}$)", url):
+            continue
         elif own and (match := own.match(url)):
             if reason := check_self(root, match.group(1), match.group(2) or ""):
                 failures.append(f"{where}: {url} ({reason})")

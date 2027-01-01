@@ -13,29 +13,29 @@
 ## 2. P0 — Kritikus mobil UI/UX hibák (azonnal javítandó)
 
 ### 2.1. Keresőmező kiscrollozódik a képernyőről (`CataloguePanel`)
-- **Helye:** [app/lib/catalogue_panel.dart](file:///Users/szabi/Documents/Projects/Safian/Akai/TUISkinDeck/app/lib/catalogue_panel.dart#L262-L390)
+- **Helye:** [app/lib/catalogue_panel.dart](../app/lib/catalogue_panel.dart#L262-L390)
 - **Jelenség:** A `Search elements` `TextField` közvetlenül a `ListView.builder` legelső elemeként (`rows[0]`) van berakva. Amint a felhasználó lefelé görget az elemek között, a keresőmező eltűnik a képernyő tetején.
-- **Megoldás:** A keresősávot (`TextField`) fixen rögzíteni kell a `Column` tetején a `ListView.builder` fölé (ahogy a [component_library.dart](file:///Users/szabi/Documents/Projects/Safian/Akai/TUISkinDeck/app/lib/component_library.dart#L207) és a [layers_list.dart](file:///Users/szabi/Documents/Projects/Safian/Akai/TUISkinDeck/app/lib/navigator/layers_list.dart#L320) már csinálja), az `Expanded` pedig csak a listát tekerje.
+- **Megoldás:** A keresősávot (`TextField`) fixen rögzíteni kell a `Column` tetején a `ListView.builder` fölé (ahogy a [component_library.dart](../app/lib/component_library.dart#L207) és a [layers_list.dart](../app/lib/navigator/layers_list.dart#L320) már csinálja), az `Expanded` pedig csak a listát tekerje.
 
 ### 2.2. Natív `DraggableScrollableSheet` figyelmen kívül hagyja a belső `ScrollController`-t (`MobilePanels`)
-- **Helye:** [app/lib/mobile_panels.dart](file:///Users/szabi/Documents/Projects/Safian/Akai/TUISkinDeck/app/lib/mobile_panels.dart#L150-L156)
+- **Helye:** [app/lib/mobile_panels.dart](../app/lib/mobile_panels.dart#L150-L156)
 - **Jelenség:** A `DraggableScrollableSheet` `builder: (_, _) => ...` eldobja a saját `scrollController`-ét, miközben az `Inspector` (`SingleChildScrollView`) és a `NavigatorPanel` saját külön belső görgetőt használ. Emiatt lefelé görgetéskor a belső tartalom és maga a bottom sheet egymással versenyez (akadozik a húzás / lecsúszik a sheet).
 - **Megoldás:** A `DraggableScrollableSheet` `scrollController`-ét át kell adni a belső `SingleChildScrollView` / `ListView` számára (pl. opcionális `ScrollController? scrollController` paraméterrel az `Inspector` és `NavigatorPanel` widgetekben), hogy a Flutter natív sheet-fizikája egységesen kezelje a görgetést és a lehúzást.
 
 ### 2.3. `openPlaceSheet` natív sheet görgetés ütközés (`main.dart` / `PlacePanel`)
-- **Helye:** [app/lib/main.dart](file:///Users/szabi/Documents/Projects/Safian/Akai/TUISkinDeck/app/lib/main.dart#L543-L559) és [app/lib/place_panel.dart](file:///Users/szabi/Documents/Projects/Safian/Akai/TUISkinDeck/app/lib/place_panel.dart#L397)
+- **Helye:** [app/lib/main.dart](../app/lib/main.dart#L543-L559) és [app/lib/place_panel.dart](../app/lib/place_panel.dart#L397)
 - **Jelenség:** A `PlacePanel` egy `SingleChildScrollView`, amely egy korlátlan magasságú `showModalBottomSheet`-ben nyílik meg, `DraggableScrollableSheet` és `showDragHandle: true` nélkül. Lefelé húzva/tekerve az egész sheet csúszik le, és billentyűzetnyitáskor szűk a hely.
 - **Megoldás:** Egységesíteni a `MobilePanels`-hez: `showDragHandle: true`, `DraggableScrollableSheet`, és a `scrollController` átadása a `PlacePanel`-nek.
 
 ### 2.4. `StudioModal` világos módú iOS státuszsáv-hiba (`useSafeArea` + fekete sáv)
-- **Helye:** [app/lib/widgets/studio_chrome.dart](file:///Users/szabi/Documents/Projects/Safian/Akai/TUISkinDeck/app/lib/widgets/studio_chrome.dart#L267-L273) és a 99 `showDialog(...)` hívás (`useSafeArea: true` alapértelmezéssel).
+- **Helye:** [app/lib/widgets/studio_chrome.dart](../app/lib/widgets/studio_chrome.dart#L267-L273) és a 99 `showDialog(...)` hívás (`useSafeArea: true` alapértelmezéssel).
 - **Jelenség:** Mobilon (`narrow < 600`) a `StudioModal` `Dialog.fullscreen`-t használ `SafeArea`-val, de a mögötte lévő `showDialog` alapértelmezetten `useSafeArea: true`-val fut — emiatt világos módban a képernyő legfelső (notch/Dynamic Island) sávja fekete marad, miközben az iOS óra/ikonok is feketék rajta (olvashatatlan felső sáv).
 - **Megoldás:** A `StudioModal`-t nyitó modal-helperben (vagy `StudioModal`-ban `Scaffold` / teljes hátterű `ColoredBox` + `useSafeArea: false` a `showDialog`-nál, és belső `SafeArea(bottom: false)`/`MediaQuery.padding.top` kezeléssel) biztosítani kell, hogy a teljes képernyő háttere `tokens.surface1` legyen a státuszsáv alatt is.
 
 ### 2.5. Két maradék nem-natív mobil alsó panel (`WorkspaceAgentDock` & `Diagnostics`)
 - **Helye:**
-  - [app/lib/widgets/workspace_agent_dock.dart](file:///Users/szabi/Documents/Projects/Safian/Akai/TUISkinDeck/app/lib/widgets/workspace_agent_dock.dart#L112-L152) (`AnimatedPositioned` alulról felúszó AI chat)
-  - [app/lib/main.dart](file:///Users/szabi/Documents/Projects/Safian/Akai/TUISkinDeck/app/lib/main.dart#L738-L746) (`Diagnostics` fix `Positioned(bottom: 0)` sáv, ami mobilon rálóg az alsó Tool Islandre)
+  - [app/lib/widgets/workspace_agent_dock.dart](../app/lib/widgets/workspace_agent_dock.dart#L112-L152) (`AnimatedPositioned` alulról felúszó AI chat)
+  - [app/lib/main.dart](../app/lib/main.dart#L738-L746) (`Diagnostics` fix `Positioned(bottom: 0)` sáv, ami mobilon rálóg az alsó Tool Islandre)
 - **Megoldás:** Mobilon mindkettőt natív `showModalBottomSheet`-be érdemes tenni (vagy a `Diagnostics` panelt legalább `bottom: phone ? 68 : 0`-ra emelni).
 
 ---
@@ -62,13 +62,13 @@ Bár 17 fő dialógus már `StudioModal`-ra került, **44** régi Material `Aler
 
 ### 3.3. Vegyes magyar szövegek az angol felületben
 Néhány helyen még magyar UI felirat maradt az angol appban:
-- [app/lib/inspector_panel.dart:459](file:///Users/szabi/Documents/Projects/Safian/Akai/TUISkinDeck/app/lib/inspector_panel.dart#L459): `'Lista elrejtése'` / `'Lista elemek megjelenítése'`
-- [app/lib/canvas.dart:518](file:///Users/szabi/Documents/Projects/Safian/Akai/TUISkinDeck/app/lib/canvas.dart#L518): `'Lista elemek megjelenítése'`
-- [app/lib/choice_lists.dart:162,197](file:///Users/szabi/Documents/Projects/Safian/Akai/TUISkinDeck/app/lib/choice_lists.dart#L162): `'Új lista'`
+- [app/lib/inspector_panel.dart:459](../app/lib/inspector_panel.dart#L459): `'Lista elrejtése'` / `'Lista elemek megjelenítése'`
+- [app/lib/canvas.dart:518](../app/lib/canvas.dart#L518): `'Lista elemek megjelenítése'`
+- [app/lib/choice_lists.dart:162,197](../app/lib/choice_lists.dart#L162): `'Új lista'`
 
 ### 3.4. Széttartó reszponzív töréspontok & halott kód
 - **Töréspontok:** 4 különböző szélességi határ él párhuzamosan (`< 600` a `StudioModal`-ban és `ProjectsScreen`-ben, `< 670` a `main.dart` és `WorkspaceAgentDock` nézetben, `< 830` és `< 1160` a tablet/menü nézetben). Érdemes központosítani a `StudioTokens` vagy egy `StudioBreakpoints` segéd alá.
-- **Halott widget:** A `StudioSheetChrome` ([app/lib/widgets/studio_chrome.dart:112](file:///Users/szabi/Documents/Projects/Safian/Akai/TUISkinDeck/app/lib/widgets/studio_chrome.dart#L112)) már sehol nincs használva a `MobilePanels` natívra cserélése óta — törölhető.
+- **Halott widget:** A `StudioSheetChrome` ([app/lib/widgets/studio_chrome.dart:112](../app/lib/widgets/studio_chrome.dart#L112)) már sehol nincs használva a `MobilePanels` natívra cserélése óta — törölhető.
 
 ---
 
@@ -81,7 +81,7 @@ Néhány helyen még magyar UI felirat maradt az angol appban:
   - `_PluginPickerModal` (`lan_dialog.dart:1190`): mobilon `autofocus: widget.targets.length > 8` esetén a billentyűzet rögtön felugrik nyitáskor, ami eltakarja a lista alsó felét; érdemes `padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom)` vagy desktop-only `autofocus`-t adni neki.
 
 ### 4.2. Maradék csendes `catch (_)` ágak
-Főleg a [document.dart:172,549](file:///Users/szabi/Documents/Projects/Safian/Akai/TUISkinDeck/app/lib/document.dart#L172), [document_edits.dart:561](file:///Users/szabi/Documents/Projects/Safian/Akai/TUISkinDeck/app/lib/document_edits.dart#L561) és [agent_dictation.dart:97,132,166](file:///Users/szabi/Documents/Projects/Safian/Akai/TUISkinDeck/app/lib/agent_dictation.dart#L97) fájlokban érdemes `StudioLog.warn`-nal naplózni a hibákat.
+Főleg a [document.dart:172,549](../app/lib/document.dart#L172), [document_edits.dart:561](../app/lib/document_edits.dart#L561) és [agent_dictation.dart:97,132,166](../app/lib/agent_dictation.dart#L97) fájlokban érdemes `StudioLog.warn`-nal naplózni a hibákat.
 
 ---
 

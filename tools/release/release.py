@@ -7,6 +7,7 @@ import argparse
 import hashlib
 from pathlib import Path
 import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -86,7 +87,7 @@ def main():
     args = parser.parse_args()
     # Dead or private links in the published tree stop the release.
     command([sys.executable, ROOT / "tools/release/check-public-links.py", "--root", ROOT, "--self", "Safian/TUISkinDeck",
-             "--exclude", "^app/test/"])
+             "--exclude", "^app/test/", "--pending-tag", "v" + re.search(r"^version: *([^+\s]+)", (APP / "pubspec.yaml").read_text(), re.M)[1]])
     flutter = shutil.which(args.flutter)
     if not flutter:
         parser.error("Flutter SDK not found; pass --flutter /path/to/flutter")

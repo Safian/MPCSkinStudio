@@ -47,7 +47,7 @@ One host process runs several plugin instances, and nothing in the host owns the
 | `core/engine/fx/fx_module.h`, `core/engine/fx/fx_modules.cpp` | the effect worker thread and its single instance | one helper thread for the heavy effects of all instances |
 | `core/engine/synth_engine.h`, `core/engine/synth_engine.cpp` | the effect worker thread of an engine | a thread, owned by the engine object (no process-wide state) |
 | `core/engine/osc/lib_osc.cpp`, `core/spectral/src/kernels.cpp`, `core/spectral/src/spectral.cpp` | "built" flags of constant tables, id counters | tables computed once on first use and only read afterwards |
-| `core/spectral/include/synthyboy/spectral/start_cache.h` | the start-frame cache | shared, lock free ([spectral start](https://github.com/Safian/SynthyBoy/blob/main/docs/dsp-knowledge/spectral-start.md)) |
+| `core/spectral/include/synthyboy/spectral/start_cache.h` | the start-frame cache | shared, lock free (spectral start) |
 | `core/src/user_content.cpp` | the counter that names imports | unique names across instances |
 | `core/include/synthyboy/helper_thread_hook.h` | the thread start hook | the shell sets its thread policy once for every helper thread |
 | `core/include/synthyboy/aa_switch.h`, `core/include/synthyboy/measure_switch.h` | measurement switches | A/B switches of a measuring build |
