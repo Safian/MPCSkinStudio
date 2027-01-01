@@ -352,6 +352,7 @@ class _WorkspaceState extends ConsumerState<Workspace> with WidgetsBindingObserv
             ),
           );
           if (leave != true || !context.mounted || doc.busy || doc.activeProject != project) return;
+          await doc.forgetUnsaved();
         }
         await doc.closeSkinProject();
         if (context.mounted) Navigator.of(context).pop();

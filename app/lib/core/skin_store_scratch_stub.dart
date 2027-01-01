@@ -19,6 +19,7 @@ class UndoFolders {
 
   // A closed tab cannot be told apart from an open one, so nothing is recovered in the browser.
   Future<void> noteUnsaved(String snapshot, String name) async {}
+  Future<void> forgetUnsaved() async {}
   static Future<List<({String folder, String snapshot, String name})>> orphans(String root) async =>
       const [];
   static Future<void> discard(String folder) async {}
