@@ -630,12 +630,13 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           ],
         ),
         actions: [
-          if (!narrow)
+          if (!narrow && !isMacOs)
             IconButton(
               tooltip: 'Setup guide',
               onPressed: () => unawaited(_openOnboarding(auto: false)),
               icon: const Icon(Icons.help_outline, size: 20),
             ),
+          if (!isMacOs)
           IconButton(
             tooltip: 'Settings',
             onPressed: () => showStudioSettings(
@@ -644,13 +645,13 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             ),
             icon: const Icon(Icons.settings_outlined, size: 20),
           ),
-          if (!narrow)
+          if (!narrow && !isMacOs)
             IconButton(
               tooltip: 'Report a problem',
               onPressed: () => showIssueReporter(context),
               icon: const Icon(Icons.bug_report_outlined, size: 20),
             ),
-          const StudioThemeButton(),
+          if (!isMacOs) const StudioThemeButton(),
           SizedBox(width: narrow ? 8 : 20),
         ],
       ),

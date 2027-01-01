@@ -496,7 +496,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                     label: Text('Skins'),
                   ),
                 ],
-                trailing: Expanded(
+                trailing: isMacOs ? null : Expanded(
                   child: Align(
                     alignment: Alignment.bottomCenter,
                     child: Padding(
@@ -622,6 +622,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                 padding: const EdgeInsets.only(right: 4),
                 child: _buildActiveDevicePill(compact: true),
               ),
+            if (!isMacOs)
             IconButton(
               tooltip: 'Settings',
               onPressed: () => showStudioSettings(
@@ -630,7 +631,7 @@ class _AppShellState extends ConsumerState<AppShell> {
               ),
               icon: const Icon(Icons.settings_outlined, size: 20),
             ),
-            const StudioThemeButton(),
+            if (!isMacOs) const StudioThemeButton(),
             const SizedBox(width: 4),
           ],
         ),
