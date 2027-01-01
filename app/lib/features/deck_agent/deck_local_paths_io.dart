@@ -8,8 +8,9 @@ import 'package:path/path.dart' as p;
 import '../../core/lossless_json.dart' show CoreError;
 
 /// Deck Agent takes local paths from a model, which also reads file names from the MPC. Keys,
-/// saved credentials and login items must stay out of its reach whatever the plan says: hidden
-/// files and folders, the per-user library folders and the home folder as a whole.
+/// saved credentials, login items and the system must stay out of its reach whatever the plan
+/// says. It may use folders below the home folder and on mounted volumes, except hidden ones and
+/// the per-user library folders.
 Future<void> requireAgentLocalPath(String path, {Map<String, String>? environment}) async {
   final env = environment ?? Platform.environment;
   final home = env['HOME'] ?? env['USERPROFILE'];
@@ -21,10 +22,13 @@ Future<void> requireAgentLocalPath(String path, {Map<String, String>? environmen
   // Only the part below the home folder counts, so that a hidden parent of the home folder
   // itself (a sandbox, a test) does not block everything.
   var relative = resolved;
-  if (home != null && home.isNotEmpty) {
+  var inHome = false;
+  // A home of "/" (some mobile systems) would make every system folder part of it.
+  if (home != null && home.isNotEmpty && p.dirname(home) != home) {
     final root = await _resolve(home);
     if (p.equals(resolved, root) || p.isWithin(resolved, root)) throw denied;
     if (p.isWithin(root, resolved)) {
+      inHome = true;
       relative = p.relative(resolved, from: root);
       final parts = p.split(relative);
       final first = parts.first.toLowerCase();
@@ -36,7 +40,21 @@ Future<void> requireAgentLocalPath(String path, {Map<String, String>? environmen
       if ((first == 'library' && !cloud) || first == 'appdata') throw denied;
     }
   }
+  if (!inHome && !_onMountedVolume(resolved, env)) throw denied;
   if (p.split(relative).any((part) => part.length > 1 && part.startsWith('.'))) throw denied;
+}
+
+/// Removable and additional drives, where sample libraries live outside the home folder.
+bool _onMountedVolume(String path, Map<String, String> env) {
+  if (Platform.isWindows) {
+    final root = p.rootPrefix(path).toLowerCase();
+    final system = (env['SystemDrive'] ?? 'C:').toLowerCase();
+    return RegExp(r'^[a-z]:').hasMatch(root) && !root.startsWith(system);
+  }
+  // /storage holds Android's shared storage and memory cards.
+  return const ['/Volumes', '/media', '/mnt', '/run/media', '/storage'].any(
+    (mounts) => p.isWithin(mounts, path),
+  );
 }
 
 /// A link inside the destination must not carry a download out of the approved folder.

@@ -969,12 +969,19 @@ Future<int> uploadLocalPathsToMpc({
   required String endpoint,
   required String targetDir,
   required List<String> localPaths,
+  Future<void> Function(String source)? checkSource,
   MpcProgressCallback? onProgress,
   BatchCancelToken? cancelToken,
 }) => _guard('Uploading', endpoint, () async {
   _requirePath(targetDir);
   final items = await _walkLocal(localPaths);
   if (items.isEmpty) return 0;
+  // Every file and folder of the walk is checked before the first byte is sent.
+  if (checkSource != null) {
+    for (final item in items) {
+      await checkSource(item.localPath);
+    }
+  }
   final device = requireMpcDevice(endpoint);
   final files = items.where((i) => !i.isDirectory).toList();
   final meter = _Meter(
