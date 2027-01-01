@@ -12,6 +12,7 @@ import 'inspector_panel.dart' show TextPropertyDialog;
 import 'navigator/layers_list.dart';
 import 'palette_editor.dart';
 import 'platform/skin_store_default.dart';
+import 'studio_theme.dart';
 import 'tool_bridge.dart';
 
 class _NewScreenDialog extends StatefulWidget {
@@ -485,7 +486,7 @@ class _ScreenListState extends State<_ScreenList> {
               ClipRRect(
                 borderRadius: BorderRadius.circular(4),
                 child: ColoredBox(
-                  color: const Color(0xff1c222b),
+                  color: StudioTokens.darkTokens.surface4,
                   child: SizedBox(
                     width: 54,
                     height: 27,

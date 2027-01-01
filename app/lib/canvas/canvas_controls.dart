@@ -436,8 +436,8 @@ extension _SkinCanvasChrome on _SkinCanvasState {
       child: IgnorePointer(
         child: DecoratedBox(
           decoration: BoxDecoration(
-            color: const Color(0x33456cfa),
-            border: Border.all(color: const Color(0xff8bb7ff), width: 3),
+            color: context.studio.accent.withValues(alpha: 0.2),
+            border: Border.all(color: context.studio.accent, width: 3),
           ),
           child: const Center(
             child: FittedBox(child: Icon(Icons.swap_horiz, color: Colors.white, size: 32)),
@@ -505,17 +505,17 @@ extension _SkinCanvasChrome on _SkinCanvasState {
             IgnorePointer(
               child: DecoratedBox(
                 decoration: BoxDecoration(
-                  border: Border.all(color: selected ? Colors.lightBlueAccent : Colors.blueGrey),
+                  border: Border.all(color: selected ? context.studio.accent : Colors.blueGrey),
                 ),
               ),
             ),
           if (selected && view['placement']['resize'] == true)
-            const Align(
+            Align(
               alignment: Alignment.bottomRight,
               child: IgnorePointer(
                 child: ColoredBox(
-                  color: Colors.lightBlueAccent,
-                  child: SizedBox(width: 10, height: 10),
+                  color: context.studio.accent,
+                  child: const SizedBox(width: 10, height: 10),
                 ),
               ),
             ),
@@ -583,7 +583,7 @@ extension _SkinCanvasChrome on _SkinCanvasState {
                   color: slots.isNotEmpty
                       ? colours.primary
                       : editable
-                      ? Colors.lightBlueAccent
+                      ? colours.primary
                       : Colors.orangeAccent,
                   width: 2,
                   strokeAlign: label ? BorderSide.strokeAlignOutside : BorderSide.strokeAlignInside,
@@ -618,7 +618,7 @@ extension _SkinCanvasChrome on _SkinCanvasState {
                 bottom: label ? -5 : 0,
                 width: 9,
                 height: 9,
-                child: const ColoredBox(color: Colors.lightBlueAccent),
+                child: ColoredBox(color: colours.primary),
               ),
           ],
         ),

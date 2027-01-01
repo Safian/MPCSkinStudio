@@ -8,7 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../document.dart';
 import '../state/document_providers.dart';
 import '../state/workspace_layout_cubit.dart';
-import '../studio_theme.dart';
+
 import 'workspace_dialogs.dart';
 import 'workspace_history_button.dart';
 import 'workspace_mpc_badge.dart';
@@ -137,11 +137,11 @@ class WorkspaceDesktopBar extends ConsumerWidget {
                 busy ? null : onSave,
               )
             else if (status.needsSave)
-              const Tooltip(
+              Tooltip(
                 message: 'Unsaved changes',
                 child: Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 6),
-                  child: Icon(Icons.circle, size: 8, color: studioBlue),
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  child: Icon(Icons.circle, size: 8, color: colours.primary),
                 ),
               ),
             Container(

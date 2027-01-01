@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'core/studio_log.dart';
 import 'state/ui_effect_cubit.dart';
+import 'studio_theme.dart';
 import 'widgets/studio_chrome.dart';
 
 Future<void> showDiagnosticLog(BuildContext context) =>
@@ -124,7 +125,7 @@ class _DiagnosticLogDialogState extends State<_DiagnosticLogDialog> {
           Expanded(
             child: DecoratedBox(
               decoration: BoxDecoration(
-                color: dark ? const Color(0xff0b0d11) : colors.surfaceContainerHighest,
+                color: dark ? StudioTokens.darkTokens.canvasBg : colors.surfaceContainerHighest,
                 borderRadius: BorderRadius.circular(8),
                 border: Border.all(color: colors.outlineVariant),
               ),
@@ -147,7 +148,8 @@ class _DiagnosticLogDialogState extends State<_DiagnosticLogDialog> {
                           child: SelectableText(
                             entry.format(),
                             style: TextStyle(
-                              fontFamily: 'monospace',
+                              fontFamily: studioMonoFamily,
+                              fontFamilyFallback: studioMonoFallback,
                               fontSize: 11,
                               height: 1.35,
                               color: color,

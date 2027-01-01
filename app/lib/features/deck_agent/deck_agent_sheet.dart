@@ -903,7 +903,7 @@ class _DeckAgentPanelState extends State<_DeckAgentPanel> {
               style: plan.hasDestructive
                   ? FilledButton.styleFrom(
                       backgroundColor: tokens.danger,
-                      foregroundColor: Colors.white,
+                      foregroundColor: Theme.of(context).colorScheme.onError,
                     )
                   : null,
               onPressed: busy ? null : () => unawaited(_executeMessagePlan(message)),
