@@ -85,7 +85,7 @@ def main():
     parser.add_argument("--offline", action="store_true")
     args = parser.parse_args()
     # Dead or private links in the published tree stop the release.
-    command([sys.executable, ROOT / "tools/release/check-public-links.py", "--root", ROOT, "--self", "Safian/MPCSkinStudio",
+    command([sys.executable, ROOT / "tools/release/check-public-links.py", "--root", ROOT, "--self", "Safian/TUISkinDeck",
              "--exclude", "^app/test/"])
     flutter = shutil.which(args.flutter)
     if not flutter:
@@ -130,15 +130,15 @@ def main():
 
         output.mkdir()
         if PLATFORM == "macos":
-            archive = output / "MPC-Skin-Studio-macos.zip"
+            archive = output / "TUISkinDeck-macos.zip"
             command(["ditto", "-c", "-k", "--sequesterRsrc", "--keepParent", app, archive])
         elif PLATFORM == "windows":
             archive = Path(
-                shutil.make_archive(str(output / "MPC-Skin-Studio-windows"), "zip", root_dir=bundle)
+                shutil.make_archive(str(output / "TUISkinDeck-windows"), "zip", root_dir=bundle)
             )
         else:
             archive = Path(
-                shutil.make_archive(str(output / "MPC-Skin-Studio-linux"), "gztar", root_dir=bundle)
+                shutil.make_archive(str(output / "TUISkinDeck-linux"), "gztar", root_dir=bundle)
             )
         with archive.open("rb") as source:
             digest = hashlib.sha256()

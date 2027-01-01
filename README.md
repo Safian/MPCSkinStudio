@@ -4,20 +4,20 @@
 
 TUISkinDeck is an open-source visual editor and live preview tool for Akai MPC standalone plugin skins. It opens plugin skin layouts, lets you edit screens, controls, artwork, and Q-Links, preview and control them live over LAN, and export ready-to-use skin packages.
 
-## Downloads (`v0.1.0` Alpha)
+## Downloads (`v0.2.0` Alpha)
 
 Available on **macOS, Windows, Linux, iOS, Android, and Web** (all built from one shared Dart/Flutter core):
 
 | Platform | Download / Availability | Notes |
 |---|---|---|
-| **macOS** (Apple Silicon / Intel) | [TUISkinDeck-macos.zip](https://github.com/Safian/TUISkinDeck/releases/download/v0.1.0/TUISkinDeck-macos.zip) | Portable `.app` bundle (alpha, ad-hoc signed) |
-| **Windows** (x64) | [TUISkinDeck-windows.zip](https://github.com/Safian/TUISkinDeck/releases/download/v0.1.0/TUISkinDeck-windows.zip) | Portable desktop bundle |
-| **Linux** (x64) | [TUISkinDeck-linux.tar.gz](https://github.com/Safian/TUISkinDeck/releases/download/v0.1.0/TUISkinDeck-linux.tar.gz) | Portable desktop bundle (GTK 3 / libsecret) |
-| **Android** | [TUISkinDeck-android.apk](https://github.com/Safian/TUISkinDeck/releases/download/v0.1.0/TUISkinDeck-android.apk) | Direct APK download · Google Play submission pending |
-| **iOS** | [TestFlight (Public Alpha)](https://testflight.apple.com/join/h7N7kfDt) | Submitted for TestFlight Beta Review (`v0.1.0 (2)`) · or build from source with Xcode |
+| **macOS** (Apple Silicon / Intel) | [TUISkinDeck-macos.zip](https://github.com/Safian/TUISkinDeck/releases/download/v0.2.0/TUISkinDeck-macos.zip) | Portable `.app` bundle (alpha, ad-hoc signed) |
+| **Windows** (x64) | [MPC-Skin-Studio-windows.zip](https://github.com/Safian/TUISkinDeck/releases/download/v0.1.0/MPC-Skin-Studio-windows.zip) | Still the older `v0.1.0` build (previous app name, fewer features) |
+| **Linux** (x64) | [TUISkinDeck-linux.tar.gz](https://github.com/Safian/TUISkinDeck/releases/download/v0.2.0/TUISkinDeck-linux.tar.gz) | Portable desktop bundle (GTK 3 / libsecret) |
+| **Android** | [TUISkinDeck-android.apk](https://github.com/Safian/TUISkinDeck/releases/download/v0.2.0/TUISkinDeck-android.apk) | Direct APK download · Google Play submission pending |
+| **iOS** | [TestFlight (Public Alpha)](https://testflight.apple.com/join/h7N7kfDt) | `v0.2.0 (3)` on TestFlight · or build from source with Xcode |
 | **Web** | Run from source (`python3 run.py web`) | Browser-based editor with local browser storage |
 
-All release files and SHA-256 checksums are published on the [**v0.1.0 Alpha Release page**](https://github.com/Safian/TUISkinDeck/releases/tag/v0.1.0).
+All release files and SHA-256 checksums are published on the [**v0.2.0 Alpha Release page**](https://github.com/Safian/TUISkinDeck/releases/tag/v0.2.0).
 
 ### What you can do
 - **Visual skin & Q-Link editor:** Edit tabs, screens, layers, reusable components, colours, fonts, and physical 1–16 Q-Link assignments.
