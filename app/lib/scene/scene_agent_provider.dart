@@ -13,16 +13,16 @@ import '../core/scene/scene.dart';
 import '../core/scene/scene_agent.dart';
 import 'scene_renderer.dart';
 
-/// The provider's cancel and budget apply unchanged. Design work uses the designer route.
-Future<SceneAgent> sceneAgent(AiProvider provider) async {
-  final designer = StudioRole.designer.route(provider)!;
+/// [designer] is already routed for design work (StudioRole.designer), so that cancelling it cancels the
+/// agent's requests. Its budget applies unchanged.
+Future<SceneAgent> sceneAgent(AiProvider designer) async {
   return SceneAgent(
     schema: await rootBundle.loadString('assets/scene/scene.schema.json'),
     example: await rootBundle.loadString('assets/scene/fieldhand7.scene.json'),
     model: (messages, maxTokens) async =>
         (await designer.chat(messages, maxTokens: maxTokens))['text'] as String,
     // Local endpoints may not take pictures, so they get text only.
-    imageMessage: provider.protocol == AiProtocol.compatible
+    imageMessage: designer.protocol == AiProtocol.compatible
         ? null
         : (text, png) => visualMessage(designer.protocol, text, [png]),
     render: scenePreviewPng,

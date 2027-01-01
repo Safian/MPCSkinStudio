@@ -63,9 +63,12 @@ class SceneBrief {
 
 /// One tappable card. "You decide" is always available: it is simply no answer.
 class SceneQuestion {
-  const SceneQuestion(this.question, this.options);
+  const SceneQuestion(this.question, this.options, {this.warning = false});
   final String question;
   final List<String> options;
+
+  /// Something asked for would work badly; the first option is the suggested fix.
+  final bool warning;
 }
 
 class SceneProposal {
@@ -166,6 +169,8 @@ Rules:
 Return only {"questions": [{"question": string, "options": [string]}]}. No other text.
 Ask what you still need to design this skin. Skip what the request or the parameter list already says.
 Each question has 2 to 5 short options; the app adds "You decide" itself.
+If part of the request would work badly on the screen, put a question first with "warning": true. Its question
+states the problem in one sentence, its first option is your fix and its second keeps the request as it is.
 ${all ? 'The user wants to decide everything: cover era and materials, colours, layout, the centrepiece control, moving parts, which parameters to show and the Q-Link assignment. At most 10 questions.' : 'The user leaves unknowns to you: ask only what changes the design most. At most 3 questions.'}''';
     final reply = _object(await model(_opening(brief, system, _brief(brief)), _questionTokens));
     final list = reply['questions'];
@@ -176,7 +181,7 @@ ${all ? 'The user wants to decide everything: cover era and materials, colours, 
           SceneQuestion(q['question'] as String, [
             for (final option in (q['options'] as List).take(5))
               if (option is String) option,
-          ]),
+          ], warning: q['warning'] == true),
     ];
   }
 

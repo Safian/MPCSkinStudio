@@ -552,11 +552,6 @@ class _AppShellState extends ConsumerState<AppShell> {
                           icon: const Icon(Icons.help_outline, size: 20),
                         ),
                         IconButton(
-                          tooltip: 'Report a problem',
-                          onPressed: () => showIssueReporter(context),
-                          icon: const Icon(Icons.bug_report_outlined, size: 20),
-                        ),
-                        IconButton(
                           tooltip: 'Settings',
                           onPressed: _openSettings,
                           icon: const Icon(Icons.settings_outlined, size: 20),
@@ -598,6 +593,8 @@ class _AppShellState extends ConsumerState<AppShell> {
         bindings: {
           const SingleActivator(LogicalKeyboardKey.keyK, control: true): _openAssistant,
           const SingleActivator(LogicalKeyboardKey.keyK, meta: true): _openAssistant,
+          const SingleActivator(LogicalKeyboardKey.comma, control: true): _openSettings,
+          const SingleActivator(LogicalKeyboardKey.comma, meta: true): _openSettings,
         },
         child: Focus(autofocus: true, child: scaffold),
       );

@@ -59,7 +59,7 @@ class MobilePanels extends StatefulWidget {
     required this.doc,
     required this.canvas,
     required this.toolbar,
-    required this.onReport,
+
     this.canvasModes,
     this.viewOptions,
     this.syncControls,
@@ -70,7 +70,7 @@ class MobilePanels extends StatefulWidget {
   final StudioDocument doc;
   final Widget canvas, toolbar;
   final Widget? canvasModes, viewOptions, syncControls, agent;
-  final VoidCallback onReport;
+
   final VoidCallback? onOpenDrawer;
   final bool keyboard;
 
@@ -216,14 +216,6 @@ class MobilePanelsState extends State<MobilePanels> {
     }
   }
 
-  Widget _reportButton() => IconButton(
-    tooltip: 'Report a problem',
-    visualDensity: VisualDensity.compact,
-    padding: const EdgeInsets.all(6),
-    constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
-    onPressed: widget.onReport,
-    icon: const Icon(Icons.bug_report_outlined, size: 18, color: Colors.white70),
-  );
 
   Widget _pill({
     required String label,
@@ -376,8 +368,7 @@ class MobilePanelsState extends State<MobilePanels> {
               Positioned(top: 0, left: 0, right: 0, child: _topHud()),
               Positioned(bottom: 0, left: 0, right: 0, child: _bottomHud()),
             ],
-            if (size.maxHeight < 52)
-              PositionedDirectional(end: 4, top: 0, child: _reportButton()),
+
             if (widget.agent != null &&
                 !widget.keyboard &&
                 !_sheetOpen &&
