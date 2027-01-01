@@ -590,8 +590,10 @@ class _AppShellState extends ConsumerState<AppShell> {
           titleSpacing: 14,
           title: Row(
             children: [
-              StudioMark(),
-              const SizedBox(width: 8),
+              if (_tab == ShellTab.devices) ...[
+                StudioMark(),
+                const SizedBox(width: 8),
+              ],
               Flexible(
                 child: Text(
                   _tab == ShellTab.devices ? 'TUISkinDeck' : _tabTitle(_tab),

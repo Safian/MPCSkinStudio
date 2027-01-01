@@ -132,10 +132,13 @@ class _MobileFileBrowserViewState extends State<MobileFileBrowserView> {
               ],
             ),
       floatingActionButton: showFab
-          ? FloatingActionButton.small(
-              tooltip: 'Add',
-              onPressed: () => unawaited(_showAddSheet(context, activePane)),
-              child: const Icon(Icons.add),
+          ? Padding(
+              padding: EdgeInsets.only(bottom: c.preview != null ? 58 : 0),
+              child: FloatingActionButton.small(
+                tooltip: 'Add',
+                onPressed: () => unawaited(_showAddSheet(context, activePane)),
+                child: const Icon(Icons.add),
+              ),
             )
           : null,
       body: SafeArea(

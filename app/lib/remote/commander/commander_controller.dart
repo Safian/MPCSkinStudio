@@ -875,8 +875,20 @@ class CommanderController extends ChangeNotifier {
       return true;
     });
     if (ok == true && !_disposed) {
+      await _stopPreviewIfAffected(pane, [entry]);
       say('Renamed to "$newName".');
       await refresh(pane);
+    }
+  }
+
+  Future<void> _stopPreviewIfAffected(CommanderPane pane, List<MpcFileEntry> entries) async {
+    final current = _preview;
+    if (current == null || current.fromMpc != pane.isMpc) return;
+    final affected = entries.any(
+      (e) => current.sourcePath == e.remotePath || current.sourcePath.startsWith('${e.remotePath}/'),
+    );
+    if (affected) {
+      await stopPreview();
     }
   }
 
@@ -915,6 +927,7 @@ class CommanderController extends ChangeNotifier {
       return true;
     });
     if (ok == true && !_disposed) {
+      await _stopPreviewIfAffected(pane, entries);
       say('Deleted $label.');
       await refresh(pane);
     }
@@ -961,6 +974,7 @@ class CommanderController extends ChangeNotifier {
       return true;
     });
     if (ok == true && !_disposed) {
+      if (move) await _stopPreviewIfAffected(sourcePane, entries);
       say('${move ? 'Moved' : 'Copied'} ${entries.length} item${entries.length == 1 ? '' : 's'}.');
       await refresh(sourcePane);
       if (refreshAlso != null && refreshAlso != sourcePane && !_disposed) {
