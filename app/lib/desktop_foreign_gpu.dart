@@ -120,7 +120,7 @@ extension _ForeignGpu on DesktopRender {
 
   Future<Json> _renderForeign(Json args) async {
     final source = args['source'] as String;
-    final report = await _report(source);
+    final report = await _backgroundReport(source);
     if (report['revision'] != args['revision']) throw const BridgeException('Stale GPU document.');
     final views = (report['gpu'] as List).cast<Json>();
     final view = views
