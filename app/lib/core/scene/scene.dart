@@ -31,6 +31,9 @@ const needleFrames = 64, reelFrames = 16;
 /// time and memory in the editor and on the device.
 const maxStripPixels = 24000000;
 
+/// Textured decoration of all pages together, as canvas pixels: twelve full screens.
+const maxDecorationPixels = 12 * 1280 * 628;
+
 const _looks = {'knob': 'knurled-aluminium', 'key': 'lamp-key'};
 
 double _num(Object? value) => (value as num).toDouble();
@@ -218,7 +221,27 @@ class Scene {
         'Share knob styles, or use fewer or smaller knobs and reels.',
       );
     }
+    final decoration = scene.decorationPixels;
+    if (decoration > maxDecorationPixels) {
+      throw CoreError(
+        'Textured parts cover $decoration pixels, over the limit of $maxDecorationPixels. '
+        'Use fewer or smaller plates, meters and rollers.',
+      );
+    }
     return scene;
+  }
+
+  /// What the renderer textures pixel by pixel for the backgrounds, clipped parts included.
+  int get decorationPixels {
+    var pixels = 0.0;
+    for (final page in pages) {
+      for (final e in page.elements) {
+        if (const {'plate', 'vu', 'roller'}.contains(e.kind)) {
+          pixels += e.bounds.width * e.bounds.height;
+        }
+      }
+    }
+    return pixels.ceil();
   }
 
   /// What the renderer will draw for moving parts. Knobs of one style and size share a strip.
