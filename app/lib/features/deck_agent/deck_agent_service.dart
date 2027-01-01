@@ -435,6 +435,11 @@ class DeckAgentService {
       );
     }
 
+    // Said by the app rather than left to the model.
+    if (steps.any((step) => step.kind == DeckActionKind.processWav)) {
+      warnings.add('Processing replaces the files on the MPC. There is no undo.');
+    }
+
     return DeckAgentPlan(reply: reply, steps: steps, warnings: warnings);
   }
 

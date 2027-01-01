@@ -21,13 +21,14 @@ import '../mpc/mpc_picker_stub.dart'
     if (dart.library.io) '../mpc/mpc_picker_dialog.dart'
     as mpc_picker;
 import '../platform/skin_store_default.dart';
+import '../app_version.dart';
 import '../studio_theme.dart';
 import '../studio_vault.dart';
 import 'midi_cc_dialog.dart';
 import 'onboarding_dialog.dart';
 import 'studio_chrome.dart';
 
-const String _appVersionLabel = 'TUISkinDeck v0.1.0 (build 2)';
+const String _appVersionLabel = 'TUISkinDeck v$appVersion (build $appBuildNumber)';
 
 enum _SettingsSection { general, ai, mpc, github }
 
@@ -331,7 +332,10 @@ class _StudioSettingsDialogState extends State<_StudioSettingsDialog> {
         children: [
           _SettingsGroup(
             title: 'AI PROVIDER',
-            footer: 'API keys are stored securely on this device and never included in exported skins.',
+            footer: StudioVault.usesDesktopFileVault
+                ? 'API keys are saved on this computer in a file that only your user account can '
+                      'read. They are never included in exported skins.'
+                : 'API keys are stored securely on this device and never included in exported skins.',
             children: [
               _SettingsRow(
                 icon: connected ? Icons.auto_awesome : Icons.auto_awesome_outlined,

@@ -23,11 +23,15 @@ class MpcFileBrowserScreen extends StatefulWidget {
     required this.endpoint,
     this.deviceTitle,
     this.embedded = false,
+    this.active = true,
   });
 
   final String endpoint;
   final String? deviceTitle;
   final bool embedded;
+
+  /// False while the screen is kept alive in a hidden tab.
+  final bool active;
 
   @override
   State<MpcFileBrowserScreen> createState() => _MpcFileBrowserScreenState();
@@ -283,6 +287,7 @@ class _MpcFileBrowserScreenState extends State<MpcFileBrowserScreen>
             controller: _controller,
             focusNode: _focus,
             embedded: widget.embedded,
+            active: widget.active,
             onShowSearchPopup: () => unawaited(_showSearchPopup()),
           );
         }
