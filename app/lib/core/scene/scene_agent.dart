@@ -128,6 +128,7 @@ $example
 Rules:
 - Compose an original design. Reference pictures give style, proportion and layout only; never copy artwork,
   brand names or logos.
+- A vu rect is exactly 234 x 156.
 - Canvas 1280 x 628. Controls never overlap each other, their labels or their value texts. A knob needs about
   132 px of width and its label sits 59 px above its centre, its value text 52 px below it (for size 104).
 - Text of 11 px or more, controls of 44 px or more, strong contrast. Leave no large dead areas.
@@ -296,6 +297,19 @@ ${all ? 'The user wants to decide everything: cover era and materials, colours, 
     throw const CoreError('The reply is not one JSON object');
   }
 
+  /// A VU meter has one design size, which agents get wrong: it is set, not argued about.
+  static void _sizeMeters(SceneJson source) {
+    for (final page in (source['pages'] as List? ?? const []).whereType<Map>()) {
+      for (final element in (page['elements'] as List? ?? const []).whereType<Map>()) {
+        if (element['kind'] != 'vu') continue;
+        if (element['rect'] case final List rect when rect.length == 4) {
+          rect[2] = vuSize.width;
+          rect[3] = vuSize.height;
+        }
+      }
+    }
+  }
+
   SceneProposal _parse(SceneBrief brief, String reply) {
     final object = _object(reply);
     final source = object['scene'];
@@ -312,6 +326,7 @@ ${all ? 'The user wants to decide everything: cover era and materials, colours, 
         },
     ];
     _applyQLinks(source, brief.qlinks);
+    _sizeMeters(source);
     const encoder = JsonEncoder.withIndent(' ');
     final text = encoder.convert(source);
     final scene = Scene.parse(text, schema);
