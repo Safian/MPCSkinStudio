@@ -49,10 +49,10 @@ class _Device {
   final mpc_picker.MpcDeviceEntry? savedEntry;
   final DiscoveredMpc? discovered;
 
-  String? get hardwareImageAsset =>
-      mpcDeviceImageAsset(savedEntry?.model) ??
-      mpcDeviceImageAsset(discovered?.modelGuess) ??
-      mpcDeviceImageAsset(title);
+  String? get hardwareModel =>
+      mpcDeviceModel(savedEntry?.model) ??
+      mpcDeviceModel(discovered?.modelGuess) ??
+      mpcDeviceModel(title);
 
   String get statusLabel {
     if (connected) return 'Connected';
@@ -525,24 +525,34 @@ class _DeviceCard extends StatelessWidget {
   final ValueChanged<MpcRemoteProject> onOpenProject;
   final VoidCallback onDisconnect;
 
-  Widget _picture(StudioTokens tokens, {double? width, required double height}) => Container(
-    width: width,
-    height: height,
-    padding: EdgeInsets.all(height > 100 ? 16 : 6),
-    decoration: BoxDecoration(
-      color: tokens.surface4,
-      borderRadius: BorderRadius.circular(10),
-    ),
-    child: device.hardwareImageAsset != null
-        ? Image.asset(device.hardwareImageAsset!, fit: BoxFit.contain)
-        : Center(
-            child: Icon(
-              Icons.speaker_group_outlined,
-              size: math.min(48, height / 2),
-              color: tokens.textMuted,
+  /// The photo of the model, its name where there is none, or an icon for unknown hardware.
+  Widget _picture(StudioTokens tokens, {double? width, required double height}) {
+    final model = device.hardwareModel;
+    final photo = mpcDeviceImageAsset(model);
+    return Container(
+      width: width,
+      height: height,
+      padding: EdgeInsets.all(height > 100 ? 16 : 6),
+      decoration: BoxDecoration(
+        color: tokens.surface4,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: photo != null
+          ? Image.asset(photo, fit: BoxFit.contain, filterQuality: FilterQuality.medium)
+          : Center(
+              child: model != null
+                  ? FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(model, style: tokens.title.copyWith(color: tokens.textMuted)),
+                    )
+                  : Icon(
+                      Icons.speaker_group_outlined,
+                      size: math.min(48, height / 2),
+                      color: tokens.textMuted,
+                    ),
             ),
-          ),
-  );
+    );
+  }
 
   Widget _connectButton() => FilledButton(
     onPressed: busy ? null : onTap,
