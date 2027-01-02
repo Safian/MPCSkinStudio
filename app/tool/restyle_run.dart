@@ -122,5 +122,5 @@ void main() {
         File('${out.path}/page-$number.png').writeAsBytesSync(png);
       }
     });
-  }, timeout: const Timeout(Duration(minutes: 60)));
+  }, timeout: const Timeout(Duration(hours: 3)));
 }
