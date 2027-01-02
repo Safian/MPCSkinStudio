@@ -62,21 +62,15 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
 
-      var mpcCount = 0;
       var gitHubCount = 0;
-      var mpcCalls = 0;
       var gitHubCalls = 0;
 
       await tester.pumpWidget(
         buildHost(
           onLaunch: (context) => showOnboarding(
             context,
-            savedMpcCount: () async => mpcCount,
             savedGitHubCount: () async => gitHubCount,
-            onAddMpc: () async {
-              mpcCalls++;
-              mpcCount++;
-            },
+            onAddMpc: () async {},
             onAddGitHub: () async {
               gitHubCalls++;
               gitHubCount += 2;
@@ -92,9 +86,6 @@ void main() {
       expect(find.text('Connect MPC & GitHub (Optional)'), findsOneWidget);
       expect(find.text('Back'), findsNothing);
       expect(find.byTooltip('Close'), findsOneWidget);
-      await tapText(tester, '+ Add MPC device');
-      expect(mpcCalls, 1);
-      expect(find.text('1 saved'), findsOneWidget);
       await tapText(tester, '+ Add GitHub repository');
       expect(gitHubCalls, 1);
       expect(find.text('2 saved'), findsOneWidget);
@@ -119,7 +110,7 @@ void main() {
       // Forward to Step 3: Welcome / sources
       await tapText(tester, 'Next');
       expect(find.text('3/3'), findsOneWidget);
-      expect(find.text('Welcome to TUISkinDeck'), findsOneWidget);
+      expect(find.text('Welcome'), findsOneWidget);
       expect(find.text('Open ZIP'), findsOneWidget);
       expect(find.text('Open folder'), findsOneWidget);
       expect(find.text('From GitHub'), findsOneWidget);
@@ -133,6 +124,25 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('closes the wizard once an MPC has been added', (tester) async {
+    var mpcCount = 0;
+    await tester.pumpWidget(
+      buildHost(
+        onLaunch: (context) => showOnboarding(
+          context,
+          savedMpcCount: () async => mpcCount,
+          onAddMpc: () async => mpcCount++,
+        ),
+      ),
+    );
+
+    await tapText(tester, 'Open Onboarding');
+    await tapText(tester, '+ Add MPC device');
+
+    expect(mpcCount, 1);
+    expect(find.text('1/3'), findsNothing);
+  });
 
   testWidgets('hides optional connection buttons when showMpc and showGitHub are false', (
     tester,

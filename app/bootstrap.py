@@ -27,7 +27,8 @@ def configure_ios_signing(root):
     if not project.is_file():
         return
     original = project.read_text(encoding="utf-8")
-    bundle = "org.synthyboy.synthyboySkinStudio"
+    # Existing runners keep the first bundle ID, so that app data stays; new ones get the second.
+    bundles = ("org.synthyboy.synthyboySkinStudio", "hu.safian.tuiskindeck")
     # Match the three Runner configurations by bundle ID. Keep signing choices
     # local to the app target so other projects still use their own identities.
     settings = re.compile(r"(\t{3}buildSettings = \{\n)(.*?)(^\t{3}\};)",
@@ -37,7 +38,8 @@ def configure_ios_signing(root):
     def sign_runner(match):
         nonlocal configured
         body = match[2]
-        if not re.search(rf'^\t{{4}}PRODUCT_BUNDLE_IDENTIFIER = "?{re.escape(bundle)}"?;$',
+        names = "|".join(map(re.escape, bundles))
+        if not re.search(rf'^\t{{4}}PRODUCT_BUNDLE_IDENTIFIER = "?(?:{names})"?;$',
                          body, re.MULTILINE):
             return match[0]
         configured += 1
@@ -83,6 +85,20 @@ if(TARGET flutter_secure_storage_linux_plugin AND CMAKE_CXX_COMPILER_ID MATCHES 
 endif()
 """
     cmake.write_text(contents.replace(marker, marker + "\n" + settings, 1), encoding="utf-8")
+
+
+def apply_icons(root):
+    """Put the app's icons over the Flutter defaults of the generated runners (icons/for-PLATFORM)."""
+    icons = Path(__file__).resolve().parent / "icons"
+    for source in sorted(icons.glob("for-*/**/*")):
+        if source.is_dir():
+            continue
+        relative = source.relative_to(icons)
+        runner = root / relative.parts[0].removeprefix("for-")
+        if runner.is_dir():
+            target = runner.joinpath(*relative.parts[1:])
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(source, target)
 
 
 def configure_voice_input(root):
@@ -187,6 +203,7 @@ def main():
     configure_ios_signing(root)
     configure_project_sharing(root)
     configure_voice_input(root)
+    apply_icons(root)
     command = [flutter, "pub", "get"]
     if args.offline:
         command.append("--offline")

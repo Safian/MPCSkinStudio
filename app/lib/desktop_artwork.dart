@@ -19,7 +19,7 @@ const _imageFields = {
 extension _DesktopArtwork on DesktopRender {
   Future<Json> _artworkPlan(String source, {required bool includeExisting}) async {
     final report = await document.inspect(_store, source);
-    final root = await _assetRoot(source);
+    final root = await skinAssetRoot(_store, source);
     final usages = <String, List<Json>>{};
     void record(Object? node, List rect, String role, Object? page, [Object? control]) {
       if (node is List) {
@@ -120,7 +120,7 @@ extension _DesktopArtwork on DesktopRender {
   }
 
   Future<void> _checkRevision(String source, Object? revision, String error) async {
-    if (await files.revision(_store, source) != revision) throw BridgeException(error);
+    if (await backgroundRevision(_store, source) != revision) throw BridgeException(error);
   }
 
   Future<Json> _replaceArtwork(Json args, {required bool repairing}) async {
@@ -141,7 +141,7 @@ extension _DesktopArtwork on DesktopRender {
         'Select all missing slots for repair or 1–8 PNG assets for a draft.',
       );
     }
-    final prefix = await _assetRoot(source) == source ? '' : 'resources';
+    final prefix = await skinAssetRoot(_store, source) == source ? '' : 'resources';
     final seen = <String>{};
     final changes = <Json>[];
     var budget = 0;
@@ -227,7 +227,7 @@ extension _DesktopArtwork on DesktopRender {
               throw const BridgeException('Button artwork needs a nontransparent touch area.');
             }
           }
-          final bytes = await _encodePng(result);
+          final bytes = await encodePng(result);
           if (repairing) {
             await _store.writeNew(target, bytes);
           } else {
@@ -313,7 +313,7 @@ extension _DesktopArtwork on DesktopRender {
       try {
         await _checkRevision(source, revision, 'Source changed during strip assembly.');
         return {
-          'pngBase64': base64Encode(await _encodePng(image)),
+          'pngBase64': base64Encode(await encodePng(image)),
           'revision': revision,
           'width': width,
           'height': height,
@@ -423,5 +423,5 @@ Future<ui.Image> _applyAlpha(ui.Image candidate, ui.Image original) async {
     }
     pixels[alpha] = opacity;
   }
-  return _decodePremultiplied(pixels, candidate.width, candidate.height);
+  return decodePremultiplied(pixels, candidate.width, candidate.height);
 }

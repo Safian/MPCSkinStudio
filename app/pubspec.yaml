@@ -36,3 +36,12 @@ flutter:
     - assets/sdk_widgets.json
     - assets/app_icon.png
     - assets/devices/
+    - assets/devices/photos/
+    - assets/scene/
+    - assets/hardware/
+  fonts:
+    - family: Titillium Web
+      fonts:
+        - asset: assets/fonts/TitilliumWeb-Regular.ttf
+        - asset: assets/fonts/TitilliumWeb-Bold.ttf
+          weight: 700

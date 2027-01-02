@@ -515,6 +515,7 @@ class _ScreenBackgroundSectionState extends State<_ScreenBackgroundSection> {
             ),
             const SizedBox(width: 6),
             Switch.adaptive(
+              activeTrackColor: context.studio.accent,
               value: _useImage,
               onChanged: (value) => setState(() => _useImage = value),
             ),

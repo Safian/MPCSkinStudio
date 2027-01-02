@@ -19,6 +19,7 @@ import 'platform/store_image.dart' show ThumbnailImages;
 import 'play_display.dart';
 import 'runtime/lru_cache.dart';
 import 'runtime/resource_orchestrator.dart';
+import 'studio_theme.dart';
 import 'tool_bridge.dart';
 
 /// Bounded LRU cache of parsed first-screen projections for project thumbnails,
@@ -112,8 +113,7 @@ class _ProjectThumbnailState extends State<ProjectThumbnail> {
       final root = storePath(record['path'] as String);
       if (root == '.' || root == '/') return;
 
-      final cacheKey = '$root|${record['updated'] ?? record['created'] ?? ''}';
-      var page = _thumbnailPageCache.get(cacheKey);
+      var page = _thumbnailPageCache.get(root);
       if (page == null) {
         page = await studioOrchestrator.run<Json?>(
           'Project thumbnail',
@@ -146,7 +146,7 @@ class _ProjectThumbnailState extends State<ProjectThumbnail> {
           cancelToken: cancel,
         );
         if (page != null) {
-          _thumbnailPageCache.put(cacheKey, page);
+          _thumbnailPageCache.put(root, page);
         }
       }
 
@@ -182,7 +182,7 @@ class _ProjectThumbnailState extends State<ProjectThumbnail> {
     child: IgnorePointer(
       child: ExcludeSemantics(
         child: ColoredBox(
-          color: const Color(0xff151921),
+          color: StudioTokens.darkTokens.surface2,
           child: SizedBox.expand(
             child: AnimatedSwitcher(
               duration: const Duration(milliseconds: 150),

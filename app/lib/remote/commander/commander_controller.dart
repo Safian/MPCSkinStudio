@@ -148,7 +148,7 @@ class CommanderController extends ChangeNotifier {
     required this.endpoint,
     required this.prompts,
     this.deviceTitle,
-  }) : _viewMode = isDesktop ? CommanderViewMode.commander : CommanderViewMode.list {
+  }) : _viewMode = CommanderViewMode.commander {
     unawaited(mpcEditSessions.loadPreferences());
     unawaited(loadDrives());
     unawaited(initLocal());
@@ -629,8 +629,27 @@ class CommanderController extends ChangeNotifier {
 
   // -- Transfers -------------------------------------------------------------
 
-  Future<bool> _confirmOverwrite(List<String> names, CommanderPane target, String where) async {
-    final existing = target.entries.map((e) => e.name.toLowerCase()).toSet();
+  /// The names already in the folder that a transfer goes to. A folder other than the one shown
+  /// is listed first, so dropping onto it asks before replacing too.
+  Future<Iterable<String>?> _namesIn(CommanderPane pane, String dir) async {
+    if (dir == pane.dir) return [for (final e in pane.entries) e.name];
+    final entries = await _attempt(
+      () => identical(pane, mpc)
+          ? remote_mpc.listMpcDirectory(endpoint, dir)
+          : local_fs.listLocalDirectory(dir, includeHidden: true),
+    );
+    return entries == null ? null : [for (final e in entries) e.name];
+  }
+
+  Future<bool> _confirmOverwrite(
+    List<String> names,
+    CommanderPane pane,
+    String dir,
+    String where,
+  ) async {
+    final inDir = await _namesIn(pane, dir);
+    if (inDir == null || _disposed) return false;
+    final existing = inDir.map((name) => name.toLowerCase()).toSet();
     final clashes = [
       for (final n in names)
         if (existing.contains(n.toLowerCase())) n,
@@ -653,10 +672,8 @@ class CommanderController extends ChangeNotifier {
   Future<void> uploadPaths(List<String> paths, {String? targetDir}) async {
     final dir = targetDir ?? mpc.dir;
     if (dir == null || paths.isEmpty || transferring) return;
-    if (dir == mpc.dir) {
-      final names = [for (final path in paths) p.basename(path)];
-      if (!await _confirmOverwrite(names, mpc, 'in this MPC folder')) return;
-    }
+    final names = [for (final path in paths) p.basename(path)];
+    if (!await _confirmOverwrite(names, mpc, dir, 'in the MPC folder')) return;
     if (_disposed) return;
     final ok = await _runTransfer(
       'Uploading',
@@ -722,14 +739,13 @@ class CommanderController extends ChangeNotifier {
     if (destination != null) {
       refreshLocal = local.dir != null &&
           (destination == local.dir || p.dirname(destination) == local.dir);
-      if (destination == local.dir) {
-        if (!await _confirmOverwrite(
-          [for (final e in entries) e.name],
-          local,
-          'in the local folder',
-        )) {
-          return;
-        }
+      if (!await _confirmOverwrite(
+        [for (final e in entries) e.name],
+        local,
+        destination,
+        'in the local folder',
+      )) {
+        return;
       }
     } else if (!shareOnly && isDual && local.dir != null) {
       destination = local.dir;
@@ -737,6 +753,7 @@ class CommanderController extends ChangeNotifier {
       if (!await _confirmOverwrite(
         [for (final e in entries) e.name],
         local,
+        destination!,
         'in the local folder',
       )) {
         return;
@@ -746,6 +763,14 @@ class CommanderController extends ChangeNotifier {
         dialogTitle: 'Choose download folder',
       );
       if (destination == null || _disposed) return;
+      if (!await _confirmOverwrite(
+        [for (final e in entries) e.name],
+        local,
+        destination,
+        'in the chosen folder',
+      )) {
+        return;
+      }
     }
 
     if (_disposed) return;
@@ -815,17 +840,12 @@ class CommanderController extends ChangeNotifier {
   }
 
   Future<bool> _confirmIfOpenOnMpc(List<MpcFileEntry> entries, String action) async {
-    final files = [
-      for (final e in entries)
-        if (!e.isDirectory) e,
-    ];
-    if (files.isEmpty) return true;
-    final results = await Future.wait([
-      for (final f in files) remote_mpc.checkMpcOpenFile(endpoint, f.remotePath),
-    ]);
+    // A folder counts too: moving or deleting it takes the files open below it along.
+    if (entries.isEmpty) return true;
+    final held = await remote_mpc.checkMpcOpenFiles(endpoint, [for (final e in entries) e.remotePath]);
     final open = [
-      for (var i = 0; i < files.length; i++)
-        if (results[i]) files[i].name,
+      for (final e in entries)
+        if (held.contains(e.remotePath)) e.isDirectory ? 'a file in ${e.name}' : e.name,
     ];
     if (open.isEmpty || _disposed) return true;
     final answer = await prompts.askConfirm(

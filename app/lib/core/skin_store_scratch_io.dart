@@ -1,6 +1,7 @@
 // Copyright (C) 2026 Safian Szabolcs
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
@@ -44,6 +45,71 @@ class UndoFolders {
       }
     }
   }
+
+  static const _noteName = '.studio-undo-unsaved.json';
+  static final _snapshot = RegExp(r'^(initial|(?:snapshot|ai-draft|art-draft)-\d+)$');
+
+  /// Records which snapshot holds edits that could not be saved, so that a later start can
+  /// bring them back.
+  Future<void> noteUnsaved(String snapshot, String name) async {
+    for (final folder in _owned.keys) {
+      if (!p.isWithin(folder.path, snapshot)) continue;
+      await File(p.join(folder.path, _noteName)).writeAsString(
+        jsonEncode({'name': name, 'snapshot': p.basename(snapshot)}),
+        flush: true,
+      );
+    }
+  }
+
+  /// The user discarded the unsaved edits, so a later start must not bring them back.
+  Future<void> forgetUnsaved() async {
+    for (final folder in _owned.keys) {
+      final note = File(p.join(folder.path, _noteName));
+      if (await note.exists()) await note.delete();
+    }
+  }
+
+  /// Unsaved edits that an earlier run left behind.
+  static Future<List<({String folder, String snapshot, String name})>> orphans(String root) async {
+    final found = <({String folder, String snapshot, String name})>[];
+    final base = Directory(p.join(root, 'undo'));
+    if (root.isEmpty || !await base.exists()) return found;
+    await for (final folder in base.list(followLinks: false)) {
+      if (folder is! Directory) continue;
+      final match = _name.firstMatch(p.basename(folder.path));
+      if (match == null || match[1] == '$pid') continue;
+      try {
+        final lease = _lease(folder);
+        final note = File(p.join(folder.path, _noteName));
+        if (!await lease.exists() || !await note.exists()) continue;
+        final handle = await lease.open(mode: FileMode.append);
+        try {
+          // A running instance holds the lock; a saved copy has its byte set.
+          await handle.lock(FileLock.exclusive);
+          if (await handle.length() != 0) continue;
+        } finally {
+          await handle.close();
+        }
+        final data = jsonDecode(await note.readAsString()) as Map<String, dynamic>;
+        final name = data['name'], snapshot = data['snapshot'];
+        if (name is! String || snapshot is! String || !_snapshot.hasMatch(snapshot)) continue;
+        final path = p.join(folder.path, snapshot);
+        if (!await Directory(path).exists()) continue;
+        found.add((
+          folder: folder.path.replaceAll('\\', '/'),
+          snapshot: path.replaceAll('\\', '/'),
+          name: name,
+        ));
+      } on FileSystemException {
+        // A live owner or an inaccessible folder.
+      } on FormatException {
+        // A note cut short; the snapshots stay where they are.
+      }
+    }
+    return found;
+  }
+
+  static Future<void> discard(String folder) => _discard(Directory(folder));
 
   Future<void> release({required bool saved, String? nextPath}) async {
     final previous = Map.of(_owned);
@@ -109,10 +175,11 @@ class UndoFolders {
   static Future<void> _discard(Directory folder) async {
     try {
       await for (final child in folder.list(followLinks: false)) {
-        if (child is File && child.path == _lease(folder).path) continue;
-        if (child is! Directory ||
-            !RegExp(r'^(initial|(?:snapshot|ai-draft|art-draft)-\d+)$')
-                .hasMatch(p.basename(child.path))) {
+        if (child is File &&
+            (child.path == _lease(folder).path || p.basename(child.path) == _noteName)) {
+          continue;
+        }
+        if (child is! Directory || !_snapshot.hasMatch(p.basename(child.path))) {
           return;
         }
       }

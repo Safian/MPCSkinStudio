@@ -2,16 +2,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'dart:async';
+import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart'
-    as platform
-    show kIsWeb, defaultTargetPlatform, TargetPlatform;
-import 'package:flutter/services.dart' show LogicalKeyboardKey;
-import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'issue_report.dart';
+import 'core/studio_log.dart';
+import 'features/shell/shell_sidebar.dart' show ShellTab;
 import 'mpc/lan_stub.dart' if (dart.library.io) 'mpc/lan_dialog.dart' as lan;
 import 'mpc/mpc_device_assets.dart';
 import 'mpc/mpc_discovery_stub.dart'
@@ -24,26 +20,12 @@ import 'mpc/mpc_remote_models.dart';
 import 'mpc/mpc_remote_stub.dart'
     if (dart.library.io) 'mpc/mpc_remote_projects.dart'
     as remote_mpc;
-import 'github_accounts.dart' show savedGitHubRepoCount;
-import 'github_picker_dialog.dart' show showAddGitHubRepoFlow;
 import 'platform/platform_info.dart';
-import 'platform/project_share.dart';
-import 'projects.dart';
-import 'remote/mpc_file_browser_screen.dart';
-import 'remote/remote_tools_screen.dart';
-import 'state/project_library_cubit.dart';
-import 'state/ui_effect_cubit.dart';
 import 'studio_theme.dart';
-import 'widgets/onboarding_dialog.dart';
-import 'widgets/studio_chrome.dart';
-import 'widgets/studio_settings_dialog.dart';
-import 'widgets/workspace_dialogs.dart' show StudioMark;
+import 'widgets/page_header.dart';
 
-bool get _iosFolderPicker =>
-    !platform.kIsWeb && platform.defaultTargetPlatform == platform.TargetPlatform.iOS;
-
-class _CarouselDevice {
-  const _CarouselDevice({
+class _Device {
+  const _Device({
     required this.endpoint,
     required this.host,
     required this.port,
@@ -74,42 +56,66 @@ class _CarouselDevice {
 
   String get statusLabel {
     if (connected) return 'Connected';
-    if (saved && onlineOnLan) return 'Online on LAN';
-    if (saved) return 'Saved · Offline';
-    return 'Found on LAN';
+    if (saved && !onlineOnLan) return 'Saved · Offline';
+    return 'On the network';
   }
+
+  String get origin => !saved
+      ? 'found on the network'
+      : isMacOs
+      ? 'saved on this Mac'
+      : 'saved on this device';
 }
 
-class DashboardScreen extends ConsumerStatefulWidget {
+/// The Devices page: every saved or discovered MPC as a card, with the way back
+/// into Skin Studio below (or, on very wide windows, beside) them.
+class DashboardScreen extends StatefulWidget {
   const DashboardScreen({
     super.key,
-    this.embedded = false,
-    this.activeEndpoint,
-    this.onSelectDevice,
-    this.onOpenWorkspace,
+    required this.activeEndpoint,
+    required this.onSelectDevice,
+    required this.onOpenWorkspace,
+    required this.onOpenProject,
+    required this.onDevicesChanged,
+    required this.continueSkin,
+    required this.recentSkins,
+    this.shellDevices = const [],
+    this.headerActions = const [],
+    this.visible = true,
   });
 
-  final bool embedded;
   final String? activeEndpoint;
-  final void Function(String endpoint, String title)? onSelectDevice;
-  final void Function(
-    int tabIndex, {
-    String? endpoint,
-    String? title,
-    bool? openSamples,
-  })? onOpenWorkspace;
+  final void Function(String endpoint, String title) onSelectDevice;
+  final void Function(ShellTab tab, {String? endpoint, String? title}) onOpenWorkspace;
+  final void Function(String endpoint, String title, MpcRemoteProject project) onOpenProject;
+
+  /// An MPC was added, connected or disconnected here.
+  final VoidCallback onDevicesChanged;
+
+  final Widget continueSkin;
+  final Widget recentSkins;
+
+  /// The shell's device list; a new one means the saved MPCs changed elsewhere.
+  final List<mpc_picker.MpcDeviceEntry> shellDevices;
+  final List<Widget> headerActions;
+
+  /// False while the page is kept alive in a hidden tab.
+  final bool visible;
 
   @override
-  ConsumerState<DashboardScreen> createState() => _DashboardScreenState();
+  State<DashboardScreen> createState() => _DashboardScreenState();
 }
 
-class _DashboardScreenState extends ConsumerState<DashboardScreen> {
-  VoidCallback? _stopSharedProjects;
+class _DashboardScreenState extends State<DashboardScreen> {
   List<mpc_picker.MpcDeviceEntry> _savedEntries = const [];
   final Map<String, DiscoveredMpc> _discoveredByEndpoint = {};
   bool _scanning = false;
   bool _showOtherLanHosts = false;
   String? _connectingEndpoint;
+
+  /// Projects of the connected MPCs, listed only where the layout shows them.
+  final Map<String, List<MpcRemoteProject>> _projects = {};
+  final Set<String> _listingProjects = {};
 
   @override
   void initState() {
@@ -117,33 +123,21 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     lan.lanStatus.addListener(_onLanChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      if (!widget.embedded) {
-        context.read<ProjectLibraryCubit>().refresh();
-        unawaited(_openOnboarding(auto: true));
-      }
       unawaited(_loadAndScan());
     });
-    if (!widget.embedded) {
-      _stopSharedProjects = listenForSharedProjects(
-        (name, bytes) async {
-          if (!mounted) return;
-          await context.read<ProjectLibraryCubit>().importSharedArchive(name, bytes);
-        },
-        onError: (failure) {
-          if (!mounted) return;
-          context.read<UiEffectCubit>().showError(
-            failure,
-            prefix: 'Could not import the shared skin:',
-          );
-        },
-      );
+  }
+
+  @override
+  void didUpdateWidget(covariant DashboardScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.shellDevices, widget.shellDevices)) {
+      unawaited(_refreshSavedEntries());
     }
   }
 
   @override
   void dispose() {
     lan.lanStatus.removeListener(_onLanChanged);
-    _stopSharedProjects?.call();
     super.dispose();
   }
 
@@ -152,46 +146,16 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     unawaited(_refreshSavedEntries());
   }
 
-  Future<void> _openOnboarding({required bool auto}) {
-    final onAddMpc = lan.lanAvailable
-        ? () async {
-            await mpc_picker.showAddMpcFlow(context);
-            if (mounted) await _refreshSavedEntries();
-          }
-        : null;
-    final onAddGitHub = !platform.kIsWeb
-        ? () async {
-            await showAddGitHubRepoFlow(context);
-          }
-        : null;
-    return auto
-        ? maybeShowOnboarding(
-            context,
-            onAddMpc: onAddMpc,
-            onAddGitHub: onAddGitHub,
-            savedMpcCount: mpc_picker.savedMpcCount,
-            savedGitHubCount: savedGitHubRepoCount,
-            showMpc: lan.lanAvailable,
-            showGitHub: !platform.kIsWeb,
-            showFolder: isDesktop || _iosFolderPicker,
-          )
-        : showOnboarding(
-            context,
-            onAddMpc: onAddMpc,
-            onAddGitHub: onAddGitHub,
-            savedMpcCount: mpc_picker.savedMpcCount,
-            savedGitHubCount: savedGitHubRepoCount,
-            showMpc: lan.lanAvailable,
-            showGitHub: !platform.kIsWeb,
-            showFolder: isDesktop || _iosFolderPicker,
-          );
-  }
-
   Future<void> _refreshSavedEntries() async {
     if (!lan.lanAvailable) return;
     final entries = await mpc_picker.listMpcEntries();
     if (!mounted) return;
-    setState(() => _savedEntries = entries);
+    setState(() {
+      _savedEntries = entries;
+      _projects.removeWhere(
+        (endpoint, _) => !entries.any((e) => e.endpoint == endpoint && e.connected),
+      );
+    });
   }
 
   Future<void> _loadAndScan() async {
@@ -204,6 +168,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     setState(() {
       _scanning = true;
       _discoveredByEndpoint.clear();
+      _projects.clear();
     });
     try {
       final results = await discovery.discoverLanMpcs(
@@ -225,6 +190,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             );
           }
           await _refreshSavedEntries();
+          if (mounted) widget.onDevicesChanged();
         }
       }
     } finally {
@@ -232,8 +198,21 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     }
   }
 
-  (List<_CarouselDevice>, int otherLanCount) _buildCarouselItems() {
-    final items = <_CarouselDevice>[];
+  Future<void> _listProjects(String endpoint) async {
+    if (_projects.containsKey(endpoint) || !_listingProjects.add(endpoint)) return;
+    var projects = const <MpcRemoteProject>[];
+    try {
+      projects = await remote_mpc.listMpcProjects(endpoint);
+    } catch (error) {
+      // The card then shows no project list; the Samples page reports the reason.
+      StudioLog.warn('devices', 'Could not list the projects on $endpoint: $error');
+    }
+    _listingProjects.remove(endpoint);
+    if (mounted) setState(() => _projects[endpoint] = projects);
+  }
+
+  (List<_Device>, int otherLanCount) _buildDevices() {
+    final items = <_Device>[];
     final seenEndpoints = <String>{};
 
     // 1. Saved / connected devices first (connected sorted before disconnected).
@@ -247,7 +226,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       seenEndpoints.add(entry.endpoint);
       final disc = _discoveredByEndpoint[entry.endpoint];
       items.add(
-        _CarouselDevice(
+        _Device(
           endpoint: entry.endpoint,
           host: entry.host,
           port: entry.port,
@@ -278,7 +257,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         if (!_showOtherLanHosts) continue;
       }
       items.add(
-        _CarouselDevice(
+        _Device(
           endpoint: d.endpoint,
           host: d.host,
           port: d.port,
@@ -295,14 +274,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     return (items, otherCount);
   }
 
-  Future<void> _onTapDevice(_CarouselDevice device) async {
+  Future<void> _onTapDevice(_Device device) async {
     if (_connectingEndpoint != null) return;
     if (device.connected) {
-      if (widget.embedded) {
-        widget.onSelectDevice?.call(device.endpoint, device.title);
-      } else {
-        await _showDeviceActionsModal(device);
-      }
+      widget.onSelectDevice(device.endpoint, device.title);
       return;
     }
 
@@ -320,880 +295,439 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       if (mounted) setState(() => _connectingEndpoint = null);
     }
 
-    if (!mounted || !connectedNow) return;
-    final (items, _) = _buildCarouselItems();
+    if (!mounted) return;
+    widget.onDevicesChanged();
+    if (!connectedNow) return;
+    final (items, _) = _buildDevices();
     final updated = items.where((d) => d.endpoint == device.endpoint && d.connected).firstOrNull;
-    if (updated != null) {
-      if (widget.embedded) {
-        widget.onSelectDevice?.call(updated.endpoint, updated.title);
-      } else {
-        await _showDeviceActionsModal(updated);
-      }
-    }
+    if (updated != null) widget.onSelectDevice(updated.endpoint, updated.title);
   }
 
-  void _openFiles(_CarouselDevice device) {
-    if (widget.onOpenWorkspace != null) {
-      widget.onOpenWorkspace!(1, endpoint: device.endpoint, title: device.title);
-      return;
-    }
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => MpcFileBrowserScreen(
-          endpoint: device.endpoint,
-          deviceTitle: device.title,
-        ),
-      ),
-    );
-  }
-
-  void _openRemote(_CarouselDevice device) {
-    if (widget.onOpenWorkspace != null) {
-      widget.onOpenWorkspace!(
-        2,
-        endpoint: device.endpoint,
-        title: device.title,
-        openSamples: false,
-      );
-      return;
-    }
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => remote_mpc.buildMpcRemoteControlPage(device.endpoint),
-      ),
-    );
-  }
-
-  void _openSamples(_CarouselDevice device) {
-    if (widget.onOpenWorkspace != null) {
-      widget.onOpenWorkspace!(
-        2,
-        endpoint: device.endpoint,
-        title: device.title,
-        openSamples: true,
-      );
-      return;
-    }
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => RemoteToolsScreen(
-          initialEndpoint: device.endpoint,
-          standalone: true,
-        ),
-      ),
-    );
-  }
-
-  Future<void> _disconnectDevice(_CarouselDevice device) async {
+  Future<void> _disconnectDevice(_Device device) async {
     await remote_mpc.disconnectMpcEndpoint(device.endpoint);
-    if (mounted) await _refreshSavedEntries();
+    if (!mounted) return;
+    await _refreshSavedEntries();
+    if (mounted) widget.onDevicesChanged();
   }
 
   Future<void> _addManualMpc() async {
     final added = await mpc_picker.showAddMpcFlow(context);
-    if (!mounted) return;
-    if (added) {
-      await _refreshSavedEntries();
-    }
+    if (!mounted || !added) return;
+    await _refreshSavedEntries();
+    if (mounted) widget.onDevicesChanged();
   }
 
-  Future<void> _showDeviceActionsModal(_CarouselDevice device) async {
-    final tokens = context.studio;
-    await showDialog<void>(
-      context: context,
-      builder: (dialogContext) => StudioModal(
-        title: device.title,
-        titleIcon: Icons.speaker_group_outlined,
-        width: 440,
-        headerTrailing: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-          decoration: BoxDecoration(
-            color: tokens.success.withValues(alpha: 0.14),
-            borderRadius: BorderRadius.circular(tokens.radiusPill),
-            border: Border.all(color: tokens.success.withValues(alpha: 0.35)),
-          ),
-          child: Text(
-            'Connected',
-            style: tokens.caption.copyWith(color: tokens.success, fontWeight: FontWeight.w600),
-          ),
-        ),
-        footer: Row(
-          children: [
-            TextButton.icon(
-              onPressed: () async {
-                Navigator.of(dialogContext).pop();
-                await remote_mpc.disconnectMpcEndpoint(device.endpoint);
-                if (mounted) await _refreshSavedEntries();
-              },
-              icon: Icon(Icons.link_off, size: 16, color: tokens.danger),
-              label: Text('Disconnect', style: TextStyle(color: tokens.danger)),
-            ),
-            const Spacer(),
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              child: const Text('Close'),
-            ),
-          ],
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(device.endpoint, style: tokens.mono.copyWith(color: tokens.textSecondary)),
-            SizedBox(height: tokens.spaceMd),
-            _DeviceActionTile(
-              icon: Icons.touch_app_outlined,
-              title: 'Remote Control',
-              subtitle: 'Live screen mirror, touch control, screenshots & video recording',
-              onTap: () {
-                Navigator.of(dialogContext).pop();
-                Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => remote_mpc.buildMpcRemoteControlPage(device.endpoint),
-                  ),
-                );
-              },
-            ),
-            SizedBox(height: tokens.spaceSm),
-            _DeviceActionTile(
-              icon: Icons.graphic_eq,
-              title: 'Projects & Samples',
-              subtitle: 'Batch normalize, set BPM / root note, and export WAVs',
-              onTap: () {
-                Navigator.of(dialogContext).pop();
-                Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => RemoteToolsScreen(
-                      initialEndpoint: device.endpoint,
-                      standalone: true,
-                    ),
-                  ),
-                );
-              },
-            ),
-            SizedBox(height: tokens.spaceSm),
-            _DeviceActionTile(
-              icon: Icons.folder_outlined,
-              title: 'File Commander',
-              subtitle: 'Move loops and samples, edit files with auto-save to the MPC',
-              onTap: () {
-                Navigator.of(dialogContext).pop();
-                Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => MpcFileBrowserScreen(
-                      endpoint: device.endpoint,
-                      deviceTitle: device.title,
-                    ),
-                  ),
-                );
-              },
-            ),
-          ],
-        ),
-      ),
+  List<Widget> _actions(bool phone) {
+    final add = _connectingEndpoint != null ? null : () => unawaited(_addManualMpc());
+    final scan = _scanning ? null : () => unawaited(_scanLan());
+    const spinner = SizedBox.square(
+      dimension: 16,
+      child: CircularProgressIndicator(strokeWidth: 2),
     );
-  }
-
-  void _openSkinEditor() {
-    if (widget.onOpenWorkspace != null) {
-      widget.onOpenWorkspace!(3);
-      return;
-    }
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (_) => const ProjectsScreen()),
-    );
+    return [
+      if (discovery.discoverySupported)
+        phone
+            ? IconButton(
+                tooltip: 'Scan again',
+                onPressed: scan,
+                icon: _scanning ? spinner : const Icon(Icons.radar, size: 20),
+              )
+            : OutlinedButton(
+                onPressed: scan,
+                child: Text(_scanning ? 'Scanning…' : 'Scan again'),
+              ),
+      if (lan.lanAvailable)
+        phone
+            ? OutlinedButton(
+                onPressed: add,
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(0, 36),
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                ),
+                child: const Text('Add'),
+              )
+            : FilledButton(onPressed: add, child: const Text('Add MPC')),
+    ];
   }
 
   @override
   Widget build(BuildContext context) {
     final tokens = context.studio;
-    final colours = Theme.of(context).colorScheme;
-    final narrow = MediaQuery.sizeOf(context).width < 600;
-    final hPad = narrow ? 16.0 : 32.0;
-    final (carouselItems, otherLanCount) = _buildCarouselItems();
+    final phone = MediaQuery.sizeOf(context).width < 720;
+    final (devices, otherLanCount) = _buildDevices();
+    final onNetwork = devices.where((d) => d.likelyMpc && (d.connected || d.onlineOnLan)).length;
 
-    final bodyContent = Align(
-      alignment: Alignment.topCenter,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 1384),
-        child: SingleChildScrollView(
-          padding: EdgeInsets.fromLTRB(hPad, narrow ? 12 : 20, hPad, 24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        PageHeader(
+          title: 'Devices',
+          chip: phone || !discovery.discoverySupported ? null : '$onNetwork on this network',
+          actions: [..._actions(phone), ...widget.headerActions],
+        ),
+        Expanded(
+          child: LayoutBuilder(
+            builder: (context, bounds) {
+              final padding = phone ? 16.0 : 24.0;
+              final gap = phone ? 12.0 : 20.0;
+              // Room for the recent skins beside the devices.
+              final wide = bounds.maxWidth >= 1200;
+              const asideWidth = 380.0;
+              final gridWidth = math.max(
+                0.0,
+                math.min(bounds.maxWidth - padding * 2, wide ? 1800.0 : 1060.0) -
+                    (wide ? asideWidth + gap : 0),
+              );
+              final fits = math.max(1, math.min(3, ((gridWidth + gap) / (360 + gap)).floor()));
+              final columns = phone ? 1 : math.min(fits, math.max(2, devices.length));
+              final cardWidth = (gridWidth - gap * (columns - 1)) / columns;
+              final pictureHeight = wide
+                  ? (bounds.maxHeight * 0.4).clamp(220.0, 420.0)
+                  : (cardWidth * 0.46).clamp(180.0, 240.0);
+
+              Widget card(_Device device) {
+                final selected =
+                    device.connected &&
+                    (widget.activeEndpoint == null || widget.activeEndpoint == device.endpoint);
+                if (wide && widget.visible && selected && remote_mpc.remoteMpcSupported) {
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (mounted) unawaited(_listProjects(device.endpoint));
+                  });
+                }
+                return _DeviceCard(
+                  device: device,
+                  selected: selected,
+                  phone: phone,
+                  pictureHeight: pictureHeight,
+                  connecting: _connectingEndpoint == device.endpoint,
+                  busy: _connectingEndpoint != null,
+                  projects: wide ? _projects[device.endpoint] : null,
+                  onTap: () => unawaited(_onTapDevice(device)),
+                  onOpen: (tab) => widget.onOpenWorkspace(
+                    tab,
+                    endpoint: device.endpoint,
+                    title: device.title,
+                  ),
+                  onOpenProject: (project) =>
+                      widget.onOpenProject(device.endpoint, device.title, project),
+                  onDisconnect: () => unawaited(_disconnectDevice(device)),
+                );
+              }
+
+              final grid = Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text('MPC Devices', style: tokens.heading),
-                  SizedBox(width: tokens.spaceSm),
-                  if (_scanning)
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const SizedBox(
-                          width: 13,
-                          height: 13,
-                          child: CircularProgressIndicator(strokeWidth: 2),
+                  if (devices.isEmpty)
+                    _NoDevicesCard(
+                      scanning: _scanning,
+                      onAdd: lan.lanAvailable ? () => unawaited(_addManualMpc()) : null,
+                    )
+                  else
+                    for (var start = 0; start < devices.length; start += columns) ...[
+                      if (start > 0) SizedBox(height: gap),
+                      if (columns == 1)
+                        card(devices[start])
+                      else
+                        IntrinsicHeight(
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              for (var i = start; i < start + columns; i++) ...[
+                                if (i > start) SizedBox(width: gap),
+                                Expanded(
+                                  child: i < devices.length
+                                      ? card(devices[i])
+                                      : const SizedBox.shrink(),
+                                ),
+                              ],
+                            ],
+                          ),
                         ),
-                        SizedBox(width: tokens.spaceXs),
-                        Text('Scanning LAN…', style: tokens.caption),
-                      ],
-                    ),
-                  const Spacer(),
+                    ],
                   if (otherLanCount > 0) ...[
-                    FilterChip(
-                      label: Text('Other LAN ($otherLanCount)'),
-                      selected: _showOtherLanHosts,
-                      onSelected: (v) => setState(() => _showOtherLanHosts = v),
-                    ),
-                    SizedBox(width: tokens.spaceSm),
-                  ],
-                  if (discovery.discoverySupported)
-                    OutlinedButton.icon(
-                      onPressed: _scanning ? null : () => unawaited(_scanLan()),
-                      style: OutlinedButton.styleFrom(
-                        minimumSize: const Size(0, 32),
-                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                    const SizedBox(height: 12),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: FilterChip(
+                        label: Text('Other network hosts ($otherLanCount)'),
+                        selected: _showOtherLanHosts,
+                        onSelected: (v) => setState(() => _showOtherLanHosts = v),
                       ),
-                      icon: const Icon(Icons.radar, size: 16),
-                      label: const Text('Scan'),
                     ),
+                  ],
+                  if (!wide) ...[SizedBox(height: gap), widget.continueSkin],
                 ],
-              ),
-              SizedBox(height: tokens.spaceMd),
-              SizedBox(
-                height: MediaQuery.sizeOf(context).height < 520 ? 200 : 222,
-                child: ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  itemCount: carouselItems.length + 1,
-                  separatorBuilder: (_, _) => SizedBox(width: tokens.spaceMd),
-                  itemBuilder: (context, index) {
-                    if (index == carouselItems.length) {
-                      return _AddMpcCard(
-                        onTap: _connectingEndpoint != null ? null : () => unawaited(_addManualMpc()),
-                      );
-                    }
-                    final device = carouselItems[index];
-                    final isSelected = device.connected &&
-                        (widget.activeEndpoint == null ||
-                            widget.activeEndpoint == device.endpoint);
-                    return _MpcCarouselCard(
-                      device: device,
-                      selected: isSelected,
-                      connecting: _connectingEndpoint == device.endpoint,
-                      onTap: () => unawaited(_onTapDevice(device)),
-                      onOpenFiles: device.connected ? () => _openFiles(device) : null,
-                      onOpenRemote: device.connected ? () => _openRemote(device) : null,
-                      onOpenSamples: device.connected ? () => _openSamples(device) : null,
-                      onDisconnect: device.connected
-                          ? () => unawaited(_disconnectDevice(device))
-                          : null,
-                    );
-                  },
+              );
+
+              return SingleChildScrollView(
+                padding: EdgeInsets.fromLTRB(padding, phone ? 4 : padding, padding, padding),
+                child: Align(
+                  alignment: Alignment.topLeft,
+                  child: wide
+                      ? ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 1800),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(child: grid),
+                              SizedBox(width: gap),
+                              SizedBox(width: asideWidth, child: widget.recentSkins),
+                            ],
+                          ),
+                        )
+                      : ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 1060),
+                          child: grid,
+                        ),
                 ),
-              ),
-              SizedBox(height: tokens.spaceXl),
-              Text('Tools', style: tokens.heading),
-              SizedBox(height: tokens.spaceMd),
-              BlocBuilder<ProjectLibraryCubit, ProjectLibraryState>(
-                builder: (context, libraryState) {
-                  final count = libraryState.projects.length;
-                  return _SkinEditorToolCard(
-                    skinCount: libraryState.loaded ? count : null,
-                    onTap: _openSkinEditor,
-                  );
-                },
-              ),
-            ],
+              );
+            },
           ),
         ),
-      ),
-    );
-
-    if (widget.embedded) return bodyContent;
-
-    final scaffold = Scaffold(
-      backgroundColor: colours.surfaceContainerLow,
-      appBar: AppBar(
-        centerTitle: false,
-        titleSpacing: hPad,
-        title: Row(
-          children: [
-            StudioMark(),
-            const SizedBox(width: 10),
-            const Flexible(
-              child: Text(
-                'TUISkinDeck',
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
-              ),
+        if (!lan.lanAvailable)
+          Padding(
+            padding: const EdgeInsets.all(12),
+            child: Text(
+              'Connecting to an MPC needs the desktop or mobile app.',
+              textAlign: TextAlign.center,
+              style: tokens.caption,
             ),
-          ],
-        ),
-        actions: [
-          if (!narrow && !isMacOs)
-            IconButton(
-              tooltip: 'Setup guide',
-              onPressed: () => unawaited(_openOnboarding(auto: false)),
-              icon: const Icon(Icons.help_outline, size: 20),
-            ),
-          if (!isMacOs)
-          IconButton(
-            tooltip: 'Settings',
-            onPressed: () => showStudioSettings(
-              context,
-              onOpenOnboarding: () => unawaited(_openOnboarding(auto: false)),
-            ),
-            icon: const Icon(Icons.settings_outlined, size: 20),
           ),
-          if (!narrow && !isMacOs)
-            IconButton(
-              tooltip: 'Report a problem',
-              onPressed: () => showIssueReporter(context),
-              icon: const Icon(Icons.bug_report_outlined, size: 20),
-            ),
-          if (!isMacOs) const StudioThemeButton(),
-          SizedBox(width: narrow ? 8 : 20),
-        ],
-      ),
-      body: SafeArea(child: bodyContent),
-    );
-    if (!isMacOs) return scaffold;
-    final appearance = StudioAppearance.of(context);
-    return PlatformMenuBar(
-      menus: [
-        PlatformMenu(
-          label: 'TUISkinDeck',
-          menus: [
-            if (PlatformProvidedMenuItem.hasMenu(PlatformProvidedMenuItemType.about))
-              const PlatformProvidedMenuItem(type: PlatformProvidedMenuItemType.about),
-            PlatformMenuItem(
-              label: 'Settings…',
-              shortcut: const SingleActivator(LogicalKeyboardKey.comma, meta: true),
-              onSelected: () => showStudioSettings(
-                context,
-                onOpenOnboarding: () => unawaited(_openOnboarding(auto: false)),
-              ),
-            ),
-            if (PlatformProvidedMenuItem.hasMenu(PlatformProvidedMenuItemType.quit))
-              const PlatformProvidedMenuItem(type: PlatformProvidedMenuItemType.quit),
-          ],
-        ),
-        PlatformMenu(
-          label: 'File',
-          menus: [
-            PlatformMenuItem(
-              label: 'Open Skin Editor',
-              onSelected: _openSkinEditor,
-            ),
-            PlatformMenuItem(
-              label: 'Add MPC Device…',
-              onSelected: _connectingEndpoint != null ? null : () => unawaited(_addManualMpc()),
-            ),
-            PlatformMenuItem(
-              label: 'Scan LAN for MPCs',
-              shortcut: const SingleActivator(LogicalKeyboardKey.keyR, meta: true),
-              onSelected: discovery.discoverySupported && !_scanning ? () => unawaited(_scanLan()) : null,
-            ),
-          ],
-        ),
-        if (appearance != null)
-          PlatformMenu(
-            label: 'View',
-            menus: [
-              PlatformMenuItem(
-                label: appearance.dark ? 'Switch to Light Mode' : 'Switch to Dark Mode',
-                onSelected: appearance.onToggle,
-              ),
-            ],
-          ),
-        PlatformMenu(
-          label: 'Help',
-          menus: [
-            PlatformMenuItem(
-              label: 'Setup Guide',
-              onSelected: () => unawaited(_openOnboarding(auto: false)),
-            ),
-            PlatformMenuItem(
-              label: 'Report a Problem…',
-              onSelected: () => showIssueReporter(context),
-            ),
-          ],
-        ),
       ],
-      child: scaffold,
     );
   }
 }
 
-class _MpcCarouselCard extends StatelessWidget {
-  const _MpcCarouselCard({
+class _DeviceCard extends StatelessWidget {
+  const _DeviceCard({
     required this.device,
     required this.selected,
+    required this.phone,
+    required this.pictureHeight,
     required this.connecting,
+    required this.busy,
+    required this.projects,
     required this.onTap,
-    this.onOpenFiles,
-    this.onOpenRemote,
-    this.onOpenSamples,
-    this.onDisconnect,
+    required this.onOpen,
+    required this.onOpenProject,
+    required this.onDisconnect,
   });
 
-  final _CarouselDevice device;
+  final _Device device;
   final bool selected;
+  final bool phone;
+  final double pictureHeight;
   final bool connecting;
+  final bool busy;
+  final List<MpcRemoteProject>? projects;
   final VoidCallback onTap;
-  final VoidCallback? onOpenFiles;
-  final VoidCallback? onOpenRemote;
-  final VoidCallback? onOpenSamples;
-  final VoidCallback? onDisconnect;
+  final ValueChanged<ShellTab> onOpen;
+  final ValueChanged<MpcRemoteProject> onOpenProject;
+  final VoidCallback onDisconnect;
+
+  Widget _picture(StudioTokens tokens, {double? width, required double height}) => Container(
+    width: width,
+    height: height,
+    padding: EdgeInsets.all(height > 100 ? 16 : 6),
+    decoration: BoxDecoration(
+      color: tokens.surface4,
+      borderRadius: BorderRadius.circular(10),
+    ),
+    child: device.hardwareImageAsset != null
+        ? Image.asset(device.hardwareImageAsset!, fit: BoxFit.contain)
+        : Center(
+            child: Icon(
+              Icons.speaker_group_outlined,
+              size: math.min(48, height / 2),
+              color: tokens.textMuted,
+            ),
+          ),
+  );
+
+  Widget _connectButton() => FilledButton(
+    onPressed: busy ? null : onTap,
+    style: FilledButton.styleFrom(minimumSize: const Size(0, 40)),
+    child: connecting
+        ? const SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2))
+        : const Text('Connect'),
+  );
 
   @override
   Widget build(BuildContext context) {
     final tokens = context.studio;
     final connected = device.connected;
+    final name = Text(
+      device.title,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: tokens.heading.copyWith(fontSize: phone ? 16 : 20),
+    );
+    final address = tokens.mono.copyWith(fontSize: 12, color: tokens.textMuted);
 
-    final card = InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(tokens.radiusLg),
-      child: Container(
-        width: 296,
-        padding: EdgeInsets.all(tokens.spaceLg),
-        decoration: BoxDecoration(
-          color: connected ? tokens.surface2 : tokens.surface1,
-          borderRadius: BorderRadius.circular(tokens.radiusLg),
-          border: Border.all(
-            color: selected
-                ? tokens.accent
-                : connected
-                ? tokens.success.withValues(alpha: 0.5)
-                : tokens.borderSubtle,
-            width: selected ? 1.5 : 1.0,
-          ),
-          boxShadow: selected
-              ? [
-                  BoxShadow(
-                    color: tokens.accent.withValues(alpha: 0.16),
-                    blurRadius: 18,
-                    offset: const Offset(0, 6),
-                  ),
-                ]
-              : null,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
+    final Widget content;
+    if (phone && !connected) {
+      content = Row(
+        children: [
+          _picture(tokens, width: 96, height: 56),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                name,
+                Text(device.endpoint, maxLines: 1, overflow: TextOverflow.ellipsis, style: address),
+                Text(device.statusLabel, style: tokens.caption),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          _connectButton(),
+        ],
+      );
+    } else {
+      final list = projects;
+      content = Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            height: 32,
+            child: Row(
+              children: [
                 Expanded(
-                  child: device.hardwareImageAsset != null
-                      ? Align(
-                          alignment: Alignment.centerLeft,
-                          child: SizedBox(
-                            height: 60,
-                            child: Image.asset(
-                              device.hardwareImageAsset!,
-                              fit: BoxFit.contain,
-                            ),
-                          ),
-                        )
-                      : Align(
-                          alignment: Alignment.centerLeft,
-                          child: _MpcMiniBadge(active: connected),
-                        ),
-                ),
-                const SizedBox(width: 8),
-                if (connecting)
-                  const SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                else
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
+                  child: Row(
                     children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                        decoration: BoxDecoration(
-                          color: (connected ? tokens.success : tokens.textMuted).withValues(
-                            alpha: 0.14,
-                          ),
-                          borderRadius: BorderRadius.circular(tokens.radiusPill),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              Icons.circle,
-                              size: 7,
-                              color: connected
-                                  ? tokens.success
-                                  : device.onlineOnLan
-                                  ? tokens.accent
-                                  : tokens.textMuted,
-                            ),
-                            const SizedBox(width: 5),
-                            Text(
-                              device.statusLabel,
-                              style: tokens.caption.copyWith(
-                                fontWeight: FontWeight.w600,
-                                color: connected ? tokens.success : tokens.textSecondary,
-                              ),
-                            ),
-                          ],
-                        ),
+                      Flexible(child: name),
+                      const SizedBox(width: 10),
+                      StatusChip(
+                        label: device.statusLabel,
+                        color: connected ? tokens.success : null,
                       ),
-                      if (connected && onDisconnect != null) ...[
-                        const SizedBox(width: 2),
-                        SizedBox(
-                          width: 24,
-                          height: 24,
-                          child: IconButton(
-                            tooltip: 'Disconnect',
-                            padding: EdgeInsets.zero,
-                            iconSize: 15,
-                            color: tokens.textMuted,
-                            onPressed: onDisconnect,
-                            icon: const Icon(Icons.link_off),
-                          ),
-                        ),
-                      ],
                     ],
+                  ),
+                ),
+                if (connected && phone)
+                  IconButton(
+                    tooltip: 'Disconnect',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: onDisconnect,
+                    icon: const Icon(Icons.link_off, size: 18),
+                  )
+                else if (connected)
+                  TextButton(
+                    onPressed: onDisconnect,
+                    style: TextButton.styleFrom(
+                      foregroundColor: tokens.textPrimary,
+                      side: BorderSide(color: tokens.borderSubtle),
+                    ),
+                    child: const Text('Disconnect'),
                   ),
               ],
             ),
-            const Spacer(),
-            Text(
-              device.title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: tokens.title,
-            ),
-            const SizedBox(height: 2),
-            Text(
-              device.endpoint,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: tokens.mono.copyWith(color: tokens.textSecondary),
-            ),
-            SizedBox(height: tokens.spaceSm),
-            if (connected)
-              Row(
-                children: [
+          ),
+          const SizedBox(height: 14),
+          _picture(tokens, height: pictureHeight),
+          const SizedBox(height: 12),
+          Text(
+            connected && phone ? device.endpoint : '${device.endpoint}  ·  ${device.origin}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: address,
+          ),
+          if (!connected) ...[const SizedBox(height: 14), _connectButton()],
+          // On phones the bottom tabs open these for the active MPC.
+          if (connected && !phone) ...[
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                for (final tab in const [ShellTab.files, ShellTab.samples, ShellTab.screen]) ...[
+                  if (tab != ShellTab.files) const SizedBox(width: 8),
                   Expanded(
-                    child: _QuickActionChip(
-                      icon: Icons.folder_outlined,
-                      label: 'Files',
-                      onTap: onOpenFiles,
-                    ),
-                  ),
-                  SizedBox(width: tokens.spaceXs + 2),
-                  Expanded(
-                    child: _QuickActionChip(
-                      icon: Icons.touch_app_outlined,
-                      label: 'Remote',
-                      onTap: onOpenRemote,
-                    ),
-                  ),
-                  SizedBox(width: tokens.spaceXs + 2),
-                  Expanded(
-                    child: _QuickActionChip(
-                      icon: Icons.graphic_eq,
-                      label: 'Samples',
-                      onTap: onOpenSamples,
+                    child: OutlinedButton(
+                      onPressed: () => onOpen(tab),
+                      style: OutlinedButton.styleFrom(minimumSize: const Size(0, 40)),
+                      child: Text(tab.title),
                     ),
                   ),
                 ],
-              )
-            else
-              Text(
-                'Tap to connect',
-                style: tokens.caption.copyWith(color: tokens.textMuted),
+              ],
+            ),
+          ],
+          if (connected && list != null && list.isNotEmpty) ...[
+            const SizedBox(height: 24),
+            Text('Projects on this MPC', style: tokens.title.copyWith(fontSize: 14)),
+            const SizedBox(height: 6),
+            for (final project in list.take(5))
+              InkWell(
+                onTap: () => onOpenProject(project),
+                child: Container(
+                  height: 40,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  decoration: BoxDecoration(
+                    border: Border(bottom: BorderSide(color: tokens.borderSubtle)),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          project.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: tokens.body,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text('${project.wavCount} WAVs', style: tokens.caption),
+                    ],
+                  ),
+                ),
               ),
           ],
-        ),
-      ),
-    );
+        ],
+      );
+    }
 
-    return Opacity(
-      opacity: connected ? 1.0 : 0.48,
-      child: card,
-    );
-  }
-}
-
-class _QuickActionChip extends StatelessWidget {
-  const _QuickActionChip({
-    required this.icon,
-    required this.label,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String label;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = context.studio;
     return Material(
-      color: tokens.surface3,
+      color: tokens.surface2,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(tokens.radiusSm),
-        side: BorderSide(color: tokens.borderSubtle),
+        borderRadius: BorderRadius.circular(tokens.radiusLg),
+        side: BorderSide(color: selected ? tokens.accent : tokens.borderSubtle),
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, size: 13.5, color: tokens.accent),
-              const SizedBox(width: 4),
-              Flexible(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: tokens.caption.copyWith(
-                    color: tokens.textPrimary,
-                    fontWeight: FontWeight.w600,
-                    fontSize: 11,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
+        onTap: busy ? null : onTap,
+        child: Padding(padding: EdgeInsets.all(phone ? 14 : 18), child: content),
       ),
     );
   }
 }
 
-class _MpcMiniBadge extends StatelessWidget {
-  const _MpcMiniBadge({required this.active});
+class _NoDevicesCard extends StatelessWidget {
+  const _NoDevicesCard({required this.scanning, required this.onAdd});
 
-  final bool active;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = context.studio;
-    final fg = active ? tokens.accent : tokens.textSecondary;
-    return Container(
-      width: 44,
-      height: 36,
-      padding: const EdgeInsets.all(5),
-      decoration: BoxDecoration(
-        color: active ? tokens.accent.withValues(alpha: 0.14) : tokens.surface3,
-        borderRadius: BorderRadius.circular(tokens.radiusSm),
-        border: Border.all(color: active ? tokens.accent.withValues(alpha: 0.4) : tokens.borderSubtle),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                for (var r = 0; r < 3; r++)
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      for (var c = 0; c < 3; c++)
-                        Container(
-                          width: 4,
-                          height: 4,
-                          decoration: BoxDecoration(
-                            color: fg.withValues(alpha: 0.75),
-                            borderRadius: BorderRadius.circular(1),
-                          ),
-                        ),
-                    ],
-                  ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 4),
-          Container(
-            width: 12,
-            height: 18,
-            decoration: BoxDecoration(
-              color: fg.withValues(alpha: 0.28),
-              borderRadius: BorderRadius.circular(2),
-              border: Border.all(color: fg.withValues(alpha: 0.6), width: 0.8),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _AddMpcCard extends StatelessWidget {
-  const _AddMpcCard({required this.onTap});
-
-  final VoidCallback? onTap;
+  final bool scanning;
+  final VoidCallback? onAdd;
 
   @override
   Widget build(BuildContext context) {
     final tokens = context.studio;
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(tokens.radiusLg),
-      child: Container(
-        width: 168,
-        padding: EdgeInsets.all(tokens.spaceLg),
-        decoration: BoxDecoration(
-          color: tokens.surface1,
-          borderRadius: BorderRadius.circular(tokens.radiusLg),
-          border: Border.all(color: tokens.borderSubtle),
-        ),
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(24),
         child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(Icons.add_circle_outline, size: 28, color: tokens.accent),
-            SizedBox(height: tokens.spaceSm),
-            Text('Add MPC', style: tokens.bodyStrong),
-            SizedBox(height: tokens.spaceXs),
+            Text(scanning ? 'Looking for MPCs…' : 'No MPC yet', style: tokens.title),
+            const SizedBox(height: 6),
             Text(
-              'Connect by IP',
+              'Add one by its IP address, or scan your network.',
               textAlign: TextAlign.center,
               style: tokens.caption,
             ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _DeviceActionTile extends StatelessWidget {
-  const _DeviceActionTile({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = context.studio;
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(tokens.radiusMd),
-      child: Container(
-        padding: EdgeInsets.all(tokens.spaceMd),
-        decoration: BoxDecoration(
-          color: tokens.surface2,
-          borderRadius: BorderRadius.circular(tokens.radiusMd),
-          border: Border.all(color: tokens.borderSubtle),
-        ),
-        child: Row(
-          children: [
-            Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                color: tokens.accent.withValues(alpha: 0.14),
-                borderRadius: BorderRadius.circular(tokens.radiusSm),
-              ),
-              child: Icon(icon, color: tokens.accent, size: 20),
-            ),
-            SizedBox(width: tokens.spaceMd),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(title, style: tokens.bodyStrong),
-                  Text(subtitle, style: tokens.caption),
-                ],
-              ),
-            ),
-            Icon(Icons.chevron_right, color: tokens.textMuted),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _SkinEditorToolCard extends StatelessWidget {
-  const _SkinEditorToolCard({
-    required this.skinCount,
-    required this.onTap,
-  });
-
-  final int? skinCount;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = context.studio;
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(tokens.radiusLg),
-      child: Container(
-        padding: EdgeInsets.all(tokens.spaceLg),
-        decoration: BoxDecoration(
-          color: tokens.surface2,
-          borderRadius: BorderRadius.circular(tokens.radiusLg),
-          border: Border.all(color: tokens.borderSubtle),
-        ),
-        child: Row(
-          children: [
-            Container(
-              width: 48,
-              height: 48,
-              decoration: BoxDecoration(
-                color: tokens.accent.withValues(alpha: 0.14),
-                borderRadius: BorderRadius.circular(tokens.radiusMd),
-                border: Border.all(color: tokens.accent.withValues(alpha: 0.35)),
-              ),
-              child: Icon(Icons.palette_outlined, color: tokens.accent, size: 24),
-            ),
-            SizedBox(width: tokens.spaceLg),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Text('Skin Editor', style: tokens.title),
-                      if (skinCount != null) ...[
-                        SizedBox(width: tokens.spaceSm),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: tokens.surface3,
-                            borderRadius: BorderRadius.circular(tokens.radiusPill),
-                            border: Border.all(color: tokens.borderSubtle),
-                          ),
-                          child: Text('$skinCount skins', style: tokens.caption),
-                        ),
-                      ],
-                    ],
-                  ),
-                  SizedBox(height: tokens.spaceXs),
-                  Text(
-                    'Open, edit, and preview MPC plugin skins, Q-Links, and artwork',
-                    style: tokens.caption,
-                  ),
-                ],
-              ),
-            ),
-            SizedBox(width: tokens.spaceMd),
-            FilledButton.icon(
-              onPressed: onTap,
-              icon: const Icon(Icons.arrow_forward, size: 17),
-              label: const Text('Open'),
-            ),
+            if (onAdd != null) ...[
+              const SizedBox(height: 16),
+              FilledButton(onPressed: onAdd, child: const Text('Add MPC')),
+            ],
           ],
         ),
       ),

@@ -18,7 +18,10 @@ extension _AiDesignTeam on _AiAssistantState {
         await AiSettings.save({
           ...?existing,
           'cloud': cloud?.name,
-          'cloudKeys': {for (final e in cloudKeys.entries) e.key.name: e.value.text.trim()},
+          'cloudKeys': {
+            for (final e in cloudKeys.entries)
+              if (e.key.cli == null) e.key.name: e.value.text.trim(),
+          },
           'textUrl': textUrl.text,
           'textModel': textModel.text,
           'textKey': textKey.text,
@@ -38,12 +41,15 @@ extension _AiDesignTeam on _AiAssistantState {
           if (!initial) _cubit.setStatus('No stored profile.');
           return;
         }
+        final chosen = CloudAi.fromName(p['agentDefault']);
         _updateState(() {
           final preferences = p['agentInstructions'];
           agentInstructions = preferences is String ? preferences.trim() : '';
+          // A chosen command line agent stays selected even while it cannot be reached.
           cloud = _apple
               ? widget.connectedProvider
-              : widget.connectedProvider ?? CloudAi.fromName(p['cloud']);
+              : widget.connectedProvider ??
+                    (chosen?.cli != null ? chosen : CloudAi.fromName(p['cloud']));
           for (final e in cloudKeys.entries) {
             e.value.text = (p['cloudKeys'] as Json? ?? {})[e.key.name] as String? ?? '';
           }

@@ -8,6 +8,7 @@ import 'display_names.dart';
 import 'document.dart';
 import 'inspector_panel.dart' show ParameterPicker, parameterName;
 import 'qlink_selection.dart';
+import 'studio_theme.dart';
 import 'tool_bridge.dart';
 
 extension PhysicalLinkAssignment on StudioDocument {
@@ -110,7 +111,7 @@ class _QLinkStripState extends State<QLinkStrip> {
       );
       return DecoratedBox(
         decoration: BoxDecoration(
-          color: colours.surface,
+          color: context.studio.surface1,
           border: Border(top: BorderSide(color: colours.outlineVariant)),
         ),
         child: Padding(
@@ -121,7 +122,7 @@ class _QLinkStripState extends State<QLinkStrip> {
                 height: 48,
                 child: Row(
                   children: [
-                    Icon(Icons.link, size: 20, color: colours.primary),
+                    Icon(Icons.link, size: 18, color: colours.onSurfaceVariant),
                     const SizedBox(width: 8),
                     Expanded(
                       child: LayoutBuilder(
@@ -132,11 +133,7 @@ class _QLinkStripState extends State<QLinkStrip> {
                                 bounds.maxWidth < 175 ? 'Q-Links' : 'Q-Link assignments',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: colours.onSurface,
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w700,
-                                ),
+                                style: context.studio.title,
                               ),
                             ),
                             if (bounds.maxWidth > 230)
@@ -157,17 +154,20 @@ class _QLinkStripState extends State<QLinkStrip> {
                           backgroundColor: bank == i
                               ? colours.primaryContainer
                               : Colors.transparent,
-                          foregroundColor: bank == i ? colours.primary : colours.onSurfaceVariant,
-                          minimumSize: const Size(54, 36),
+                          foregroundColor: bank == i
+                              ? colours.onPrimaryContainer
+                              : colours.onSurfaceVariant,
+                          minimumSize: const Size(54, 28),
                           padding: const EdgeInsets.symmetric(horizontal: 8),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(7)),
+                          shape: const StadiumBorder(),
                         ),
                         onPressed: () => setState(() => bank = i),
                         child: Text(i == 0 ? '1 – 8' : '9 – 16'),
                       ),
+                    if (!doc.livePreview) const SizedBox(width: 8),
                     if (!doc.livePreview)
-                      TextButton.icon(
-                        icon: const Icon(Icons.tune, size: 17),
+                      OutlinedButton.icon(
+                        icon: const Icon(Icons.tune, size: 16),
                         label: const Text('Edit all'),
                         onPressed: doc.busy ? null : editAll,
                       ),
@@ -228,16 +228,16 @@ class _QLinkStripState extends State<QLinkStrip> {
                               color: active
                                   ? colours.primaryContainer
                                   : parameter == null
-                                  ? colours.surface
-                                  : colours.surfaceContainerLow,
+                                  ? context.studio.surface1
+                                  : colours.surface,
                               shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10),
+                                borderRadius: BorderRadius.circular(8),
                                 side: BorderSide(
                                   color: active ? colours.primary : colours.outlineVariant,
                                 ),
                               ),
                               child: InkWell(
-                                borderRadius: BorderRadius.circular(10),
+                                borderRadius: BorderRadius.circular(8),
                                 onTap: !enabled
                                     ? null
                                     : () async {

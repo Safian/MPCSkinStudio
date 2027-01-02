@@ -150,7 +150,7 @@ void registerMpc(LanSession session, {required bool activate}) {
       session.model = model;
       _announce();
       if (model != null && model.trim().isNotEmpty) {
-        unawaited(updateSavedMpcName(endpoint, model));
+        unawaited(updateSavedMpcModel(endpoint, model));
       }
     }),
   );

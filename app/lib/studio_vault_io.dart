@@ -39,6 +39,29 @@ Future<Map<String, String>> _parseVaultFileStrict(File file) async {
   return out;
 }
 
+/// Whether secrets can go to the system credential store without asking the user anything.
+///
+/// macOS ties a Keychain item to the signature of the app that made it. An ad hoc signature is
+/// different in every build, so each update would ask for the login password: such a build keeps
+/// the file. Windows (DPAPI) does not ask; a Linux system without a secret service fails the
+/// first write, and the file is used.
+Future<bool> secureStoreUsable() async {
+  if (!Platform.isMacOS) return true;
+  try {
+    // <name>.app/Contents/MacOS/<executable>
+    final bundle = p.dirname(p.dirname(p.dirname(Platform.resolvedExecutable)));
+    final result = await Process.run('/usr/bin/codesign', ['-dv', bundle]);
+    return RegExp(r'^TeamIdentifier=(?!not set)', multiLine: true).hasMatch('${result.stderr}');
+  } catch (_) {
+    return false;
+  }
+}
+
+/// A parse error quotes the text around the problem, and here that text is keys and passwords.
+String _safeError(Object error) => error is FormatException
+    ? 'FormatException: ${error.message} at offset ${error.offset}'
+    : '${error.runtimeType}';
+
 Future<void> _chmod600(String path) async {
   if (Platform.isWindows) return;
   try {
@@ -64,7 +87,7 @@ Future<Map<String, String>?> readVaultFile({String? pathOverride}) async {
   try {
     return await _parseVaultFileStrict(file);
   } catch (error) {
-    StudioLog.warn('vault', 'Could not read or parse vault file ($path): $error');
+    StudioLog.warn('vault', 'Could not read or parse vault file ($path): ${_safeError(error)}');
     return <String, String>{};
   }
 }
@@ -87,15 +110,18 @@ Future<bool> writeVaultFile(Map<String, String> data, {String? pathOverride}) as
         final backupPath = await _backupCorruptVault(file);
         StudioLog.warn(
           'vault',
-          'Existing vault file was unreadable ($error); backed up to $backupPath before rewriting.',
+          'Existing vault file was unreadable (${_safeError(error)}); '
+          'backed up to $backupPath before rewriting.',
         );
       } catch (backupError) {
         StudioLog.error(
           'vault',
-          'Refusing to overwrite corrupt vault file ($path): backup failed ($backupError).',
+          'Refusing to overwrite corrupt vault file ($path): '
+          'backup failed (${_safeError(backupError)}).',
         );
         throw FormatException(
-          'Vault file at $path is corrupt ($error) and could not be backed up ($backupError).',
+          'Vault file at $path is corrupt (${_safeError(error)}) and could not be backed up '
+          '(${_safeError(backupError)}).',
         );
       }
     }

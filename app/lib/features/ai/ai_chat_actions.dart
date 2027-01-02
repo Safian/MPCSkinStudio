@@ -1205,7 +1205,8 @@ extension _AiChatActions on _AiAssistantState {
 
   Future<void> approve() async {
     final value = draft;
-    if (busy || value == null) return;
+    // A busy document ignores the edit; the draft must then stay for another try.
+    if (busy || widget.document.busy || value == null) return;
     _cubit.setBusy(true);
     await widget.document.approveAiDraft(value);
     if (!mounted) return;

@@ -16,7 +16,7 @@ import 'document_test.dart' show FakeBridge, GpuBridge;
 import 'package:tuiskindeck/canvas.dart';
 
 void main() {
-  testWidgets('startup shows projects and opens the Add project menu', (tester) async {
+  testWidgets('startup shows devices, and Skins opens the Add project menu', (tester) async {
     FlutterSecureStorage.setMockInitialValues({});
     await tester.pumpWidget(
       ProviderScope(
@@ -24,19 +24,37 @@ void main() {
         child: const StudioApp(),
       ),
     );
-    await tester.pumpAndSettle();
-    expect(find.text('TUISkinDeck'), findsOneWidget);
-    expect(find.text('Projects'), findsOneWidget);
+    // The Devices tab scans the LAN with a spinner, so the tree never settles there.
+    Future<void> frames() async {
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    await frames();
+    expect(find.text('TUISkinDeck'), findsNothing);
     expect(find.byTooltip('Dismiss'), findsNothing);
     await tester.tap(find.byTooltip('Close'));
-    await tester.pumpAndSettle();
-    await tester.runAsync(() async {
-      await tester.tap(find.text('New / Import'));
-      await Future<void>.delayed(const Duration(milliseconds: 50));
-    });
-    await tester.pumpAndSettle();
+    await frames();
+    await tester.tap(find.text('Skins').last);
+    await frames();
+    await tester.tap(find.byTooltip('More import sources'));
+    await frames();
+    await tester.tap(find.text('Other sources…'));
+    // The menu runs its action after it has closed, and the backup list is real file work.
+    for (var i = 0; i < 5; i++) {
+      await frames();
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    }
+    await frames();
     expect(find.text('New empty skin'), findsOneWidget);
     expect(find.text('ZIP'), findsOneWidget);
+    // The Devices tab probes the LAN over real sockets with fake-clock timeouts; let them all end.
+    await tester.pumpWidget(const SizedBox());
+    for (var i = 0; i < 40; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.pump(const Duration(seconds: 1));
+    }
   });
   testWidgets('cloud assistant requires only a provider key and restores it securely', (
     tester,

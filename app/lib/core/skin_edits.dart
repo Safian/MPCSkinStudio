@@ -220,6 +220,8 @@ Future<Json> applyEdits(
   }
 
   int? insertedIndex;
+  // Where layers were added below existing ones, so that layer locks can move with them.
+  int? layersInsertedAt;
   Future<void> generate(String stage) async {
     await copyResources(store, root, stage, scratch: true);
     final (stagedRevision, snapshot) = await documentSnapshot(store, stage);
@@ -649,6 +651,7 @@ Future<Json> applyEdits(
         while (at > 0 && !canClone(entries[at - 1])) {
           at--;
         }
+        layersInsertedAt = at;
         final groups = <String, List<int>>{};
         Future<void> insert(Json part) async {
           final id = part['sdk'] as String;
@@ -887,6 +890,7 @@ Future<Json> applyEdits(
           replace(label, 'text', text);
         }
         entries.insertAll(position, created);
+        layersInsertedAt = position;
         touched.add(path);
         index = position;
       } else if (!_structural.contains(op) && !_entryOps.contains(op)) {
@@ -982,6 +986,7 @@ Future<Json> applyEdits(
           replace(get(title, 'bounds') as Obj, 'bounds', [r[0], r[1], w, r[3]].map(_fmt).join(' '));
           replace(bounds, 'bounds', [r[0] + w, r[1], r[2] - w, r[3]].map(_fmt).join(' '));
           entries.insert(index + 1, title);
+          layersInsertedAt = index + 1;
         }
         final remap = get(entry, 'handle remapping') as Obj;
         final rows = get(remap, 'map') as List;
@@ -1540,5 +1545,6 @@ Future<Json> applyEdits(
     'revision': await revision(store, output),
     'installable': false,
     if (insertedIndex != null) 'insertedIndex': insertedIndex,
+    if (layersInsertedAt != null) 'layersInsertedAt': layersInsertedAt,
   };
 }

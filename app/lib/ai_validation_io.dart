@@ -22,6 +22,7 @@ class AiValidationClient {
         Uri.https('generativelanguage.googleapis.com', '/v1beta/models', {'pageSize': '1'}),
         {'x-goog-api-key': key},
       ),
+      _ => throw UnsupportedError('A command line agent has no key to check.'),
     };
     final request = await _client.getUrl(uri).timeout(_timeout);
     request.followRedirects = false;

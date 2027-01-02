@@ -177,7 +177,7 @@ class _OnboardingDialogState extends State<_OnboardingDialog> {
   String get _stepTitle => switch (_step) {
     0 => 'Connect MPC & GitHub (Optional)',
     1 => 'Connect an AI Agent (Optional)',
-    _ => 'Welcome to TUISkinDeck',
+    _ => 'Welcome',
   };
 
   @override
@@ -420,6 +420,7 @@ class _AiAgentStep extends StatelessWidget {
             final cloud = aiConnection.value;
             final statusText = appleAgentSelected.value
                 ? 'Apple Intelligence'
+                      '${deckAgentCloudDestination == null ? '' : ' · Deck Agent uses $deckAgentCloudDestination'}'
                 : cloud?.label ?? 'Not connected yet';
             final isConnected = appleAgentSelected.value || cloud != null;
 

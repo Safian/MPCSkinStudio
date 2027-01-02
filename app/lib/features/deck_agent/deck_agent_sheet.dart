@@ -15,6 +15,9 @@ import 'deck_agent_service.dart';
 final List<DeckAgentMessage> _sessionMessages = [];
 int _messageSeq = 0;
 
+/// A plan keeps running when the panel closes, so a panel opened later listens for its changes.
+final ValueNotifier<int> _sessionRevision = ValueNotifier(0);
+
 Future<void> showDeckAgentSheet(
   BuildContext context, {
   bool startDictation = false,
@@ -99,13 +102,18 @@ class _DeckAgentPanelState extends State<_DeckAgentPanel> {
   final DeckAgentExecutor _executor = DeckAgentExecutor();
 
   bool _planning = false;
-  bool _executing = false;
-  bool _cancelledPlanning = false;
+  int _generation = 0;
   String? _planningStatus;
+
+  bool get _executing =>
+      _sessionMessages.any((message) => message.status == DeckPlanStatus.running);
+
+  void _sessionChanged() => setState(() {});
 
   @override
   void initState() {
     super.initState();
+    _sessionRevision.addListener(_sessionChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _scrollToBottom(animate: false);
@@ -117,6 +125,7 @@ class _DeckAgentPanelState extends State<_DeckAgentPanel> {
 
   @override
   void dispose() {
+    _sessionRevision.removeListener(_sessionChanged);
     _service.cancel();
     _inputController.dispose();
     _scrollController.dispose();
@@ -266,8 +275,8 @@ class _DeckAgentPanelState extends State<_DeckAgentPanel> {
   String _workspaceLabel(String workspace) => switch (workspace) {
     'devices' => 'Devices',
     'files' => 'Files',
-    'remote' => 'Remote',
-    'samples' => 'Samples & Projects',
+    'screen' || 'remote' => 'Screen',
+    'samples' => 'Samples',
     'skins' => 'Skins',
     _ => workspace,
   };
@@ -309,7 +318,7 @@ class _DeckAgentPanelState extends State<_DeckAgentPanel> {
 
   void _stopPlanning() {
     if (!_planning) return;
-    _cancelledPlanning = true;
+    _generation++;
     _service.cancel();
     setState(() {
       _planning = false;
@@ -318,14 +327,14 @@ class _DeckAgentPanelState extends State<_DeckAgentPanel> {
   }
 
   void _resetChat() {
+    if (_executing) return;
     if (_planning) {
+      _generation++;
       _service.cancel();
     }
     setState(() {
       _sessionMessages.clear();
       _planning = false;
-      _executing = false;
-      _cancelledPlanning = false;
       _planningStatus = null;
     });
   }
@@ -336,7 +345,8 @@ class _DeckAgentPanelState extends State<_DeckAgentPanel> {
 
     final historySnapshot = List<DeckAgentMessage>.of(_sessionMessages);
     _inputController.clear();
-    _cancelledPlanning = false;
+    final generation = ++_generation;
+    bool stale() => !mounted || generation != _generation;
 
     setState(() {
       _sessionMessages.add(
@@ -353,18 +363,18 @@ class _DeckAgentPanelState extends State<_DeckAgentPanel> {
 
     try {
       final contextSnapshot = await deckAgentRegistry.captureContext();
-      if (!mounted || _cancelledPlanning) return;
+      if (stale()) return;
 
       final result = await _service.planRequest(
         userPrompt: prompt,
         context: contextSnapshot,
         history: historySnapshot,
         onStatus: (status) {
-          if (!mounted || _cancelledPlanning) return;
+          if (stale()) return;
           setState(() => _planningStatus = _friendlyLiveStatus(status));
         },
       );
-      if (!mounted || _cancelledPlanning) return;
+      if (stale()) return;
 
       final plan = result.plan;
       final assistantMessage = DeckAgentMessage(
@@ -387,7 +397,7 @@ class _DeckAgentPanelState extends State<_DeckAgentPanel> {
         await _executeMessagePlan(assistantMessage);
       }
     } catch (error) {
-      if (!mounted || _cancelledPlanning) return;
+      if (stale()) return;
       setState(() {
         _planning = false;
         _planningStatus = null;
@@ -409,34 +419,32 @@ class _DeckAgentPanelState extends State<_DeckAgentPanel> {
     if (plan == null || plan.isEmpty || _executing || _planning) return;
 
     setState(() {
-      _executing = true;
       message.status = DeckPlanStatus.running;
       message.statusDetail = 'Working…';
     });
+    _sessionRevision.value++;
     _scrollToBottom();
 
+    // The message is updated even when this panel has closed meanwhile.
     try {
       final outcomes = await _executor.executePlan(
         plan,
+        startAt: message.completedSteps,
+        onStepDone: (completed) => message.completedSteps = completed,
         onStatus: (status) {
-          if (!mounted) return;
-          setState(() => message.statusDetail = status);
+          message.statusDetail = status;
+          _sessionRevision.value++;
         },
       );
-      if (!mounted) return;
-      setState(() {
-        _executing = false;
-        message.status = DeckPlanStatus.applied;
-        message.statusDetail = outcomes.isNotEmpty ? outcomes.join(' · ') : null;
-      });
+      message.status = DeckPlanStatus.applied;
+      message.statusDetail = outcomes.isNotEmpty ? outcomes.join(' · ') : null;
     } catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _executing = false;
-        message.status = DeckPlanStatus.failed;
-        message.statusDetail = _formatError(error);
-      });
+      message.status = DeckPlanStatus.failed;
+      message.statusDetail = message.completedSteps == 0
+          ? _formatError(error)
+          : '${message.completedSteps} of ${plan.steps.length} steps done. ${_formatError(error)}';
     }
+    _sessionRevision.value++;
     _scrollToBottom();
   }
 
@@ -529,7 +537,9 @@ class _DeckAgentPanelState extends State<_DeckAgentPanel> {
           ),
           IconButton(
             tooltip: 'New chat',
-            onPressed: _sessionMessages.isEmpty && !_planning ? null : _resetChat,
+            onPressed: (_sessionMessages.isEmpty && !_planning) || _executing
+                ? null
+                : _resetChat,
             icon: const Icon(Icons.add_comment_outlined, size: 19),
           ),
           IconButton(
@@ -893,7 +903,7 @@ class _DeckAgentPanelState extends State<_DeckAgentPanel> {
               style: plan.hasDestructive
                   ? FilledButton.styleFrom(
                       backgroundColor: tokens.danger,
-                      foregroundColor: Colors.white,
+                      foregroundColor: Theme.of(context).colorScheme.onError,
                     )
                   : null,
               onPressed: busy ? null : () => unawaited(_executeMessagePlan(message)),

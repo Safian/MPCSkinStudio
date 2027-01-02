@@ -10,3 +10,5 @@ String? desktopVaultPath({String? pathOverride}) => null;
 Future<Map<String, String>?> readVaultFile({String? pathOverride}) async => null;
 
 Future<bool> writeVaultFile(Map<String, String> data, {String? pathOverride}) async => false;
+
+Future<bool> secureStoreUsable() async => false;

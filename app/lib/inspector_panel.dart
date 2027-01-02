@@ -55,19 +55,10 @@ class Inspector extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colours = Theme.of(context).colorScheme;
-    const field = OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(6)));
+    // On a phone sheet the panel keeps the surface of that sheet.
     return Material(
-      color: colours.surface,
-      child: InputDecorationTheme(
-        filled: true,
-        fillColor: colours.surfaceContainerLow,
-        border: field,
-        enabledBorder: field.copyWith(borderSide: BorderSide(color: colours.outlineVariant)),
-        focusedBorder: field.copyWith(borderSide: BorderSide(color: colours.primary, width: 1.5)),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 13),
-        child: Builder(builder: _panel),
-      ),
+      color: compact || quick ? Theme.of(context).colorScheme.surface : context.studio.surface1,
+      child: Builder(builder: _panel),
     );
   }
 
@@ -422,11 +413,7 @@ class Inspector extends StatelessWidget {
           name,
           maxLines: quick ? 1 : 2,
           overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            color: colours.onSurface,
-            fontSize: quick ? 15 : 17,
-            fontWeight: FontWeight.w600,
-          ),
+          style: quick ? context.studio.title : context.studio.heading,
         ),
       ),
     );

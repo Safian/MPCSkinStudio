@@ -50,7 +50,13 @@ class AiSettings {
   static Future<void> save(Json value) => StudioVault.write(slot, jsonEncode(value));
   static Future<Json?> load() async {
     final raw = await StudioVault.read(slot);
-    return raw == null ? null : jsonDecode(raw) as Json;
+    if (raw == null) return null;
+    try {
+      return jsonDecode(raw) as Json;
+    } on FormatException {
+      // The parse error would quote the saved keys into messages and logs.
+      throw const BridgeException('The saved AI settings are damaged.');
+    }
   }
 
   static Future<void> saveCloudKey(String provider, String key) async {

@@ -3,16 +3,15 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
-import 'dart:ui' as ui;
 
 import 'package:path/path.dart' as p;
 
 import 'core/bridge_types.dart';
 import 'core/lossless_json.dart' show CoreError;
 import 'core/native_palette.dart';
-import 'core/skin_files.dart' as files;
 import 'core/skin_store.dart';
 import 'core/skin_store_io.dart';
+import 'render_support.dart';
 import 'device_reference.dart' as device_ref;
 import 'native_host.dart';
 import 'native_reference.dart' as native_ref;
@@ -242,7 +241,7 @@ class SynthyBoyReferenceProvider implements PluginPreviewProvider {
       throw const BridgeException('Invalid preview dimensions, graph kind or state.');
     }
     final source = args['source'] as String?;
-    final revision = source == null ? null : await files.revision(_store, source);
+    final revision = source == null ? null : await backgroundRevision(_store, source);
     if (source != null && args['revision'] != revision) {
       throw const BridgeException('Stale preview document.');
     }
@@ -250,7 +249,7 @@ class SynthyBoyReferenceProvider implements PluginPreviewProvider {
     final colours = _reference(['components', 'colors.json']);
     final staged = await Directory.systemTemp.createTemp('studio-preview-');
     try {
-      final custom = source == null ? null : File(p.join(await _assetRoot(source), 'colors.json'));
+      final custom = source == null ? null : File(p.join(await skinAssetRoot(_store, source), 'colors.json'));
       final palette = custom != null && await custom.exists() ? custom : colours;
       final command = [
         kind as String,
@@ -286,10 +285,10 @@ class SynthyBoyReferenceProvider implements PluginPreviewProvider {
       if (output[0] != 0 || rgba.length != width * height * 4) {
         throw BridgeException('Native preview failed: ${output[2]}');
       }
-      if (source != null && await files.revision(_store, source) != revision) {
+      if (source != null && await backgroundRevision(_store, source) != revision) {
         throw const BridgeException('Document changed during preview.');
       }
-      final image = await _decodePremultiplied(rgba, width, height);
+      final image = await decodePremultiplied(rgba, width, height);
       try {
         return {
           'kind': kind,
@@ -298,7 +297,7 @@ class SynthyBoyReferenceProvider implements PluginPreviewProvider {
           'revision': revision,
           'fidelity': 'production-scene-cpu-fixture',
           'view': args['view'],
-          'pngBase64': base64Encode(await _encodePng(image)),
+          'pngBase64': base64Encode(await encodePng(image)),
         };
       } finally {
         image.dispose();
@@ -331,11 +330,6 @@ class SynthyBoyReferenceProvider implements PluginPreviewProvider {
       '',
     ].join('\n');
   }
-
-  Future<String> _assetRoot(String source) async =>
-      await _store.read(storeJoin(source, 'layout.json')) == null
-      ? source
-      : storeJoin(source, 'resources');
 }
 
 /// No-op provider for the standalone/general desktop editor with zero SynthyBoy coupling.
@@ -392,35 +386,5 @@ class EmptyPluginPreviewProvider implements PluginPreviewProvider {
   @override
   Future<Json> validateSchemas(SkinStore store, String source, Json report) {
     throw const BridgeException('No matching reference schemas are installed.');
-  }
-}
-
-Future<Uint8List> _encodePng(ui.Image image) async {
-  final png = await image.toByteData(format: ui.ImageByteFormat.png);
-  if (png == null) throw const BridgeException('PNG encoding failed.');
-  return Uint8List.sublistView(png);
-}
-
-Future<ui.Image> _decodePremultiplied(Uint8List rgba, int width, int height) async {
-  final buffer = await ui.ImmutableBuffer.fromUint8List(rgba);
-  try {
-    final descriptor = ui.ImageDescriptor.raw(
-      buffer,
-      width: width,
-      height: height,
-      pixelFormat: ui.PixelFormat.rgba8888,
-    );
-    try {
-      final codec = await descriptor.instantiateCodec();
-      try {
-        return (await codec.getNextFrame()).image;
-      } finally {
-        codec.dispose();
-      }
-    } finally {
-      descriptor.dispose();
-    }
-  } finally {
-    buffer.dispose();
   }
 }

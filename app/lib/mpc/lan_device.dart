@@ -11,7 +11,7 @@ import 'dart:typed_data';
 import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart' show sha256;
 import 'package:dartssh2/dartssh2.dart';
-import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/foundation.dart' show listEquals, visibleForTesting;
 import 'package:path/path.dart' as p;
 
 import '../core/lossless_json.dart';
@@ -19,6 +19,7 @@ import '../core/plugin_export_layout.dart';
 import '../core/studio_log.dart';
 import '../image_candidate.dart';
 import 'mpc_screen_capture.dart';
+import 'remote_overlay.dart';
 import 'xl_frames.dart';
 import 'xl_plan.dart' show digest, protectedArt, visualContract;
 import 'xl_screen.dart';
@@ -38,6 +39,13 @@ class MpcLanTarget {
   String get label => p.posix.basename(folder);
   String get layout => p.posix.basename(path);
 }
+
+/// Closing an SSH session only closes the remote command's input, so a command that does not read
+/// it would run on to its end. This ends [command] when the input closes.
+@visibleForTesting
+String endOnHangUp(String command) =>
+    'exec 3<&0; $command & c=\$!; (cat <&3 >/dev/null; kill \$c) >/dev/null 2>&1 & w=\$!; '
+    'wait \$c; s=\$?; kill \$w 2>/dev/null; exit \$s';
 
 class MpcLanDevice {
   MpcLanDevice._(this._client, this.peer);
@@ -433,6 +441,61 @@ if test -r /proc/asound/seq/clients; then head -n 40 /proc/asound/seq/clients; f
     }
   }
 
+  static const _hwFifo = '/tmp/hwctl/hw_0_0_1.fifo';
+  static const _hwDropIn = '/run/systemd/system/acvs.service.d/zz-tuiskindeck-hwctl.conf';
+
+  /// Whether the running MPC app takes control-surface bytes from this app.
+  Future<bool> hardwareControlsOn() async {
+    final answer = await _run(
+      'if [ -p $_hwFifo ] && grep -q hwshim "/proc/\$(pidof MPC)/maps"; then echo on; fi',
+      limit: 64,
+      operationTimeout: const Duration(seconds: 4),
+    );
+    return utf8.decode(answer, allowMalformed: true).trim() == 'on';
+  }
+
+  /// The processor of the MPC, as `uname -m` names it.
+  Future<String> architecture() async => utf8
+      .decode(await _run('uname -m', limit: 64, operationTimeout: const Duration(seconds: 4)))
+      .trim();
+
+  /// Puts [shim] into the MPC app and restarts the app, which loses an unsaved project. It
+  /// lasts until the MPC is switched off. Libraries that are already preloaded stay.
+  Future<void> enableHardwareControls(Uint8List shim) async {
+    await _run(
+      '''
+set -e
+mkdir -p /tmp/tuiskindeck /run/systemd/system/acvs.service.d
+cat > /tmp/tuiskindeck/hwshim.so.new
+mv /tmp/tuiskindeck/hwshim.so.new /tmp/tuiskindeck/hwshim.so
+keep=\$(tr '\\0' '\\n' < "/proc/\$(pidof MPC)/environ" | sed -n 's/^LD_PRELOAD=//p' | tr ': ' '\\n\\n' | grep -v '/hwshim\\.so\$' | tr '\\n' ':')
+printf '[Service]\\nEnvironment="LD_PRELOAD=%s/tmp/tuiskindeck/hwshim.so"\\n' "\$keep" > $_hwDropIn
+rm -rf /tmp/hwctl
+systemctl daemon-reload
+systemctl restart acvs
+''',
+      input: shim,
+      limit: 4096,
+      operationTimeout: const Duration(seconds: 60),
+    );
+  }
+
+  /// Takes the library out again and restarts the MPC app.
+  Future<void> disableHardwareControls() async {
+    await _run(
+      'rm -f $_hwDropIn && systemctl daemon-reload && systemctl restart acvs',
+      limit: 4096,
+      operationTimeout: const Duration(seconds: 60),
+    );
+  }
+
+  /// Sends control-surface MIDI to the MPC app, as its own panel would.
+  Future<void> sendHardware(List<int> bytes) {
+    final escaped = bytes.map((b) => '\\x${(b & 0xFF).toRadixString(16).padLeft(2, '0')}').join();
+    // The test keeps a missing FIFO from becoming an ordinary file.
+    return _sendFastTouch("[ -p $_hwFifo ] && printf '$escaped' > $_hwFifo");
+  }
+
   Future<SftpClient> openSftp() => _client.sftp().timeout(const Duration(seconds: 15));
 
   /// Streams [data] into the stdin of [command] without buffering the whole
@@ -448,10 +511,19 @@ if test -r /proc/asound/seq/clients; then head -n 40 /proc/asound/seq/clients; f
       if (errors.length + chunk.length <= 2048) errors.add(chunk);
     });
     unawaited(session.stdout.drain<void>());
+    // The sink does not report an error of the source, so it is kept and thrown here.
+    Object? sourceError;
+    StackTrace? sourceStack;
     try {
-      await session.stdin.addStream(data.map(Uint8List.fromList));
+      await session.stdin.addStream(
+        data.map(Uint8List.fromList).handleError((Object error, StackTrace stack) {
+          sourceError = error;
+          sourceStack = stack;
+        }),
+      );
       await session.stdin.close();
       await session.done.timeout(finishTimeout);
+      if (sourceError case final error?) Error.throwWithStackTrace(error, sourceStack!);
       if (session.exitCode != 0) {
         final text = utf8.decode(errors.takeBytes(), allowMalformed: true).trim();
         throw CoreError(text.isEmpty ? 'The MPC refused the write.' : text);
@@ -470,7 +542,9 @@ if test -r /proc/asound/seq/clients; then head -n 40 /proc/asound/seq/clients; f
     bool Function()? isCancelled,
     void Function(int bytes)? onBytes,
   }) async {
-    final session = await _client.execute(command).timeout(const Duration(seconds: 15));
+    final session = await _client
+        .execute(endOnHangUp(command))
+        .timeout(const Duration(seconds: 15));
     final errors = BytesBuilder(copy: false);
     final errSub = session.stderr.listen((chunk) {
       if (errors.length + chunk.length <= 2048) errors.add(chunk);
@@ -580,17 +654,18 @@ if test -r /proc/asound/seq/clients; then head -n 40 /proc/asound/seq/clients; f
       }
     });
     try {
-      var failures = 0;
+      final unstable = Stopwatch()..start();
       while (true) {
         final stopwatch = Stopwatch()..start();
         session.stdin.add(Uint8List.fromList(const [10]));
         final frame = await frames.next().timeout(const Duration(seconds: 4));
         if (frame == null) {
-          if (++failures == 12) {
-            throw const CoreError('Could not read stable XL display frames.');
+          // A page change or an MPC restart can keep the planes moving for some seconds.
+          if (unstable.elapsed > const Duration(seconds: 10)) {
+            throw const CoreError('Could not read stable display frames.');
           }
         } else {
-          failures = 0;
+          unstable.reset();
           yield frame;
         }
         final delay = const Duration(milliseconds: 66) - stopwatch.elapsed;
@@ -619,6 +694,38 @@ if test -r /proc/asound/seq/clients; then head -n 40 /proc/asound/seq/clients; f
     }
   }
 
+  /// The plugin plane alone, for the MPC's own screen sharing, which does not contain it.
+  Stream<RemoteOverlay?> watchOverlay() async* {
+    if (detectedModel == null && remoteTouchBinary == null) {
+      await modelName();
+    }
+    final (primaryPlane, overlayPlane) = displayPlanes;
+    final session = await _client
+        .execute("sh -c ${_quote(mpcOverlayCaptureScript)} overlay $primaryPlane $overlayPlane")
+        .timeout(const Duration(seconds: 8));
+    final overlays = RemoteOverlayReader(session.stdout, key61Rotation: primaryPlane == 33);
+    final errors = session.stderr.listen((chunk) {
+      StudioLog.warn('remote', 'overlay: ${utf8.decode(chunk, allowMalformed: true).trim()}');
+    });
+    RemoteOverlay? shown;
+    try {
+      while (true) {
+        final stopwatch = Stopwatch()..start();
+        session.stdin.add(Uint8List.fromList(const [10]));
+        final next = await overlays.next().timeout(const Duration(seconds: 8));
+        if (next.changed) shown = next.overlay;
+        // Yield each time, changed or not: a cancelled stream stops only at a yield.
+        yield shown;
+        final delay = const Duration(milliseconds: 66) - stopwatch.elapsed;
+        if (delay > Duration.zero) await Future<void>.delayed(delay);
+      }
+    } finally {
+      session.close();
+      await overlays.close();
+      await errors.cancel();
+    }
+  }
+
   static const _allowedStatusFiles = {
     '/tmp/synthyboy-overlay-status.txt',
     '/tmp/synthyboyeq-overlay-status.txt',
@@ -629,13 +736,15 @@ if test -r /proc/asound/seq/clients; then head -n 40 /proc/asound/seq/clients; f
   /// Emits only when the state/view pair changes so idle overhead is near zero.
   Stream<({String state, String view})> watchActiveView({
     String statusFile = '/tmp/synthyboy-overlay-status.txt',
-  }) async* {
+  }) {
     if (!_allowedStatusFiles.contains(statusFile)) {
       throw const CoreError('Invalid MPC status file path.');
     }
+    // The loop runs in the background and the shell waits for stdin to end, which happens when
+    // the session is closed or the connection drops. Closing alone would leave the loop running.
     final cmd =
-        'f=${_quote(statusFile)}; last=""; '
-        r'''while true; do
+        'f=${_quote(statusFile)}; '
+        r'''watch() { last=""; while true; do
   if [ -r "$f" ]; then
     cur=$(awk '/^state:/{sub(/^state:[ \t]*/,""); gsub(/\r/,""); s=$0} /^view:/{sub(/^view:[ \t]*/,""); gsub(/\r/,""); v=$0} END{if(s!="" && v!="") printf "%s|%s", s, v}' "$f" 2>/dev/null || true)
     if [ -n "$cur" ] && [ "$cur" != "$last" ]; then
@@ -644,23 +753,55 @@ if test -r /proc/asound/seq/clients; then head -n 40 /proc/asound/seq/clients; f
     fi
   fi
   sleep 0.25
-done''';
-    final session = await _client.execute(cmd).timeout(const Duration(seconds: 6));
-    final errors = session.stderr.listen((_) {});
-    try {
-      await for (final line in utf8.decoder.bind(session.stdout).transform(const LineSplitter())) {
-        final idx = line.indexOf('|');
-        if (idx <= 0) continue;
-        final state = line.substring(0, idx).trim();
-        final view = line.substring(idx + 1).trim();
-        if (state.isNotEmpty && view.isNotEmpty) {
-          yield (state: state, view: view);
+done; }
+watch & pid=$!
+cat >/dev/null
+kill "$pid" 2>/dev/null''';
+
+    // A controller closes the session as soon as the listener cancels; a generator would only
+    // notice at its next value.
+    late final StreamController<({String state, String view})> controller;
+    SSHSession? session;
+    var cancelled = false;
+
+    Future<void> run() async {
+      try {
+        final started = await _client.execute(cmd).timeout(const Duration(seconds: 6));
+        if (cancelled) {
+          started.close();
+          return;
         }
+        session = started;
+        final errors = started.stderr.listen((_) {});
+        try {
+          await for (final line
+              in utf8.decoder.bind(started.stdout).transform(const LineSplitter())) {
+            final idx = line.indexOf('|');
+            if (idx <= 0) continue;
+            final state = line.substring(0, idx).trim();
+            final view = line.substring(idx + 1).trim();
+            if (state.isNotEmpty && view.isNotEmpty && !cancelled) {
+              controller.add((state: state, view: view));
+            }
+          }
+        } finally {
+          started.close();
+          await errors.cancel();
+        }
+      } catch (error, stack) {
+        if (!cancelled) controller.addError(error, stack);
       }
-    } finally {
-      session.close();
-      await errors.cancel();
+      if (!cancelled) await controller.close();
     }
+
+    controller = StreamController(
+      onListen: () => unawaited(run()),
+      onCancel: () {
+        cancelled = true;
+        session?.close();
+      },
+    );
+    return controller.stream;
   }
 
   Future<List<MpcLanTarget>> targets() async {

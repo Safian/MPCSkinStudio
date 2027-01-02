@@ -7,6 +7,9 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../core/studio_log.dart';
+import '../core/wav_processor.dart';
+import '../core/wav_summary.dart';
 import '../mpc/lan_stub.dart' if (dart.library.io) '../mpc/lan_dialog.dart' as lan;
 import '../mpc/mpc_picker_stub.dart'
     if (dart.library.io) '../mpc/mpc_picker_dialog.dart'
@@ -18,18 +21,35 @@ import '../mpc/mpc_remote_stub.dart'
 import '../platform/platform_info.dart';
 import '../state/ui_effect_cubit.dart';
 import '../studio_theme.dart';
+import '../widgets/page_header.dart';
 import 'sample_batch_dialog.dart';
+
+/// Asks an open [RemoteToolsScreen] to show one project. Each request is a new
+/// object, so asking for the same project again opens it again.
+class SampleProjectRequest {
+  SampleProjectRequest(this.endpoint, this.project);
+
+  final String endpoint;
+  final MpcRemoteProject project;
+}
 
 class RemoteToolsScreen extends StatefulWidget {
   const RemoteToolsScreen({
     super.key,
     this.initialEndpoint,
-    this.standalone = false,
     this.embedded = false,
+    this.openProject,
+    this.deviceTitle,
+    this.headerActions = const [],
   });
 
+  final SampleProjectRequest? openProject;
+
+  /// Embedded in the shell the screen draws its own page header.
+  final String? deviceTitle;
+  final List<Widget> headerActions;
+
   final String? initialEndpoint;
-  final bool standalone;
   final bool embedded;
 
   @override
@@ -45,14 +65,19 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
   bool _loadingProjects = false;
   String? _projectsError;
   List<MpcRemoteProject> _projects = const [];
-  String _projectQuery = '';
+  /// One search over project and sample names.
+  final TextEditingController _searchController = TextEditingController();
   MpcRemoteProject? _selectedProject;
 
   bool _loadingSamples = false;
   String? _samplesError;
   List<MpcRemoteSample> _samples = const [];
-  String _sampleQuery = '';
   final Set<String> _selectedPaths = <String>{};
+  /// Length and root note by path; `null` for a file that could not be read.
+  final Map<String, WavSummary?> _summaries = {};
+  int _summaryRun = 0;
+  bool _processing = false;
+  final GlobalKey _panelKey = GlobalKey();
   int? _lastClickedIndex;
   Map<String, BatchItemOutcome> _lastOutcomes = const {};
 
@@ -66,11 +91,16 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
     _selectedEndpoint = widget.initialEndpoint?.trim().toLowerCase();
     lan.lanStatus.addListener(_onLanStatusChanged);
     unawaited(_refreshDevices(autoLoadProjects: true));
+    if (widget.openProject case final request?) unawaited(_openProject(request.project));
   }
 
   @override
   void didUpdateWidget(covariant RemoteToolsScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
+    final request = widget.openProject;
+    if (request != null && !identical(request, oldWidget.openProject)) {
+      unawaited(_openProject(request.project));
+    }
     final nextEndpoint = widget.initialEndpoint?.trim().toLowerCase();
     final prevEndpoint = oldWidget.initialEndpoint?.trim().toLowerCase();
     if (nextEndpoint != prevEndpoint && nextEndpoint != null) {
@@ -90,6 +120,7 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
 
   @override
   void dispose() {
+    _searchController.dispose();
     lan.lanStatus.removeListener(_onLanStatusChanged);
     super.dispose();
   }
@@ -193,8 +224,10 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
 
   Future<void> _openProject(MpcRemoteProject project) async {
     final endpoint = _selectedEndpoint;
-    if (endpoint == null) return;
+    if (endpoint == null || _processing) return;
+    _summaryRun++;
     setState(() {
+      _summaries.clear();
       _selectedProject = project;
       _loadingSamples = true;
       _samplesError = null;
@@ -202,7 +235,6 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
       _selectedPaths.clear();
       _lastClickedIndex = null;
       _lastOutcomes = const {};
-      _sampleQuery = '';
     });
     try {
       final samples = await remote_mpc.listProjectSamples(endpoint, project);
@@ -211,6 +243,7 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
         _samples = samples;
         _loadingSamples = false;
       });
+      unawaited(_loadSummaries(endpoint));
     } catch (error) {
       if (!mounted || _selectedProject?.xpjPath != project.xpjPath) return;
       setState(() {
@@ -220,20 +253,66 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
     }
   }
 
+  /// Reads the missing lengths and root notes one file at a time.
+  Future<void> _loadSummaries(String endpoint) async {
+    final run = ++_summaryRun;
+    for (final sample in List.of(_samples)) {
+      if (_summaries.containsKey(sample.remotePath)) continue;
+      WavSummary? summary;
+      try {
+        summary = await remote_mpc.readMpcSampleSummary(endpoint, sample);
+      } catch (error) {
+        StudioLog.warn('remote', 'Sample header could not be read: $error');
+      }
+      if (!mounted || run != _summaryRun) return;
+      setState(() => _summaries[sample.remotePath] = summary);
+    }
+  }
+
+  /// Lists the project again after a run, keeping the selection and results.
+  Future<void> _afterProcessing(BatchRunProgress result) async {
+    final endpoint = _selectedEndpoint;
+    final project = _selectedProject;
+    setState(() => _lastOutcomes = result.outcomes);
+    if (endpoint == null || project == null || result.succeeded == 0) return;
+    showStudioSnackBar(
+      context,
+      'Processed ${result.succeeded} of ${result.total} samples'
+      '${result.failed > 0 ? ' (${result.failed} errors)' : ''}.',
+    );
+    try {
+      final samples = await remote_mpc.listProjectSamples(endpoint, project);
+      if (!mounted || _selectedProject?.xpjPath != project.xpjPath) return;
+      setState(() {
+        _samples = samples;
+        for (final path in result.outcomes.keys) {
+          _summaries.remove(path);
+        }
+      });
+      unawaited(_loadSummaries(endpoint));
+    } catch (error) {
+      StudioLog.warn('remote', 'Samples could not be listed again: $error');
+    }
+  }
+
+  String get _query => _searchController.text.trim().toLowerCase();
+
   List<MpcRemoteProject> get _filteredProjects {
-    final q = _projectQuery.trim().toLowerCase();
+    final q = _query;
     if (q.isEmpty) return _projects;
     return [
       for (final project in _projects)
         if (project.name.toLowerCase().contains(q) ||
-            project.driveLabel.toLowerCase().contains(q))
+            project.driveLabel.toLowerCase().contains(q) ||
+            project.xpjPath == _selectedProject?.xpjPath)
           project,
     ];
   }
 
   List<MpcRemoteSample> get _filteredSamples {
-    final q = _sampleQuery.trim().toLowerCase();
-    if (q.isEmpty) return _samples;
+    final q = _query;
+    // A query that names the open project keeps all of its samples.
+    if (q.isEmpty || (_selectedProject?.name.toLowerCase().contains(q) ?? false)) return _samples;
     return [
       for (final sample in _samples)
         if (sample.relativePath.toLowerCase().contains(q)) sample,
@@ -246,6 +325,7 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
   ];
 
   void _toggleSample(List<MpcRemoteSample> visible, int index, bool? next) {
+    if (_processing) return;
     final sample = visible[index];
     final shift = HardwareKeyboard.instance.isShiftPressed;
     final shouldSelect = next ?? !_selectedPaths.contains(sample.remotePath);
@@ -269,30 +349,6 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
       }
       _lastClickedIndex = index;
     });
-  }
-
-  Future<void> _openBatchProcess() async {
-    final endpoint = _selectedEndpoint;
-    final project = _selectedProject;
-    final selected = _selectedSamples;
-    if (endpoint == null || project == null || selected.isEmpty) return;
-    final result = await showSampleBatchProcessDialog(
-      context,
-      endpoint: endpoint,
-      projectName: project.name,
-      samples: selected,
-    );
-    if (!mounted || result == null) return;
-    setState(() {
-      _lastOutcomes = result.outcomes;
-    });
-    if (result.succeeded > 0) {
-      showStudioSnackBar(
-        context,
-        'Processed ${result.succeeded} of ${result.total} samples'
-        '${result.failed > 0 ? ' (${result.failed} errors)' : ''}.',
-      );
-    }
   }
 
   Future<void> _exportSamples() async {
@@ -390,57 +446,39 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
     }
 
     final hideDeviceBar = widget.embedded && widget.initialEndpoint != null;
-    final content = LayoutBuilder(
-      builder: (context, bounds) {
-        final wide = bounds.maxWidth >= 860;
-        final hPad = bounds.maxWidth < 600 ? 16.0 : 32.0;
-
-        return Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 1384),
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(hPad, widget.embedded ? 12 : 16, hPad, 20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (!hideDeviceBar) ...[
-                    _buildDeviceBar(tokens),
-                    SizedBox(height: tokens.spaceMd),
-                  ],
-                  if (!widget.embedded) ...[
-                    _buildToolSelector(tokens),
-                    SizedBox(height: tokens.spaceMd),
-                  ],
-                  Expanded(
-                    child: _buildWorkspace(tokens, wide: wide),
-                  ),
-                ],
-              ),
-            ),
+    final active = _activeDeviceEntry;
+    final searchInHeader = widget.embedded && MediaQuery.sizeOf(context).width >= 720;
+    final content = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (widget.embedded)
+          PageHeader(
+            title: 'Samples',
+            chip: widget.deviceTitle ?? active?.displayTitle,
+            chipColor: active?.connected ?? false ? tokens.success : null,
+            actions: [
+              if (searchInHeader) SizedBox(width: 240, child: _buildSearchField()),
+              ...widget.headerActions,
+            ],
           ),
-        );
-      },
+        if (!hideDeviceBar)
+          Padding(
+            padding: EdgeInsets.all(tokens.spaceMd),
+            child: _buildDeviceBar(tokens),
+          ),
+        Expanded(child: _buildWorkspace(tokens, searchInHeader: searchInHeader)),
+      ],
     );
 
-    if (!widget.standalone || widget.embedded) return content;
-
-    final deviceTitle = _activeDeviceEntry?.displayTitle;
-    return Scaffold(
-      backgroundColor: Theme.of(context).colorScheme.surfaceContainerLow,
-      appBar: AppBar(
-        centerTitle: false,
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text('Projects & Samples', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-            if (deviceTitle != null)
-              Text(deviceTitle, style: tokens.caption),
-          ],
-        ),
-      ),
-      body: SafeArea(child: content),
-    );
+    return content;
   }
+
+  Widget _buildSearchField() => TextField(
+    controller: _searchController,
+    style: context.studio.body,
+    decoration: const InputDecoration(hintText: 'Search projects and samples'),
+    onChanged: (_) => setState(() {}),
+  );
 
   Widget _buildDeviceBar(StudioTokens tokens) {
     final active = _activeDeviceEntry;
@@ -518,20 +556,7 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
     );
   }
 
-  Widget _buildToolSelector(StudioTokens tokens) {
-    return Row(
-      children: [
-        ChoiceChip(
-          avatar: const Icon(Icons.graphic_eq, size: 16),
-          label: const Text('Sample Batch & Export'),
-          selected: true,
-          onSelected: (_) {},
-        ),
-      ],
-    );
-  }
-
-  Widget _buildWorkspace(StudioTokens tokens, {required bool wide}) {
+  Widget _buildWorkspace(StudioTokens tokens, {required bool searchInHeader}) {
     final active = _activeDeviceEntry;
     if (active == null) {
       return _emptyPanel(
@@ -560,134 +585,211 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
       );
     }
 
-    if (wide) {
-      return Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SizedBox(width: 310, child: _buildProjectsPane(tokens)),
-          SizedBox(width: tokens.spaceMd),
-          Expanded(child: _buildSamplesPane(tokens, showBack: false)),
-        ],
-      );
-    }
+    return LayoutBuilder(
+      builder: (context, bounds) {
+        final phone = bounds.maxWidth < 600;
+        final processColumn = bounds.maxWidth >= 860;
+        final divider = VerticalDivider(width: 1, color: tokens.borderSubtle);
+        final search = searchInHeader
+            ? null
+            : Padding(
+                padding: EdgeInsets.fromLTRB(tokens.spaceLg, 0, tokens.spaceLg, tokens.spaceSm),
+                child: _buildSearchField(),
+              );
+        if (phone && _selectedProject == null) {
+          return Column(
+            children: [
+              ?search,
+              Expanded(child: _buildProjectsPane(tokens)),
+            ],
+          );
+        }
 
-    if (_selectedProject == null) {
-      return _buildProjectsPane(tokens);
-    }
-    return _buildSamplesPane(tokens, showBack: true);
-  }
+        final selected = _selectedSamples;
+        final panel = selected.isEmpty || _selectedEndpoint == null
+            ? null
+            : SampleProcessPanel(
+                key: _panelKey,
+                endpoint: _selectedEndpoint!,
+                samples: selected,
+                fill: processColumn,
+                phone: phone,
+                onRunningChanged: (running) {
+                  if (mounted) setState(() => _processing = running);
+                },
+                onFinished: (result) => unawaited(_afterProcessing(result)),
+              );
+        final samples = _buildSamplesPane(tokens, phone: phone);
 
-  Widget _buildProjectsPane(StudioTokens tokens) {
-    final filtered = _filteredProjects;
-    return Container(
-      decoration: BoxDecoration(
-        color: tokens.surface1,
-        borderRadius: BorderRadius.circular(tokens.radiusMd),
-        border: Border.all(color: tokens.borderSubtle),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: EdgeInsets.fromLTRB(tokens.spaceMd, tokens.spaceMd, tokens.spaceMd, tokens.spaceSm),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    Text('Projects on MPC', style: tokens.bodyStrong),
-                    const Spacer(),
-                    Text('${_projects.length}', style: tokens.caption),
-                    if (widget.embedded && _selectedEndpoint != null) ...[
-                      SizedBox(width: tokens.spaceXs),
-                      IconButton(
-                        tooltip: 'Reload projects',
-                        visualDensity: VisualDensity.compact,
-                        constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-                        padding: EdgeInsets.zero,
-                        onPressed: _loadingProjects
-                            ? null
-                            : () => unawaited(_loadProjects(_selectedEndpoint!)),
-                        icon: const Icon(Icons.refresh, size: 17),
-                      ),
-                    ],
-                  ],
+        if (processColumn) {
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SizedBox(width: 220, child: _buildProjectsPane(tokens)),
+              divider,
+              Expanded(child: samples),
+              divider,
+              SizedBox(
+                width: 304,
+                child: Padding(
+                  padding: EdgeInsets.all(tokens.spaceLg),
+                  child:
+                      panel ??
+                      Text('Select samples to process them.', style: tokens.caption),
                 ),
-                SizedBox(height: tokens.spaceSm),
-                TextField(
-                  decoration: const InputDecoration(
-                    isDense: true,
-                    prefixIcon: Icon(Icons.search, size: 18),
-                    hintText: 'Filter projects…',
-                    border: OutlineInputBorder(),
-                    contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              ),
+            ],
+          );
+        }
+
+        final table = Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (phone) _buildProjectPicker(tokens),
+            ?search,
+            Expanded(child: samples),
+            if (panel != null)
+              ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: bounds.maxHeight * 0.65),
+                child: Material(
+                  color: tokens.surface2,
+                  shape: RoundedRectangleBorder(
+                    side: BorderSide(color: tokens.borderSubtle),
+                    borderRadius: BorderRadius.vertical(top: Radius.circular(tokens.radiusSheet)),
                   ),
-                  onChanged: (v) => setState(() => _projectQuery = v),
+                  child: Padding(padding: EdgeInsets.all(tokens.spaceLg), child: panel),
                 ),
-              ],
-            ),
-          ),
-          Divider(height: 1, color: tokens.borderSubtle),
-          Expanded(
-            child: _loadingProjects
-                ? const Center(child: CircularProgressIndicator())
-                : _projectsError != null
-                ? _errorBox(
-                    tokens,
-                    _projectsError!,
-                    onRetry: () {
-                      final ep = _selectedEndpoint;
-                      if (ep != null) unawaited(_loadProjects(ep));
-                    },
-                  )
-                : filtered.isEmpty
-                ? Center(
-                    child: Padding(
-                      padding: EdgeInsets.all(tokens.spaceLg),
-                      child: Text(
-                        _projects.isEmpty
-                            ? 'No .xpj projects with [ProjectData] found on mounted drives.'
-                            : 'No matching projects.',
-                        textAlign: TextAlign.center,
-                        style: tokens.caption,
-                      ),
-                    ),
-                  )
-                : ListView.separated(
-                    padding: EdgeInsets.all(tokens.spaceXs),
-                    itemCount: filtered.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 2),
-                    itemBuilder: (_, i) {
-                      final project = filtered[i];
-                      final selected = _selectedProject?.xpjPath == project.xpjPath;
-                      return ListTile(
-                        dense: true,
-                        selected: selected,
-                        selectedTileColor: tokens.accent.withValues(alpha: 0.14),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(tokens.radiusSm),
-                        ),
-                        title: Text(
-                          project.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: tokens.bodyStrong,
-                        ),
-                        subtitle: Text(
-                          '${project.driveLabel} · ${project.wavCount} WAVs',
-                          style: tokens.caption,
-                        ),
-                        onTap: () => unawaited(_openProject(project)),
-                      );
-                    },
-                  ),
-          ),
-        ],
-      ),
+              ),
+          ],
+        );
+        if (phone) return table;
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SizedBox(width: 200, child: _buildProjectsPane(tokens)),
+            divider,
+            Expanded(child: table),
+          ],
+        );
+      },
     );
   }
 
-  Widget _buildSamplesPane(StudioTokens tokens, {required bool showBack}) {
+  Widget _buildProjectPicker(StudioTokens tokens) => Padding(
+    padding: EdgeInsets.fromLTRB(tokens.spaceLg, 0, tokens.spaceLg, tokens.spaceSm),
+    child: Align(
+      alignment: Alignment.centerRight,
+      child: OutlinedButton.icon(
+        onPressed: _processing
+            ? null
+            : () => unawaited(
+                showModalBottomSheet<void>(
+                  context: context,
+                  showDragHandle: true,
+                  builder: (sheet) => _buildProjectsPane(
+                    tokens,
+                    projects: _projects,
+                    onPicked: () => Navigator.of(sheet).pop(),
+                  ),
+                ),
+              ),
+        iconAlignment: IconAlignment.end,
+        icon: const Icon(Icons.arrow_drop_down, size: 18),
+        label: Text(_selectedProject?.name ?? '', maxLines: 1, overflow: TextOverflow.ellipsis),
+      ),
+    ),
+  );
+
+  Widget _buildProjectsPane(
+    StudioTokens tokens, {
+    List<MpcRemoteProject>? projects,
+    VoidCallback? onPicked,
+  }) {
+    final filtered = projects ?? _filteredProjects;
+    final severalDrives = _projects.map((p) => p.driveLabel).toSet().length > 1;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: EdgeInsets.fromLTRB(14, tokens.spaceSm, tokens.spaceSm, tokens.spaceXs),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'PROJECTS ON THE MPC',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: tokens.sectionHeader,
+                ),
+              ),
+              if (_selectedEndpoint != null)
+                IconButton(
+                  tooltip: 'Reload projects',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: _loadingProjects
+                      ? null
+                      : () => unawaited(_loadProjects(_selectedEndpoint!)),
+                  icon: const Icon(Icons.refresh, size: 17),
+                ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: _loadingProjects
+              ? const Center(child: CircularProgressIndicator())
+              : _projectsError != null
+              ? _errorBox(
+                  tokens,
+                  _projectsError!,
+                  onRetry: () {
+                    final ep = _selectedEndpoint;
+                    if (ep != null) unawaited(_loadProjects(ep));
+                  },
+                )
+              : filtered.isEmpty
+              ? Center(
+                  child: Padding(
+                    padding: EdgeInsets.all(tokens.spaceLg),
+                    child: Text(
+                      _projects.isEmpty
+                          ? 'No .xpj projects with [ProjectData] found on mounted drives.'
+                          : 'No matching projects.',
+                      textAlign: TextAlign.center,
+                      style: tokens.caption,
+                    ),
+                  ),
+                )
+              : ListView.separated(
+                  itemCount: filtered.length,
+                  separatorBuilder: (_, _) => Divider(height: 1, color: tokens.borderSubtle),
+                  itemBuilder: (_, i) {
+                    final project = filtered[i];
+                    return Material(
+                      type: MaterialType.transparency,
+                      child: ListTile(
+                        selected: _selectedProject?.xpjPath == project.xpjPath,
+                        selectedTileColor: tokens.accentSoft,
+                        selectedColor: tokens.textPrimary,
+                        shape: const RoundedRectangleBorder(),
+                        title: Text(project.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                        subtitle: severalDrives ? Text(project.driveLabel) : null,
+                        trailing: Text('${project.wavCount}', style: tokens.caption),
+                        onTap: _processing
+                            ? null
+                            : () {
+                                onPicked?.call();
+                                unawaited(_openProject(project));
+                              },
+                      ),
+                    );
+                  },
+                ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildSamplesPane(StudioTokens tokens, {required bool phone}) {
     final project = _selectedProject;
     if (project == null) {
       return _emptyPanel(
@@ -702,167 +804,175 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
     final selectedCount = _selectedPaths.length;
     final exportCount = selectedCount > 0 ? selectedCount : _samples.length;
 
-    return Container(
-      decoration: BoxDecoration(
-        color: tokens.surface1,
-        borderRadius: BorderRadius.circular(tokens.radiusMd),
-        border: Border.all(color: tokens.borderSubtle),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: EdgeInsets.symmetric(horizontal: tokens.spaceMd, vertical: tokens.spaceXs),
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text('${_samples.length} WAVs · $selectedCount selected', style: tokens.caption),
+              Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  TextButton(
+                    onPressed: visible.isEmpty || _processing
+                        ? null
+                        : () => setState(
+                            () => _selectedPaths.addAll([for (final s in visible) s.remotePath]),
+                          ),
+                    child: const Text('Select all'),
+                  ),
+                  TextButton(
+                    onPressed: _selectedPaths.isEmpty || _processing
+                        ? null
+                        : () => setState(_selectedPaths.clear),
+                    child: const Text('Clear'),
+                  ),
+                  TextButton.icon(
+                    onPressed: _samples.isEmpty || _exporting || _processing
+                        ? null
+                        : () => unawaited(_exportSamples()),
+                    icon: const Icon(Icons.download_outlined, size: 16),
+                    label: Text('Export ($exportCount)'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        if (_exporting && _exportProgress != null)
           Padding(
-            padding: EdgeInsets.all(tokens.spaceMd),
+            padding: EdgeInsets.symmetric(horizontal: tokens.spaceMd),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Row(
-                  children: [
-                    if (showBack) ...[
-                      IconButton(
-                        tooltip: 'Back to projects',
-                        visualDensity: VisualDensity.compact,
-                        onPressed: () => setState(() => _selectedProject = null),
-                        icon: const Icon(Icons.arrow_back, size: 18),
-                      ),
-                      SizedBox(width: tokens.spaceXs),
-                    ],
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            project.name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: tokens.title,
-                          ),
-                          Text(
-                            '${project.driveLabel} · ${_samples.length} WAVs · $selectedCount selected',
-                            style: tokens.caption,
-                          ),
-                        ],
-                      ),
-                    ),
-                    SizedBox(width: tokens.spaceSm),
-                    OutlinedButton.icon(
-                      onPressed: _samples.isEmpty || _exporting ? null : () => unawaited(_exportSamples()),
-                      icon: const Icon(Icons.download_outlined, size: 17),
-                      label: Text('Export ($exportCount)'),
-                    ),
-                    SizedBox(width: tokens.spaceSm),
-                    FilledButton.icon(
-                      onPressed: selectedCount == 0 || _exporting
-                          ? null
-                          : () => unawaited(_openBatchProcess()),
-                      icon: const Icon(Icons.tune, size: 17),
-                      label: const Text('Process…'),
-                    ),
-                  ],
-                ),
-                SizedBox(height: tokens.spaceSm),
+                LinearProgressIndicator(value: _exportProgress!.fraction),
                 Row(
                   children: [
                     Expanded(
-                      child: TextField(
-                        decoration: const InputDecoration(
-                          isDense: true,
-                          prefixIcon: Icon(Icons.search, size: 18),
-                          hintText: 'Filter samples…',
-                          border: OutlineInputBorder(),
-                          contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                        ),
-                        onChanged: (v) => setState(() => _sampleQuery = v),
+                      child: Text(
+                        'Exporting ${_exportProgress!.completed} / ${_exportProgress!.total}'
+                        '${_exportProgress!.currentFile != null ? ' · ${_exportProgress!.currentFile}' : ''}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: tokens.caption,
                       ),
                     ),
-                    SizedBox(width: tokens.spaceSm),
                     TextButton(
-                      onPressed: visible.isEmpty
-                          ? null
-                          : () => setState(() {
-                              for (final s in visible) {
-                                _selectedPaths.add(s.remotePath);
-                              }
-                            }),
-                      child: const Text('Select all'),
-                    ),
-                    TextButton(
-                      onPressed: _selectedPaths.isEmpty
-                          ? null
-                          : () => setState(() => _selectedPaths.clear()),
-                      child: const Text('Clear'),
+                      onPressed: () => _exportCancelToken?.cancel(),
+                      child: const Text('Cancel'),
                     ),
                   ],
                 ),
-                if (_exporting && _exportProgress != null) ...[
-                  SizedBox(height: tokens.spaceSm),
-                  LinearProgressIndicator(value: _exportProgress!.fraction),
-                  SizedBox(height: tokens.spaceXs),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          'Exporting ${_exportProgress!.completed} / ${_exportProgress!.total}'
-                          '${_exportProgress!.currentFile != null ? ' · ${_exportProgress!.currentFile}' : ''}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: tokens.caption,
-                        ),
-                      ),
-                      TextButton(
-                        onPressed: () => _exportCancelToken?.cancel(),
-                        child: const Text('Cancel'),
-                      ),
-                    ],
-                  ),
-                ],
               ],
             ),
           ),
-          Divider(height: 1, color: tokens.borderSubtle),
-          Expanded(
-            child: _loadingSamples
-                ? const Center(child: CircularProgressIndicator())
-                : _samplesError != null
-                ? _errorBox(
-                    tokens,
-                    _samplesError!,
-                    onRetry: () => unawaited(_openProject(project)),
-                  )
-                : visible.isEmpty
-                ? Center(
-                    child: Text(
-                      _samples.isEmpty
-                          ? 'No WAV files found in this project.'
-                          : 'No matching samples.',
-                      style: tokens.caption,
-                    ),
-                  )
-                : ListView.separated(
-                    itemCount: visible.length,
-                    separatorBuilder: (_, _) => Divider(height: 1, color: tokens.borderSubtle),
-                    itemBuilder: (_, i) {
-                      final sample = visible[i];
-                      final checked = _selectedPaths.contains(sample.remotePath);
-                      final outcome = _lastOutcomes[sample.remotePath];
-                      return CheckboxListTile(
-                        dense: true,
-                        controlAffinity: ListTileControlAffinity.leading,
-                        value: checked,
-                        onChanged: (next) => _toggleSample(visible, i, next),
-                        title: Text(
-                          sample.relativePath,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: tokens.body,
-                        ),
-                        subtitle: Text(_formatBytes(sample.sizeBytes), style: tokens.caption),
-                        secondary: outcome == null ? null : _OutcomeBadge(outcome: outcome),
-                      );
-                    },
+        Divider(height: 1, color: tokens.borderSubtle),
+        Expanded(
+          child: _loadingSamples
+              ? const Center(child: CircularProgressIndicator())
+              : _samplesError != null
+              ? _errorBox(
+                  tokens,
+                  _samplesError!,
+                  onRetry: () => unawaited(_openProject(project)),
+                )
+              : visible.isEmpty
+              ? Center(
+                  child: Text(
+                    _samples.isEmpty ? 'No WAV files found in this project.' : 'No matching samples.',
+                    style: tokens.caption,
                   ),
+                )
+              : LayoutBuilder(
+                  builder: (context, bounds) {
+                    final showSize = !phone && bounds.maxWidth >= 480;
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (!phone) ...[
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(52, 8, 12, 8),
+                            child: Row(
+                              children: [
+                                Expanded(child: Text('SAMPLE', style: tokens.sectionHeader)),
+                                _cell(Text('LENGTH', style: tokens.sectionHeader), 64),
+                                _cell(Text('ROOT', style: tokens.sectionHeader), 48),
+                                if (showSize) _cell(Text('SIZE', style: tokens.sectionHeader), 76),
+                              ],
+                            ),
+                          ),
+                          Divider(height: 1, color: tokens.borderSubtle),
+                        ],
+                        Expanded(
+                          child: ListView.separated(
+                            itemCount: visible.length,
+                            separatorBuilder: (_, _) =>
+                                Divider(height: 1, color: tokens.borderSubtle),
+                            itemBuilder: (_, i) =>
+                                _buildSampleRow(tokens, visible, i, phone: phone, showSize: showSize),
+                          ),
+                        ),
+                      ],
+                    );
+                  },
+                ),
+        ),
+      ],
+    );
+  }
+
+  Widget _cell(Widget child, double width) => SizedBox(width: width, child: child);
+
+  Widget _buildSampleRow(
+    StudioTokens tokens,
+    List<MpcRemoteSample> visible,
+    int index, {
+    required bool phone,
+    required bool showSize,
+  }) {
+    final sample = visible[index];
+    final checked = _selectedPaths.contains(sample.remotePath);
+    final outcome = _lastOutcomes[sample.remotePath];
+    final summary = _summaries[sample.remotePath];
+    final length = summary == null ? '' : '${summary.seconds.toStringAsFixed(1)} s';
+    final note = summary?.rootNote;
+    final root = note == null ? '' : midiNoteLabel(note).split(' ').first;
+    return Material(
+      color: checked ? tokens.accentSoft : Colors.transparent,
+      child: InkWell(
+        onTap: () => _toggleSample(visible, index, null),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(8, 2, 12, 2),
+          child: Row(
+            children: [
+              Checkbox(value: checked, onChanged: (next) => _toggleSample(visible, index, next)),
+              const SizedBox(width: 4),
+              Expanded(
+                child: Text(
+                  sample.relativePath.replaceFirst(RegExp(r'\.wav$', caseSensitive: false), ''),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: tokens.body,
+                ),
+              ),
+              if (outcome != null) ...[_OutcomeBadge(outcome: outcome), const SizedBox(width: 8)],
+              if (phone)
+                Text(
+                  [length, root].where((s) => s.isNotEmpty).join(' · '),
+                  style: tokens.caption,
+                )
+              else ...[
+                _cell(Text(length, style: tokens.caption), 64),
+                _cell(Text(root, style: tokens.caption), 48),
+                if (showSize) _cell(Text(_formatBytes(sample.sizeBytes), style: tokens.caption), 76),
+              ],
+            ],
           ),
-        ],
+        ),
       ),
     );
   }

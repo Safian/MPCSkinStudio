@@ -12,6 +12,7 @@ import 'inspector_panel.dart' show TextPropertyDialog;
 import 'navigator/layers_list.dart';
 import 'palette_editor.dart';
 import 'platform/skin_store_default.dart';
+import 'studio_theme.dart';
 import 'tool_bridge.dart';
 
 class _NewScreenDialog extends StatefulWidget {
@@ -68,11 +69,13 @@ class NavigatorPanel extends StatelessWidget {
     super.key,
     required this.doc,
     this.compact = false,
+    this.initialTab = 0,
     this.onPicked,
     this.onInspect,
     this.onLayerSelected,
   });
   final bool compact;
+  final int initialTab;
   final VoidCallback? onPicked;
   final VoidCallback? onInspect;
   final VoidCallback? onLayerSelected;
@@ -220,10 +223,13 @@ class NavigatorPanel extends StatelessWidget {
       ],
     );
     final colours = Theme.of(context).colorScheme;
+    final tokens = context.studio;
     return ColoredBox(
-      color: colours.surface,
+      // On a sheet or a drawer the panel keeps the surface of that sheet.
+      color: compact ? colours.surface : tokens.surface1,
       child: DefaultTabController(
         length: compact ? 3 : 2,
+        initialIndex: initialTab,
         child: Column(
           children: [
             if (!compact) ...[Expanded(flex: 5, child: screens), const Divider(height: 1)],
@@ -231,7 +237,14 @@ class NavigatorPanel extends StatelessWidget {
               labelPadding: EdgeInsets.zero,
               labelColor: colours.onSurface,
               unselectedLabelColor: colours.onSurfaceVariant,
-              indicatorColor: colours.primary,
+              labelStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+              indicator: BoxDecoration(
+                color: tokens.accentSoft,
+                borderRadius: BorderRadius.circular(tokens.radiusPill),
+              ),
+              indicatorSize: TabBarIndicatorSize.tab,
+              indicatorPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+              splashBorderRadius: BorderRadius.circular(tokens.radiusPill),
               dividerColor: colours.outlineVariant,
               tabs: [
                 if (compact) const Tab(text: 'Screens', height: 44),
@@ -267,6 +280,8 @@ class NavigatorPanel extends StatelessWidget {
                   message: 'Add $label',
                   child: TextButton(
                     style: TextButton.styleFrom(
+                      foregroundColor: Theme.of(context).colorScheme.onSurface,
+                      iconColor: Theme.of(context).colorScheme.onSurfaceVariant,
                       minimumSize: const Size(46, 44),
                       padding: const EdgeInsets.symmetric(horizontal: 5),
                     ),
@@ -403,8 +418,8 @@ class _ScreenListState extends State<_ScreenList> {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 6),
       child: Material(
-        color: colours.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(7),
+        color: colours.surface,
+        borderRadius: BorderRadius.circular(8),
         child: Row(
           children: [
             Expanded(
@@ -471,7 +486,7 @@ class _ScreenListState extends State<_ScreenList> {
       padding: const EdgeInsets.only(left: 20, right: 6),
       child: Material(
         color: selected ? colours.primaryContainer : Colors.transparent,
-        borderRadius: BorderRadius.circular(7),
+        borderRadius: BorderRadius.circular(8),
         child: InkWell(
           onTap: doc.busy
               ? null
@@ -485,7 +500,7 @@ class _ScreenListState extends State<_ScreenList> {
               ClipRRect(
                 borderRadius: BorderRadius.circular(4),
                 child: ColoredBox(
-                  color: const Color(0xff1c222b),
+                  color: StudioTokens.darkTokens.surface4,
                   child: SizedBox(
                     width: 54,
                     height: 27,
@@ -580,13 +595,11 @@ class _ScreenListState extends State<_ScreenList> {
       children: [
         Row(
           children: [
-            const SizedBox(width: 12),
+            const SizedBox(width: 14),
             if (panel.compact)
               const Spacer()
             else
-              const Expanded(
-                child: Text('Screens', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-              ),
+              Expanded(child: Text('Screens', style: context.studio.title)),
             IconButton(
               tooltip: 'Theme',
               icon: const Icon(Icons.palette_outlined, size: 18),
@@ -603,7 +616,7 @@ class _ScreenListState extends State<_ScreenList> {
             ),
             Tooltip(
               message: 'New tab',
-              child: TextButton.icon(
+              child: OutlinedButton.icon(
                 icon: const Icon(Icons.add, size: 16),
                 label: const Text('Tab'),
                 onPressed: doc.busy || doc.source == null || tabs.isEmpty || tabs.last >= 98
@@ -611,8 +624,10 @@ class _ScreenListState extends State<_ScreenList> {
                     : () => panel._create(context, tabs.last + 1),
               ),
             ),
+            const SizedBox(width: 8),
           ],
         ),
+        const SizedBox(height: 4),
         Expanded(
           child: ListView.builder(
             controller: _scroll,

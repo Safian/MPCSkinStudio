@@ -14,18 +14,24 @@ import 'deck_agent_models.dart';
 import 'deck_cross_transfer_stub.dart'
     if (dart.library.io) 'deck_cross_transfer_io.dart'
     as cross_transfer;
+import 'deck_local_paths_stub.dart' if (dart.library.io) 'deck_local_paths_io.dart';
 
 class DeckAgentExecutor {
+  /// Runs the steps from [startAt] on. [onStepDone] reports how many steps of the plan are done,
+  /// so a retry does not repeat them: reversing a sample twice would undo it.
   Future<List<String>> executePlan(
     DeckAgentPlan plan, {
+    int startAt = 0,
+    void Function(int completed)? onStepDone,
     void Function(String status)? onStatus,
   }) async {
     final results = <String>[];
-    for (var i = 0; i < plan.steps.length; i++) {
+    for (var i = startAt; i < plan.steps.length; i++) {
       final step = plan.steps[i];
       onStatus?.call('Step ${i + 1}/${plan.steps.length}: ${step.summary}');
       final outcome = await _executeStep(step, onStatus: onStatus);
       results.add(outcome);
+      onStepDone?.call(i + 1);
     }
     return results;
   }
@@ -187,10 +193,14 @@ class DeckAgentExecutor {
         if (dest == null || dest.isEmpty || step.sourcePaths.isEmpty) {
           throw const CoreError('Missing local source paths or MPC destination folder.');
         }
+        for (final path in step.sourcePaths) {
+          await requireAgentLocalPath(path);
+        }
         final count = await remote_mpc.uploadLocalPathsToMpc(
           endpoint: endpoint,
           targetDir: dest,
           localPaths: step.sourcePaths,
+          checkSource: requireAgentLocalPath,
           onProgress: (p) => onStatus?.call(
             'Uploading (${p.filesDone}/${p.filesTotal}): ${p.currentName}',
           ),
@@ -204,11 +214,13 @@ class DeckAgentExecutor {
         if (dest == null || dest.isEmpty || step.sourcePaths.isEmpty) {
           throw const CoreError('Missing MPC source paths or local destination folder.');
         }
+        await requireAgentLocalPath(dest);
         final entries = await _resolveMpcEntries(endpoint, step.sourcePaths);
         final count = await remote_mpc.downloadMpcEntriesToLocal(
           endpoint: endpoint,
           entries: entries,
           destinationDir: dest,
+          checkTarget: (target) => requireInsideLocalFolder(dest, target),
           onProgress: (p) => onStatus?.call(
             'Downloading (${p.filesDone}/${p.filesTotal}): ${p.currentName}',
           ),

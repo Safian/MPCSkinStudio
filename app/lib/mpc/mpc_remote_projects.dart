@@ -6,7 +6,6 @@ import 'dart:io';
 
 import 'package:archive/archive.dart';
 import 'package:archive/archive_io.dart' show ZipFileEncoder;
-import 'package:dartssh2/dartssh2.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart' show compute, Uint8List;
 import 'package:material_ui/material_ui.dart';
@@ -17,16 +16,21 @@ import 'package:share_plus/share_plus.dart';
 import '../core/lossless_json.dart' show CoreError;
 import '../core/studio_log.dart';
 import '../core/wav_processor.dart';
+import '../core/wav_summary.dart';
 import 'lan_device.dart';
 import 'lan_dialog.dart';
 import 'lan_sessions.dart';
 import 'mpc_file_transport.dart' as transport;
 import 'mpc_remote_models.dart';
+import 'remote_screen_page.dart';
+import 'remote_screen_settings.dart';
+import 'hardware_panel.dart';
 import 'xl_remote_view.dart';
 
+export 'remote_screen_page.dart' show showRemoteScreen;
 export 'mpc_file_transport.dart'
     show
-        checkMpcOpenFile,
+        checkMpcOpenFiles,
         copyMpcEntries,
         createMpcDirectory,
         deleteMpcEntries,
@@ -62,14 +66,42 @@ LanSession _requireSession(String endpoint) {
   throw const CoreError('MPC is not connected. Connect to the device first.');
 }
 
-Widget buildMpcRemoteControlPage(String endpoint) {
+Widget buildMpcRemoteControlPage(
+  String endpoint, {
+  String? deviceName,
+  List<Widget> headerActions = const [],
+}) {
   final session = _requireSession(endpoint);
-  return XlRemoteView(
-    endpoint: session.device.peer,
-    frames: session.device.watchXlScreen,
-    onTap: session.device.remoteTap,
-    onDrag: session.device.remoteDrag,
-    title: '${session.displayName} · Remote Control',
+  // The MPC's own screen sharing first; the SSH capture stays for MPCs where it is off or missing.
+  return RemoteScreenPage(
+    key: ValueKey('remote-screen-${session.address.endpoint}'),
+    host: session.address.host,
+    deviceName: deviceName ?? session.displayName,
+    headerActions: headerActions,
+    settings: () async => parseRemoteScreenSettings(
+      utf8.decode(
+        await session.device.runShell(
+          remoteScreenSettingsCommand,
+          limit: 4096,
+          operationTimeout: const Duration(seconds: 8),
+        ),
+        allowMalformed: true,
+      ),
+    ),
+    overlay: session.device.watchOverlay,
+    pluginTap: session.device.remoteTap,
+    pluginDrag: session.device.remoteDrag,
+    hardware: HardwarePanel(key: ValueKey(session.address.endpoint), device: session.device),
+    fallback: (back) => XlRemoteView(
+      endpoint: session.device.peer,
+      frames: session.device.watchXlScreen,
+      onTap: session.device.remoteTap,
+      onDrag: session.device.remoteDrag,
+      deviceName: deviceName ?? session.displayName,
+      headerActions: headerActions,
+      hardware: HardwarePanel(key: ValueKey(session.address.endpoint), device: session.device),
+      actions: [back],
+    ),
   );
 }
 
@@ -85,11 +117,7 @@ Future<void> disconnectMpcEndpoint(String endpoint) async {
 }
 
 Future<bool> connectDiscoveredMpc(BuildContext context, String host, int port) async {
-  await newFromMpcLan(
-    context,
-    startAdding: true,
-    prefill: MpcAddress(host, port, 'root'),
-  );
+  await newFromMpcLan(context, startAdding: true, prefill: MpcAddress(host, port, 'root'));
   final target = '${host.toLowerCase()}:$port';
   return sessions.any((s) => !s.device.isClosed && s.address.endpoint == target);
 }
@@ -196,10 +224,7 @@ done
   return projects;
 }
 
-Future<List<MpcRemoteSample>> listProjectSamples(
-  String endpoint,
-  MpcRemoteProject project,
-) async {
+Future<List<MpcRemoteSample>> listProjectSamples(String endpoint, MpcRemoteProject project) async {
   _validateRemoteDir(project.dataDirPath);
   final device = _requireDevice(endpoint);
   final watch = Stopwatch()..start();
@@ -247,15 +272,23 @@ Future<List<MpcRemoteSample>> listProjectSamples(
   return samples;
 }
 
+/// Length and root note of one sample, read from its chunk headers only.
+Future<WavSummary?> readMpcSampleSummary(String endpoint, MpcRemoteSample sample) =>
+    transport.withMpcFileReader(
+      endpoint,
+      sample.remotePath,
+      (read) => readWavSummary(sample.sizeBytes, read),
+    );
+
 Future<BatchRunProgress> batchProcessSamples({
   required String endpoint,
   required List<MpcRemoteSample> samples,
   required List<SampleProcessOp> ops,
   required BatchCancelToken cancelToken,
+  bool keepOriginals = true,
   void Function(BatchRunProgress)? onProgress,
 }) async {
-  final device = _requireDevice(endpoint);
-  final sftp = await device.openSftp();
+  _requireDevice(endpoint);
   final outcomes = <String, BatchItemOutcome>{};
   var completed = 0;
   var succeeded = 0;
@@ -273,6 +306,8 @@ Future<BatchRunProgress> batchProcessSamples({
     cancelled: cancelled,
   );
 
+  final work = await Directory.systemTemp.createTemp('tuiskindeck_batch_');
+  final workFile = p.join(work.path, 'sample.wav');
   try {
     for (final sample in samples) {
       if (cancelToken.isCancelled) {
@@ -289,13 +324,7 @@ Future<BatchRunProgress> batchProcessSamples({
       onProgress?.call(snapshot(sample.name));
 
       try {
-        final Uint8List originalBytes;
-        final readHandle = await sftp.open(sample.remotePath);
-        try {
-          originalBytes = await readHandle.readBytes();
-        } finally {
-          await readHandle.close();
-        }
+        final originalBytes = await _readSample(endpoint, sample, workFile);
 
         final result = await compute(_runWavOpsIsolate, (originalBytes, ops));
         if (!result.modified) {
@@ -310,31 +339,14 @@ Future<BatchRunProgress> batchProcessSamples({
           continue;
         }
 
-        final tmpPath = '${sample.remotePath}.tuiskindeck.tmp';
-        try {
-          final writeHandle = await sftp.open(
-            tmpPath,
-            mode:
-                SftpFileOpenMode.create |
-                SftpFileOpenMode.write |
-                SftpFileOpenMode.truncate,
-          );
-          try {
-            await writeHandle.writeBytes(result.bytes);
-          } finally {
-            await writeHandle.close();
-          }
-          await device.runShell(
-            'mv -f ${_quote(tmpPath)} ${_quote(sample.remotePath)}',
-            limit: 4096,
-            operationTimeout: const Duration(seconds: 20),
-          );
-        } catch (error) {
-          try {
-            await sftp.remove(tmpPath);
-          } catch (_) {}
-          rethrow;
-        }
+        await File(workFile).writeAsBytes(result.bytes, flush: true);
+        // A failed copy throws, so a file without its copy is left untouched.
+        if (keepOriginals) await transport.keepMpcOriginal(endpoint, sample.remotePath);
+        await transport.uploadLocalFileToMpc(
+          endpoint: endpoint,
+          localPath: workFile,
+          remotePath: sample.remotePath,
+        );
 
         succeeded++;
         completed++;
@@ -359,7 +371,7 @@ Future<BatchRunProgress> batchProcessSamples({
     onProgress?.call(finalProgress);
     return finalProgress;
   } finally {
-    sftp.close();
+    await _deleteQuietly(work);
   }
 }
 
@@ -371,8 +383,7 @@ Future<BatchRunProgress> exportProjectSamples({
   required BatchCancelToken cancelToken,
   void Function(BatchRunProgress)? onProgress,
 }) async {
-  final device = _requireDevice(endpoint);
-  final sftp = await device.openSftp();
+  _requireDevice(endpoint);
   final outcomes = <String, BatchItemOutcome>{};
   var completed = 0;
   var succeeded = 0;
@@ -407,6 +418,8 @@ Future<BatchRunProgress> exportProjectSamples({
     return '${stem}_$n$ext';
   }
 
+  final work = await Directory.systemTemp.createTemp('tuiskindeck_export_');
+  final workFile = p.join(work.path, 'sample.wav');
   try {
     for (final sample in samples) {
       if (cancelToken.isCancelled) {
@@ -417,13 +430,7 @@ Future<BatchRunProgress> exportProjectSamples({
 
       onProgress?.call(snapshot(sample.name));
       try {
-        final Uint8List bytes;
-        final handle = await sftp.open(sample.remotePath);
-        try {
-          bytes = await handle.readBytes();
-        } finally {
-          await handle.close();
-        }
+        final bytes = await _readSample(endpoint, sample, workFile);
 
         final outName = uniqueName(sample.relativePath);
         if (destinationDir != null) {
@@ -466,10 +473,32 @@ Future<BatchRunProgress> exportProjectSamples({
     onProgress?.call(finalProgress);
     return finalProgress;
   } finally {
-    sftp.close();
+    await _deleteQuietly(work);
   }
 }
 
+Future<Uint8List> _readSample(String endpoint, MpcRemoteSample sample, String workFile) async {
+  await transport.downloadMpcFileToLocal(
+    endpoint: endpoint,
+    entry: MpcFileEntry(
+      name: sample.name,
+      remotePath: sample.remotePath,
+      isDirectory: false,
+      sizeBytes: sample.sizeBytes,
+      modifiedEpochSec: sample.modifiedEpochSec,
+    ),
+    localPath: workFile,
+  );
+  return File(workFile).readAsBytes();
+}
+
+Future<void> _deleteQuietly(Directory directory) async {
+  try {
+    await directory.delete(recursive: true);
+  } catch (_) {
+    // Best-effort temporary file cleanup.
+  }
+}
 
 Future<({String path, String suggestedName, int count})?> _prepareMpcDownloadBundle({
   required String endpoint,
@@ -554,7 +583,8 @@ Future<String> prepareMpcPreviewFile({
     throw const CoreError('This file is larger than 256 MB. Download it to preview it.');
   }
   final tmp = await getTemporaryDirectory();
-  final key = '${entry.remotePath.hashCode.toUnsigned(32).toRadixString(16)}_${entry.sizeBytes}_${entry.modifiedEpochSec}';
+  final key =
+      '${entry.remotePath.hashCode.toUnsigned(32).toRadixString(16)}_${entry.sizeBytes}_${entry.modifiedEpochSec}';
   final path = p.join(tmp.path, 'mpc_preview', key, entry.name);
   if (await File(path).exists()) return path;
   final previewRoot = Directory(p.join(tmp.path, 'mpc_preview'));
@@ -597,7 +627,8 @@ Future<({WavFormatInfo info, WavAnalysisResult analysis})?> analyzeMpcWav(
   try {
     final stat = await transport.statMpcEntry(endpoint, sample.remotePath);
     if (stat != null && stat.sizeBytes > maxInspectBytes) return null;
-    final entry = stat ??
+    final entry =
+        stat ??
         MpcFileEntry(
           name: sample.name,
           remotePath: sample.remotePath,

@@ -4,14 +4,25 @@ import 'dart:async';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'package:flutter/services.dart' show SystemChrome, SystemUiMode;
+import 'package:flutter/services.dart' show LogicalKeyboardKey, SystemChrome, SystemUiMode;
 import 'package:material_ui/material_ui.dart';
 
 import '../core/studio_log.dart';
+import '../platform/platform_info.dart';
 import '../state/ui_effect_cubit.dart';
+import '../studio_theme.dart';
+import '../widgets/page_header.dart';
 import 'mpc_screen_recorder.dart';
 import 'xl_screen.dart';
 import 'xl_touch_route.dart';
+
+/// A further button of the view, shown in its toolbar and under an error.
+class XlViewAction {
+  const XlViewAction({required this.icon, required this.label, required this.onPressed});
+  final IconData icon;
+  final String label;
+  final VoidCallback onPressed;
+}
 
 class XlRemoteView extends StatefulWidget {
   const XlRemoteView({
@@ -22,8 +33,23 @@ class XlRemoteView extends StatefulWidget {
     this.anchor,
     this.onTap,
     this.onDrag,
-    this.title,
+    this.captureHint = 'MPC capture unavailable. Check drmgrab and pgrab on the MPC.',
+    this.actions = const [],
+    this.deviceName,
+    this.connection = 'SSH',
+    this.headerActions = const [],
+    this.hardware,
   });
+
+  /// The MPC's buttons, pads and knobs, shown beside the picture or below it.
+  final Widget? hardware;
+
+  /// The MPC's name in the header, and how its picture arrives.
+  final String? deviceName;
+  final String connection;
+
+  /// The shell's own buttons, shown in the page header.
+  final List<Widget> headerActions;
 
   final String endpoint;
   final Stream<XlScreen> Function() frames;
@@ -31,7 +57,8 @@ class XlRemoteView extends StatefulWidget {
   final (int, int)? anchor;
   final Future<void> Function(int x, int y)? onTap;
   final Future<void> Function(int x1, int y1, int x2, int y2)? onDrag;
-  final String? title;
+  final String captureHint;
+  final List<XlViewAction> actions;
 
   @override
   State<XlRemoteView> createState() => _XlRemoteViewState();
@@ -50,8 +77,14 @@ class _XlRemoteViewState extends State<XlRemoteView> {
   Offset? _lastTouchMarker;
   bool _sending = false;
   bool _framesPausedForTouch = false;
+  bool _decoding = false;
   bool _touchEnabled = true;
+  bool _showHardware = false;
   bool _immersive = false;
+  bool _fullScreen = false;
+
+  /// Always showing; it draws something only in full screen.
+  final OverlayPortalController _overlay = OverlayPortalController()..show();
   bool _loggedFirstFrame = false;
   bool _savingCapture = false;
   final MpcScreenRecorder _recorder = MpcScreenRecorder();
@@ -93,23 +126,35 @@ class _XlRemoteViewState extends State<XlRemoteView> {
       },
     );
     final capture = _capture!;
+    _decoding = false;
     capture.onData((frame) {
-      capture.pause();
+      _decoding = true;
+      _syncCapturePause();
       unawaited(
         _show(frame, generation).whenComplete(() {
-          if (!_framesPausedForTouch && identical(_capture, capture)) {
-            capture.resume();
-          }
+          if (!identical(_capture, capture)) return;
+          _decoding = false;
+          _syncCapturePause();
         }),
       );
     });
+  }
+
+  /// Frames wait while one is decoding and while the screen is touched. Both share one pause of
+  /// the subscription: pauses are counted, so two of them would need two resumes.
+  void _syncCapturePause() {
+    final capture = _capture;
+    if (capture == null) return;
+    final wanted = _decoding || _framesPausedForTouch;
+    if (wanted == capture.isPaused) return;
+    wanted ? capture.pause() : capture.resume();
   }
 
   void _pauseFramesForInteraction() {
     _resumeFramesTimer?.cancel();
     if (_framesPausedForTouch) return;
     _framesPausedForTouch = true;
-    _capture?.pause();
+    _syncCapturePause();
     _frameExpiry?.cancel();
   }
 
@@ -118,7 +163,7 @@ class _XlRemoteViewState extends State<XlRemoteView> {
     _resumeFramesTimer = Timer(const Duration(milliseconds: 180), () {
       if (!mounted || _press != null || _sending) return;
       _framesPausedForTouch = false;
-      _capture?.resume();
+      _syncCapturePause();
     });
   }
 
@@ -172,7 +217,7 @@ class _XlRemoteViewState extends State<XlRemoteView> {
     try {
       _frameExpiry?.cancel();
       _frameExpiry = Timer(const Duration(seconds: 3), () {
-        if (mounted && generation == _generation) _lost('The XL stopped sending frames.');
+        if (mounted && generation == _generation) _lost('The MPC stopped sending frames.');
       });
 
       final sig = _pixelSignature(frame.pixels);
@@ -191,17 +236,28 @@ class _XlRemoteViewState extends State<XlRemoteView> {
       previous?.dispose();
       if (_recorder.isRecording) {
         unawaited(
-          frame.png().then((png) {
-            if (_recorder.isRecording) return _recorder.addFrame(png);
-            return Future<void>.value();
-          }).catchError((Object _) {}),
+          frame
+              .png()
+              .then((png) {
+                if (_recorder.isRecording) return _recorder.addFrame(png);
+                return Future<void>.value();
+              })
+              .catchError((Object _) {}),
         );
       }
       if (!_loggedFirstFrame) {
         _loggedFirstFrame = true;
-        StudioLog.info('remote', 'XlRemoteView first frame rendered', durationMs: watch.elapsedMilliseconds);
+        StudioLog.info(
+          'remote',
+          'XlRemoteView first frame rendered',
+          durationMs: watch.elapsedMilliseconds,
+        );
       } else if (watch.elapsedMilliseconds >= 250) {
-        StudioLog.warn('remote', 'XlRemoteView slow frame decode', durationMs: watch.elapsedMilliseconds);
+        StudioLog.warn(
+          'remote',
+          'XlRemoteView slow frame decode',
+          durationMs: watch.elapsedMilliseconds,
+        );
       }
     } catch (error) {
       if (mounted && generation == _generation) _lost(error);
@@ -408,275 +464,304 @@ class _XlRemoteViewState extends State<XlRemoteView> {
     }
   }
 
+  void _toggleFullScreen() => setState(() => _fullScreen = !_fullScreen);
+
+  /// Touch, screenshot, record and full screen, with their names.
+  List<Widget> _controls({required bool full, required bool autoFull}) {
+    final ready = _image != null && !_savingCapture;
+    final recording = _recorder.isRecording;
+    return [
+      OutlinedButton(
+        onPressed: () => setState(() => _touchEnabled = !_touchEnabled),
+        child: Text(_touchEnabled ? 'Touch: on' : 'Touch: off'),
+      ),
+      OutlinedButton(
+        onPressed: ready ? () => unawaited(_takeScreenshot()) : null,
+        child: const Text('Screenshot'),
+      ),
+      OutlinedButton(
+        onPressed: ready ? () => unawaited(_toggleRecording()) : null,
+        style: recording ? OutlinedButton.styleFrom(foregroundColor: context.studio.danger) : null,
+        child: Text(recording ? 'Stop ${_formatRecElapsed(_recorder.elapsed)}' : 'Record'),
+      ),
+      if (widget.hardware != null)
+        OutlinedButton(
+          onPressed: () => setState(() => _showHardware = !_showHardware),
+          child: Text(_showHardware ? 'Controls: on' : 'Controls: off'),
+        ),
+      // A phone held sideways is full screen until it is turned back.
+      if (!autoFull)
+        OutlinedButton(
+          onPressed: _toggleFullScreen,
+          child: Text(full ? 'Exit full screen' : 'Full screen'),
+        ),
+    ];
+  }
+
+  String get _statusText {
+    if (_touchError != null) return _touchError.toString();
+    if (!_touchEnabled) return 'View only. Turn touch on to control the MPC.';
+    if (widget.anchor != null) {
+      return _sending ? 'Sending Cutoff drag…' : 'Drag Cutoff up or down on the live screen.';
+    }
+    if (_sending) return 'Sending touch…';
+    return isDesktop ? 'Click is a tap, drag is a swipe.' : 'Tap and swipe as on the MPC.';
+  }
+
+  /// The picture in its frame; nothing of the app is drawn over it.
+  Widget _buildPicture(StudioTokens tokens) {
+    if (_image == null) {
+      return Center(
+        child: _captureError == null
+            ? const CircularProgressIndicator()
+            : SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Text(
+                        // A taken screen needs no advice about switching anything on.
+                        '$_captureError'.startsWith('Another viewer')
+                            ? '$_captureError'
+                            : '${widget.captureHint}\n$_captureError',
+                        textAlign: TextAlign.center,
+                        style: tokens.body,
+                      ),
+                    ),
+                    TextButton(onPressed: _start, child: const Text('Retry')),
+                  ],
+                ),
+              ),
+      );
+    }
+    return Center(
+      child: Container(
+        padding: const EdgeInsets.all(6),
+        decoration: BoxDecoration(
+          color: Colors.black,
+          borderRadius: BorderRadius.circular(tokens.radiusMd),
+        ),
+        child: AspectRatio(
+          aspectRatio: XlScreen.width / XlScreen.height,
+          child: LayoutBuilder(
+            builder: (context, bounds) {
+              final scale = bounds.maxWidth / XlScreen.width;
+              return Listener(
+                behavior: HitTestBehavior.opaque,
+                onPointerDown: (event) => _down(event, scale),
+                onPointerMove: (event) => _move(event, scale),
+                onPointerUp: (event) => unawaited(_up(event, scale)),
+                onPointerCancel: (event) {
+                  if (_press?.$1 == event.pointer) {
+                    setState(() {
+                      _press = null;
+                      _dragCurrent = null;
+                    });
+                    _scheduleResumeFrames();
+                  }
+                },
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    RawImage(image: _image, fit: BoxFit.contain),
+                    // Where the finger or the pointer is, while it touches.
+                    if (_dragCurrent case final current?)
+                      IgnorePointer(
+                        child: CustomPaint(
+                          painter: _TouchMarkerPainter(current, tokens.accent, origin: _press?.$2),
+                        ),
+                      )
+                    else if (_lastTouchMarker case final marker?)
+                      IgnorePointer(
+                        child: CustomPaint(painter: _TouchMarkerPainter(marker, tokens.accent)),
+                      ),
+                  ],
+                ),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildStatusLine(StudioTokens tokens, {required bool narrow}) => Container(
+    width: double.infinity,
+    padding: EdgeInsets.symmetric(horizontal: tokens.spaceLg, vertical: tokens.spaceXs),
+    decoration: BoxDecoration(
+      border: Border(top: BorderSide(color: tokens.borderSubtle)),
+    ),
+    child: Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: tokens.spaceMd,
+      children: [
+        Text(
+          _statusText,
+          style: tokens.caption.copyWith(color: _touchError == null ? null : tokens.danger),
+        ),
+        Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: tokens.spaceSm,
+          children: [
+            for (final action in widget.actions)
+              TextButton.icon(
+                onPressed: action.onPressed,
+                icon: Icon(action.icon, size: 15),
+                label: Text(action.label),
+              ),
+            if (!narrow)
+              Text(
+                '${widget.connection} · ${widget.endpoint} · ${XlScreen.width}×${XlScreen.height}',
+                style: tokens.mono.copyWith(color: tokens.textMuted),
+              ),
+          ],
+        ),
+      ],
+    ),
+  );
+
+  /// The picture, with the hardware controls beside it, or below it on a narrow window.
+  Widget _buildStage(StudioTokens tokens, {required bool narrow}) {
+    final picture = Padding(
+      padding: EdgeInsets.all(narrow ? tokens.spaceSm : tokens.spaceXl),
+      child: _buildPicture(tokens),
+    );
+    final hardware = widget.hardware;
+    if (hardware == null || !_showHardware) return picture;
+    return narrow
+        ? Column(
+            children: [
+              Expanded(flex: 2, child: picture),
+              Expanded(flex: 3, child: hardware),
+            ],
+          )
+        : Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(child: picture),
+              SizedBox(width: 320, child: hardware),
+            ],
+          );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final landscape = MediaQuery.orientationOf(context) == Orientation.landscape;
+    final tokens = context.studio;
+    final size = MediaQuery.sizeOf(context);
+    final autoFull =
+        !isDesktop &&
+        size.shortestSide < 600 &&
+        MediaQuery.orientationOf(context) == Orientation.landscape;
+    final full = autoFull || _fullScreen;
+    final narrow = size.width < 600;
     final canPop = Navigator.of(context).canPop();
-    final fullscreen = (landscape && _touchEnabled) || !canPop;
-    _syncSystemUi(landscape && _touchEnabled);
+    _syncSystemUi(full);
 
-    final screenContent = Center(
-      child: _image == null
-          ? (_captureError == null
-                ? const CircularProgressIndicator()
-                : Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.all(12),
-                        child: Text(
-                          'MPC capture unavailable. Check drmgrab and pgrab on the MPC.\n$_captureError',
-                          textAlign: TextAlign.center,
-                          style: fullscreen ? const TextStyle(color: Colors.white70) : null,
-                        ),
-                      ),
-                      TextButton(onPressed: _start, child: const Text('Retry')),
+    final state = _image != null
+        ? 'Live'
+        : _captureError != null
+        ? 'Unavailable'
+        : 'Connecting';
+    final name = widget.deviceName;
+    final controls = _controls(full: full, autoFull: autoFull);
+
+    final page = Scaffold(
+      backgroundColor: tokens.surface1,
+      body: SafeArea(
+        child: Column(
+          children: [
+            PageHeader(
+              title: 'Screen',
+              chip: name == null ? state : '$state · $name',
+              chipColor: _image != null
+                  ? tokens.success
+                  : (_captureError != null ? tokens.danger : null),
+              actions: [
+                if (canPop) const BackButton(),
+                if (!narrow) ...controls,
+                ...widget.headerActions,
+              ],
+            ),
+            Expanded(child: _buildStage(tokens, narrow: narrow)),
+            if (narrow && !isDesktop)
+              Padding(
+                padding: EdgeInsets.all(tokens.spaceSm),
+                child: Text('Turn the phone sideways for full screen', style: tokens.caption),
+              ),
+            _buildStatusLine(tokens, narrow: narrow),
+            if (narrow)
+              Padding(
+                padding: EdgeInsets.fromLTRB(tokens.spaceMd, 0, tokens.spaceMd, tokens.spaceSm),
+                child: Row(
+                  children: [
+                    // Full screen comes from turning the phone.
+                    for (final (index, button)
+                        in controls.take(controls.length - (isDesktop ? 0 : 1)).indexed) ...[
+                      if (index > 0) SizedBox(width: tokens.spaceSm),
+                      Expanded(child: button),
                     ],
-                  ))
-          : AspectRatio(
-              aspectRatio: XlScreen.width / XlScreen.height,
-              child: LayoutBuilder(
-                builder: (context, bounds) {
-                  final scale = bounds.maxWidth / XlScreen.width;
-                  return Listener(
-                    behavior: HitTestBehavior.opaque,
-                    onPointerDown: (event) => _down(event, scale),
-                    onPointerMove: (event) => _move(event, scale),
-                    onPointerUp: (event) => unawaited(_up(event, scale)),
-                    onPointerCancel: (event) {
-                      if (_press?.$1 == event.pointer) {
-                        setState(() {
-                          _press = null;
-                          _dragCurrent = null;
-                        });
-                        _scheduleResumeFrames();
-                      }
-                    },
-                    child: Stack(
-                      fit: StackFit.expand,
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+
+    return OverlayPortal(
+      controller: _overlay,
+      overlayLocation: OverlayChildLocation.rootOverlay,
+      overlayChildBuilder: (_) => full
+          ? CallbackShortcuts(
+              bindings: {
+                const SingleActivator(LogicalKeyboardKey.escape): () =>
+                    setState(() => _fullScreen = false),
+              },
+              child: Focus(
+                autofocus: true,
+                child: Material(
+                  color: Colors.black,
+                  child: SafeArea(
+                    child: Column(
                       children: [
-                        RawImage(image: _image, fit: BoxFit.contain),
-                        if (_dragCurrent case final current?)
-                          IgnorePointer(
-                            child: CustomPaint(
-                              painter: _TouchMarkerPainter(
-                                current,
-                                Theme.of(context).colorScheme.primary,
-                                origin: _press?.$2,
-                              ),
+                        Padding(
+                          padding: EdgeInsets.all(tokens.spaceXs),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (canPop) const BackButton(),
+                                for (final control in controls) ...[
+                                  SizedBox(width: tokens.spaceSm),
+                                  control,
+                                ],
+                                for (final action in widget.actions)
+                                  IconButton(
+                                    tooltip: action.label,
+                                    onPressed: action.onPressed,
+                                    icon: Icon(action.icon),
+                                  ),
+                              ],
                             ),
-                          )
-                        else if (_lastTouchMarker case final marker?)
-                          IgnorePointer(
-                            child: CustomPaint(
-                              painter: _TouchMarkerPainter(
-                                marker,
-                                Theme.of(context).colorScheme.primary,
-                              ),
-                            ),
+                          ),
+                        ),
+                        Expanded(child: _buildPicture(tokens)),
+                        if (_touchError != null)
+                          Text(
+                            _touchError.toString(),
+                            style: tokens.caption.copyWith(color: tokens.danger),
                           ),
                       ],
                     ),
-                  );
-                },
-              ),
-            ),
-    );
-
-    if (fullscreen) {
-      return Scaffold(
-        backgroundColor: Colors.black,
-        body: Stack(
-          fit: StackFit.expand,
-          children: [
-            Positioned.fill(child: screenContent),
-            Positioned(
-              top: 8,
-              left: 8,
-              child: SafeArea(
-                child: Material(
-                  color: Colors.black.withValues(alpha: 0.45),
-                  borderRadius: BorderRadius.circular(20),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (canPop)
-                        IconButton(
-                          tooltip: 'Back',
-                          color: Colors.white70,
-                          iconSize: 20,
-                          visualDensity: VisualDensity.compact,
-                          onPressed: () => Navigator.of(context).maybePop(),
-                          icon: const Icon(Icons.arrow_back),
-                        ),
-                      IconButton(
-                        tooltip: _touchEnabled ? 'Touch on (tap to disable)' : 'View only (tap to enable touch)',
-                        color: _touchEnabled ? Colors.white : Colors.white54,
-                        iconSize: 20,
-                        visualDensity: VisualDensity.compact,
-                        onPressed: () => setState(() => _touchEnabled = !_touchEnabled),
-                        icon: Icon(_touchEnabled ? Icons.touch_app : Icons.touch_app_outlined),
-                      ),
-                      IconButton(
-                        tooltip: 'Save screenshot (PNG)',
-                        color: Colors.white70,
-                        iconSize: 20,
-                        visualDensity: VisualDensity.compact,
-                        onPressed: _image == null || _savingCapture ? null : () => unawaited(_takeScreenshot()),
-                        icon: const Icon(Icons.camera_alt_outlined),
-                      ),
-                      IconButton(
-                        tooltip: _recorder.isRecording ? 'Stop recording' : 'Record screen video',
-                        color: _recorder.isRecording ? Colors.redAccent : Colors.white70,
-                        iconSize: 20,
-                        visualDensity: VisualDensity.compact,
-                        onPressed: _image == null || _savingCapture ? null : () => unawaited(_toggleRecording()),
-                        icon: Icon(_recorder.isRecording ? Icons.stop_circle : Icons.fiber_manual_record),
-                      ),
-                      if (_recorder.isRecording)
-                        Padding(
-                          padding: const EdgeInsets.only(right: 10),
-                          child: Text(
-                            'REC ${_formatRecElapsed(_recorder.elapsed)}',
-                            style: const TextStyle(
-                              color: Colors.redAccent,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            if (_touchError != null)
-              Positioned(
-                bottom: 8,
-                left: 16,
-                right: 16,
-                child: Center(
-                  child: Material(
-                    color: Colors.black.withValues(alpha: 0.72),
-                    borderRadius: BorderRadius.circular(12),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                      child: Text(
-                        _touchError.toString(),
-                        style: const TextStyle(color: Colors.white, fontSize: 12),
-                        textAlign: TextAlign.center,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-          ],
-        ),
-      );
-    }
-
-    return Scaffold(
-      appBar: AppBar(
-        toolbarHeight: 72,
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(
-                  _image == null ? Icons.monitor_outlined : Icons.sensors,
-                  size: 19,
-                  color: _image == null ? null : Theme.of(context).colorScheme.primary,
-                ),
-                const SizedBox(width: 8),
-                Flexible(
-                  child: Text(
-                    _image != null
-                        ? (widget.title ?? 'MPC XL · Live screen')
-                        : _captureError != null
-                        ? 'MPC · Screen unavailable'
-                        : 'MPC · Waiting for screen',
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                ),
-              ],
-            ),
-            Text(widget.endpoint, style: Theme.of(context).textTheme.bodySmall),
-          ],
-        ),
-        actions: [
-          if (_recorder.isRecording)
-            Center(
-              child: Container(
-                margin: const EdgeInsets.only(right: 6),
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: Colors.redAccent.withValues(alpha: 0.16),
-                  borderRadius: BorderRadius.circular(999),
-                  border: Border.all(color: Colors.redAccent.withValues(alpha: 0.5)),
-                ),
-                child: Text(
-                  'REC ${_formatRecElapsed(_recorder.elapsed)}',
-                  style: const TextStyle(
-                    color: Colors.redAccent,
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w700,
                   ),
                 ),
               ),
             )
-          else if (_savingCapture)
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 10),
-              child: SizedBox(
-                width: 16,
-                height: 16,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              ),
-            ),
-          IconButton(
-            tooltip: 'Save screenshot (PNG)',
-            onPressed: _image == null || _savingCapture ? null : () => unawaited(_takeScreenshot()),
-            icon: const Icon(Icons.camera_alt_outlined),
-          ),
-          IconButton(
-            tooltip: _recorder.isRecording ? 'Stop recording' : 'Record screen video',
-            onPressed: _image == null || _savingCapture ? null : () => unawaited(_toggleRecording()),
-            icon: Icon(
-              _recorder.isRecording ? Icons.stop_circle : Icons.fiber_manual_record,
-              color: _recorder.isRecording ? Colors.redAccent : null,
-            ),
-          ),
-          IconButton(
-            tooltip: _touchEnabled ? 'Touch control enabled' : 'View only (touch disabled)',
-            onPressed: () => setState(() => _touchEnabled = !_touchEnabled),
-            icon: Icon(_touchEnabled ? Icons.touch_app : Icons.touch_app_outlined),
-          ),
-        ],
-      ),
-      body: SafeArea(
-        child: Column(
-          children: [
-            Expanded(child: screenContent),
-            Padding(
-              padding: const EdgeInsets.all(12),
-              child: Text(
-                _touchError?.toString() ??
-                    (!_touchEnabled
-                        ? 'View only — tap the touch icon to enable control.'
-                        : widget.anchor != null
-                        ? (_sending
-                              ? 'Sending Cutoff drag…'
-                              : 'Drag Cutoff up or down on the live screen.')
-                        : (_sending
-                              ? 'Sending touch…'
-                              : 'Tap or drag anywhere on the live screen.')),
-                textAlign: TextAlign.center,
-              ),
-            ),
-          ],
-        ),
-      ),
+          : const SizedBox.shrink(),
+      child: full ? const SizedBox.expand() : page,
     );
   }
 }

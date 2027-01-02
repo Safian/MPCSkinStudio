@@ -9,7 +9,7 @@ import 'package:tuiskindeck/mpc/saved_mpcs.dart';
 import 'package:tuiskindeck/widgets/studio_settings_dialog.dart';
 
 void main() {
-  testWidgets('StudioSettings manages General, AI Agent, MPC, and GitHub connections', (
+  testWidgets('StudioSettings manages General, Assistant, MPC, and GitHub connections', (
     tester,
   ) async {
     FlutterSecureStorage.setMockInitialValues({});
@@ -55,8 +55,8 @@ void main() {
     expect(find.text('Setup guide'), findsOneWidget);
     expect(find.text('Diagnostic log'), findsOneWidget);
 
-    // AI Agent tab
-    await tester.tap(find.text('AI Agent'));
+    // Assistant tab
+    await tester.tap(find.text('Assistant'));
     await tester.pumpAndSettle();
     expect(find.text('Configure AI providers & keys…'), findsOneWidget);
 

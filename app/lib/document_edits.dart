@@ -209,27 +209,81 @@ extension DocumentEdits on StudioDocument {
         selection: {'root/$target'},
         label: 'Reorder layer',
       );
-      _shiftLayerState(
-        (current) => current == index
-            ? target
-            : (current >= target && current < index ? current + 1 : current),
-      );
     });
   }
 
-  void _shiftLayerState(int Function(int) remap) {
+  /// Lock and hide state is kept by layer position, so it moves with the layers. A null from
+  /// [remap] means the layer is gone.
+  void _shiftLayerState(int? Function(int) remap) {
     for (final layers in [hiddenLayers, lockedLayers]) {
       final shifted = <String>{};
       for (final id in layers) {
         final parts = id.split('/');
         final index = parts.length > 1 && parts.first == 'root' ? int.tryParse(parts[1]) : null;
-        if (index != null) parts[1] = remap(index).toString();
+        if (index != null) {
+          final next = remap(index);
+          if (next == null) continue;
+          parts[1] = next.toString();
+        }
         shifted.add(parts.join('/'));
       }
       layers
         ..clear()
         ..addAll(shifted);
     }
+  }
+
+  int get _topLayerCount => {
+    for (final node in nodes)
+      if (node['topIndex'] is int) node['topIndex'],
+  }.length;
+
+  /// Applies the reordering that [edit] made to the layer state. Returns false when the edit
+  /// did not move any layer.
+  bool _followLayers(
+    Json edit, {
+    required int? inserted,
+    required int? insertedAt,
+    required int countBefore,
+  }) {
+    if (inserted != null) {
+      _shiftLayerState((i) => i >= inserted ? i + 1 : i);
+      return true;
+    }
+    if (insertedAt != null) {
+      final added = _topLayerCount - countBefore;
+      _shiftLayerState((i) => i >= insertedAt ? i + added : i);
+      return true;
+    }
+    final index = edit['index'];
+    switch (edit['op']) {
+      case 'removeInstance' when index is int:
+        _shiftLayerState((i) => i == index ? null : (i > index ? i - 1 : i));
+      case 'duplicateInstance' when index is int:
+        _shiftLayerState((i) => i > index ? i + 1 : i);
+      case 'detachInstance' when index is int:
+        final added = _topLayerCount - countBefore;
+        _shiftLayerState((i) => i == index ? null : (i > index ? i + added : i));
+      case 'reorderInstance' when index is int:
+        final target = edit['target'] as int;
+        _shiftLayerState((i) {
+          if (i == index) return target;
+          if (index > target) return i >= target && i < index ? i + 1 : i;
+          return i > index && i <= target ? i - 1 : i;
+        });
+      case 'groupToComponent':
+        // The group takes the place of the first control; the others close up.
+        final picked = (edit['indices'] as List).cast<int>().toSet();
+        final first = picked.reduce(min);
+        _shiftLayerState(
+          (i) => picked.contains(i)
+              ? null
+              : i - picked.where((p) => p < i).length + (first < i ? 1 : 0),
+        );
+      default:
+        return false;
+    }
+    return true;
   }
 
   Future<void> duplicate(Json template, Rect rect, String revision) async {
@@ -639,12 +693,26 @@ extension DocumentEdits on StudioDocument {
     if (count < 1 || rectangle == null || projection?['editablePage'] != true) return;
     const margin = 40.0, gap = 40.0, width = 1280.0, height = 628.0;
     final panel = (width - 2 * margin - (count - 1) * gap) / count;
-    for (var i = 0; i < count; i++) {
-      await insertCatalogue(
-        rectangle,
-        at: Offset(margin + i * (panel + gap), margin),
-        size: Size(panel, height - 2 * margin),
-      );
+    await _asOneStep('Screen layout', () async {
+      for (var i = 0; i < count; i++) {
+        await insertCatalogue(
+          rectangle,
+          at: Offset(margin + i * (panel + gap), margin),
+          size: Size(panel, height - 2 * margin),
+        );
+      }
+    });
+  }
+
+  /// Runs [edits] so that one undo takes all of them back, also when one of them fails.
+  Future<void> _asOneStep(String label, Future<void> Function() edits) async {
+    final from = _timeline.cursor;
+    _timeline.grouping = true;
+    try {
+      await edits();
+    } finally {
+      _timeline.grouping = false;
+      await _timeline.squash(from, label);
     }
   }
 
@@ -706,17 +774,20 @@ extension DocumentEdits on StudioDocument {
     };
     if (indices.isEmpty) return;
     final sortedDesc = indices.toList()..sort((a, b) => b.compareTo(a));
-    await _run(() async {
-      for (final idx in sortedDesc) {
-        await _applyNow(
-          [
-            {'op': 'removeInstance', 'index': idx},
-          ],
-          selection: {},
-          label: 'Remove',
-        );
-      }
-    }, label: 'Remove');
+    await _run(
+      () => _asOneStep('Remove', () async {
+        for (final idx in sortedDesc) {
+          await _applyNow(
+            [
+              {'op': 'removeInstance', 'index': idx},
+            ],
+            selection: {},
+            label: 'Remove',
+          );
+        }
+      }),
+      label: 'Remove',
+    );
   }
 
   Future<void> duplicateSelected() async {
@@ -737,7 +808,8 @@ extension DocumentEdits on StudioDocument {
         board is List && board.length == 4 && board.every((v) => v is num && v.isFinite);
     final boardW = hasBoard ? (board[2] as num).toDouble() : null;
     final boardH = hasBoard ? (board[3] as num).toDouble() : null;
-    await _run(() async {
+    await _run(
+      () => _asOneStep('Duplicate', () async {
       for (var i = sortedAsc.length - 1; i >= 0; i--) {
         final idx = sortedAsc[i];
         final rect = nodeRect(byIndex[idx]!);
@@ -757,7 +829,9 @@ extension DocumentEdits on StudioDocument {
           label: 'Duplicate',
         );
       }
-    }, label: 'Duplicate');
+      }),
+      label: 'Duplicate',
+    );
   }
 
   Future<void> batchEditLabels({int? fontSize, String? colour}) async {
@@ -851,7 +925,6 @@ extension DocumentEdits on StudioDocument {
       (n) => n['id'] == 'root/$toTopIndex' && n['editable'] == true,
     );
     if (!fromEditable || !toEditable) return;
-    final beforeRev = inspection?['revision'];
     await _run(() async {
       await _applyNow(
         [
@@ -860,15 +933,6 @@ extension DocumentEdits on StudioDocument {
         selection: {'root/$toTopIndex'},
         label: 'Reorder layer',
       );
-      if (inspection?['revision'] != beforeRev) {
-        _shiftLayerState((current) {
-          if (current == fromTopIndex) return toTopIndex;
-          if (fromTopIndex > toTopIndex) {
-            return current >= toTopIndex && current < fromTopIndex ? current + 1 : current;
-          }
-          return current > fromTopIndex && current <= toTopIndex ? current - 1 : current;
-        });
-      }
     });
   }
 
@@ -927,11 +991,22 @@ extension DocumentEdits on StudioDocument {
       throw const BridgeException('Snapshot revision mismatch.');
     }
     await _refreshSkinCatalogue(output);
+    final layersBefore = _layerState();
+    final countBefore = _topLayerCount;
     _commit(output, next);
-    if (inserted is int) _shiftLayerState((index) => index >= inserted ? index + 1 : index);
+    var moved = false;
+    for (final edit in edits) {
+      moved |= _followLayers(
+        edit,
+        inserted: inserted is int ? inserted : null,
+        insertedAt: result['layersInsertedAt'] as int?,
+        countBefore: countBefore,
+      );
+    }
     selectedIds.addAll(keepSelection.where((id) => nodes.any((n) => n['id'] == id)));
     selectedId = selectedIds.isEmpty ? null : selectedIds.last;
     _timeline.recordEdit(output, result['revision'] as String, label: label);
+    if (moved) _timeline.recordLayerMove(layersBefore, _layerState());
     notice = activeProject == null && _timeline.workspace == null
         ? 'Edited snapshot. Export to keep a permanent copy.'
         : null;

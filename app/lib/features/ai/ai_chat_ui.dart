@@ -356,7 +356,8 @@ extension _AiChatUi on _AiAssistantState {
     ],
     ('Guided design brief', designBrief),
     ('Budget / allowlist', configureBudget),
-    if (supportsAiConnection) ('AI settings', () => showAiSettings(context)),
+    if (supportsAiConnection)
+      ('AI settings', () => showStudioSettings(context, initialTab: SettingsTab.assistant)),
   ];
 
   void _acceptDictation(String words) {

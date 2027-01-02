@@ -5,11 +5,18 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/lossless_json.dart' show CoreError;
 import '../core/wav_processor.dart';
+import '../core/wav_summary.dart';
 import 'mpc_remote_models.dart';
 
 const bool remoteMpcSupported = false;
 
-Widget buildMpcRemoteControlPage(String endpoint) => const SizedBox.shrink();
+Widget buildMpcRemoteControlPage(
+  String endpoint, {
+  String? deviceName,
+  List<Widget> headerActions = const [],
+}) => const SizedBox.shrink();
+
+Future<void> showRemoteScreen(BuildContext context) async {}
 
 Future<void> disconnectMpcEndpoint(String endpoint) async {}
 
@@ -29,11 +36,14 @@ Future<({WavFormatInfo info, WavAnalysisResult analysis})?> analyzeMpcWav(
   MpcRemoteSample sample,
 ) async => null;
 
+Future<WavSummary?> readMpcSampleSummary(String endpoint, MpcRemoteSample sample) async => null;
+
 Future<BatchRunProgress> batchProcessSamples({
   required String endpoint,
   required List<MpcRemoteSample> samples,
   required List<SampleProcessOp> ops,
   required BatchCancelToken cancelToken,
+  bool keepOriginals = true,
   void Function(BatchRunProgress)? onProgress,
 }) async => throw UnsupportedError('MPC Remote requires desktop or mobile.');
 
@@ -76,7 +86,7 @@ Future<List<MpcFileEntry>> searchMpcDirectory(
 
 Future<MpcFileEntry?> statMpcEntry(String endpoint, String remotePath) async => null;
 
-Future<bool> checkMpcOpenFile(String endpoint, String remotePath) async => false;
+Future<Set<String>> checkMpcOpenFiles(String endpoint, List<String> paths) async => const {};
 
 Future<void> createMpcDirectory(String endpoint, String parentDir, String folderName) async =>
     throw UnsupportedError(_unsupported);
@@ -111,6 +121,7 @@ Future<int> uploadLocalPathsToMpc({
   required String endpoint,
   required String targetDir,
   required List<String> localPaths,
+  Future<void> Function(String source)? checkSource,
   MpcProgressCallback? onProgress,
   BatchCancelToken? cancelToken,
 }) async => throw UnsupportedError(_unsupported);
@@ -135,8 +146,10 @@ Future<int> downloadMpcEntriesToLocal({
   required String endpoint,
   required List<MpcFileEntry> entries,
   required String destinationDir,
+  Future<void> Function(String target)? checkTarget,
   MpcProgressCallback? onProgress,
   BatchCancelToken? cancelToken,
+  bool requireComplete = false,
 }) async => throw UnsupportedError(_unsupported);
 
 Future<int> downloadMpcEntriesForSharing({

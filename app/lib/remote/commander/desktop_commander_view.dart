@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
+import '../../app_name.dart';
 import '../../mpc/mpc_remote_models.dart';
 import '../../mpc/mpc_remote_stub.dart'
     if (dart.library.io) '../../mpc/mpc_remote_projects.dart'
@@ -17,6 +18,8 @@ import '../commander_widgets.dart';
 import '../local_fs.dart' as local_fs;
 import '../mpc_edit_sessions.dart' show isMpcAudioFile;
 import 'commander_controller.dart';
+import '../../widgets/app_menu.dart';
+import '../../widgets/page_header.dart';
 
 class DesktopCommanderView extends StatelessWidget {
   const DesktopCommanderView({
@@ -25,11 +28,18 @@ class DesktopCommanderView extends StatelessWidget {
     required this.focusNode,
     required this.embedded,
     required this.onShowSearchPopup,
+    this.active = true,
+    this.headerActions = const [],
   });
+
+  final List<Widget> headerActions;
 
   final CommanderController controller;
   final FocusNode focusNode;
   final bool embedded;
+
+  /// False while the view is kept alive in a hidden tab.
+  final bool active;
   final VoidCallback onShowSearchPopup;
 
   bool _isDual(BuildContext context) {
@@ -113,129 +123,233 @@ class DesktopCommanderView extends StatelessWidget {
 
     final scaffold = Scaffold(
       backgroundColor: colours.surfaceContainerLow,
-      appBar: AppBar(
-        automaticallyImplyLeading: !embedded,
-        centerTitle: false,
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text('File Commander', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-            Text(controller.deviceTitle ?? controller.endpoint, style: tokens.caption),
-          ],
-        ),
-        actions: [
-          if (remote_mpc.remoteMpcSupported && !dual) ...[
-            PopupMenuButton<String>(
-              tooltip: 'Upload',
-              enabled: controller.mpc.dir != null && !controller.transferring,
-              icon: const Icon(Icons.upload_file_outlined, size: 20),
-              onSelected: (v) => unawaited(controller.uploadWithPicker(folder: v == 'folder')),
-              itemBuilder: (_) => const [
-                PopupMenuItem(value: 'files', child: Text('Upload files…')),
-                PopupMenuItem(value: 'folder', child: Text('Upload folder…')),
-              ],
-            ),
-            IconButton(
-              tooltip: 'New folder',
-              onPressed: controller.mpc.dir == null || controller.transferring
-                  ? null
-                  : () => unawaited(controller.newFolder(controller.mpc)),
-              icon: const Icon(Icons.create_new_folder_outlined, size: 20),
-            ),
-          ],
-          IconButton(
-            tooltip: 'Refresh',
-            onPressed: controller.transferring
-                ? null
-                : () {
-                    unawaited(controller.refresh(controller.mpc));
-                    if (dual) unawaited(controller.refresh(controller.leftPane));
-                  },
-            icon: const Icon(Icons.refresh, size: 20),
-          ),
-          const SizedBox(width: 8),
-        ],
-      ),
       body: Focus(
         focusNode: focusNode,
         autofocus: true,
         onKeyEvent: (node, event) => _onKey(context, node, event),
         child: SafeArea(
-          child: !remote_mpc.remoteMpcSupported
-              ? Center(
-                  child: Padding(
-                    padding: EdgeInsets.all(tokens.spaceXl),
-                    child: Text(
-                      'The MPC File Commander requires the desktop or mobile app.',
-                      style: tokens.body,
-                    ),
-                  ),
-                )
-              : LayoutBuilder(
-                  builder: (context, bounds) {
-                    final hPad = bounds.maxWidth < 600 ? 10.0 : 24.0;
-                    return Padding(
-                      padding: EdgeInsets.fromLTRB(hPad, 8, hPad, 8),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          _buildCommanderMenuBar(tokens, dual),
-                          SizedBox(height: tokens.spaceXs),
-                          Expanded(
-                            child: dual
-                                ? Row(
-                                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                                    children: [
-                                      Expanded(
-                                        child: _buildPane(context, controller.leftPane, dual: true),
-                                      ),
-                                      _buildCentreButtons(tokens),
-                                      Expanded(
-                                        child: _buildPane(context, controller.mpc, dual: true),
-                                      ),
-                                    ],
-                                  )
-                                : _buildPane(context, controller.mpc, dual: false),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              PageHeader(
+                title: 'Files',
+                chip: controller.deviceTitle ?? controller.endpoint,
+                chipColor: tokens.success,
+                actions: [
+                  if (!embedded) const BackButton(),
+                  if (remote_mpc.remoteMpcSupported) ..._pageActions(tokens, dual),
+                  ...headerActions,
+                ],
+              ),
+              Expanded(
+                child: !remote_mpc.remoteMpcSupported
+                    ? Center(
+                        child: Padding(
+                          padding: EdgeInsets.all(tokens.spaceXl),
+                          child: Text(
+                            'The MPC File Commander requires the desktop or mobile app.',
+                            style: tokens.body,
                           ),
-                          SizedBox(height: tokens.spaceXs),
-                          EditSessionsBar(
-                            endpoint: controller.endpoint,
-                            onMessage: controller.say,
-                          ),
-                          if (controller.preview != null) ...[
-                            AudioPreviewBar(
-                              name: controller.preview!.name,
-                              fromMpc: controller.preview!.fromMpc,
-                              loading: controller.preview!.loading,
-                              state: controller.audio,
-                              onToggle: () => unawaited(controller.togglePreview()),
-                              onStop: () => unawaited(controller.stopPreview()),
-                              onSeek: (ms) => unawaited(controller.seekPreview(ms)),
+                        ),
+                      )
+                    : LayoutBuilder(
+                        builder: (context, bounds) {
+                          final hPad = bounds.maxWidth < 600 ? 10.0 : 16.0;
+                          return Padding(
+                            padding: EdgeInsets.fromLTRB(hPad, 8, hPad, 8),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                _buildCommanderMenuBar(tokens, dual),
+                                SizedBox(height: tokens.spaceSm),
+                                Expanded(
+                                  child: dual
+                                      ? Row(
+                                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                                          children: [
+                                            Expanded(
+                                              child: _buildPane(
+                                                context,
+                                                controller.leftPane,
+                                                dual: true,
+                                              ),
+                                            ),
+                                            SizedBox(width: tokens.spaceLg),
+                                            Expanded(
+                                              child: _buildPane(context, controller.mpc, dual: true),
+                                            ),
+                                          ],
+                                        )
+                                      : _buildPane(context, controller.mpc, dual: false),
+                                ),
+                                SizedBox(height: tokens.spaceXs),
+                                EditSessionsBar(
+                                  endpoint: controller.endpoint,
+                                  onMessage: controller.say,
+                                ),
+                                if (controller.preview != null) ...[
+                                  AudioPreviewBar(
+                                    name: controller.preview!.name,
+                                    fromMpc: controller.preview!.fromMpc,
+                                    loading: controller.preview!.loading,
+                                    state: controller.audio,
+                                    onToggle: () => unawaited(controller.togglePreview()),
+                                    onStop: () => unawaited(controller.stopPreview()),
+                                    onSeek: (ms) => unawaited(controller.seekPreview(ms)),
+                                  ),
+                                  SizedBox(height: tokens.spaceXs),
+                                ],
+                                if (controller.transferring)
+                                  TransferBar(
+                                    label: controller.transferLabel ?? 'Working',
+                                    progress: controller.progress,
+                                    onCancel: controller.cancelTransfer,
+                                  ),
+                              ],
                             ),
-                            SizedBox(height: tokens.spaceXs),
-                          ],
-                          if (controller.transferring) ...[
-                            TransferBar(
-                              label: controller.transferLabel ?? 'Working',
-                              progress: controller.progress,
-                              onCancel: controller.cancelTransfer,
-                            ),
-                            SizedBox(height: tokens.spaceXs),
-                          ],
-                          _buildFunctionBar(tokens, dual),
-                        ],
+                          );
+                        },
                       ),
-                    );
-                  },
-                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
 
     if (!isMacOs) return scaffold;
-    return PlatformMenuBar(
+    return ScreenMenus(
+      active: active,
       menus: _buildMacMenus(dual),
       child: scaffold,
+    );
+  }
+
+  /// The labelled actions of the page header. They work on the active pane.
+  List<Widget> _pageActions(StudioTokens tokens, bool dual) {
+    final pane = dual ? controller.activePane : controller.mpc;
+    final selected = pane.selectedEntries;
+    final idle = !controller.transferring;
+    final hasSel = selected.isNotEmpty && idle;
+    final download = !dual || (pane.isMpc && selected.isNotEmpty);
+    final canCopy = idle && (download ? selected.isNotEmpty : controller.local.selected.isNotEmpty);
+
+    return [
+      if (!dual)
+        PopupMenuButton<bool>(
+          tooltip: 'Upload',
+          enabled: controller.mpc.dir != null && idle,
+          onSelected: (folder) => unawaited(controller.uploadWithPicker(folder: folder)),
+          itemBuilder: (_) => const [
+            PopupMenuItem(value: false, child: Text('Upload files…')),
+            PopupMenuItem(value: true, child: Text('Upload folder…')),
+          ],
+          child: _menuLabel(tokens, 'Upload'),
+        ),
+      OutlinedButton(
+        onPressed: pane.dir != null && idle ? () => unawaited(controller.newFolder(pane)) : null,
+        child: const Text('New folder'),
+      ),
+      OutlinedButton(
+        onPressed: hasSel && selected.length == 1
+            ? () => unawaited(controller.renameEntry(pane, selected.first))
+            : null,
+        child: const Text('Rename'),
+      ),
+      OutlinedButton(
+        onPressed: hasSel ? () => unawaited(controller.deleteEntries(pane, selected)) : null,
+        child: const Text('Delete'),
+      ),
+      if (pane.isMpc && selected.any(isWavEntry))
+        OutlinedButton(
+          onPressed: idle ? () => unawaited(controller.processWavEntries(pane, selected)) : null,
+          child: const Text('Process WAV…'),
+        ),
+      _buildMoreActions(tokens, pane, selected, dual: dual),
+      FilledButton(
+        onPressed: !canCopy
+            ? null
+            : () => unawaited(
+                download
+                    ? controller.downloadSelected(only: selected, isDual: dual)
+                    : controller.uploadFromLocalPane(),
+              ),
+        child: Text(
+          !dual
+              ? 'Download'
+              : download
+              ? '← Copy to ${isMacOs ? 'this Mac' : 'this computer'}'
+              : 'Copy to MPC →',
+        ),
+      ),
+    ];
+  }
+
+  Widget _menuLabel(StudioTokens tokens, String label) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(label, style: tokens.bodyStrong),
+        Icon(Icons.arrow_drop_down, size: 18, color: tokens.textSecondary),
+      ],
+    ),
+  );
+
+  Widget _buildMoreActions(
+    StudioTokens tokens,
+    CommanderPane pane,
+    List<MpcFileEntry> selected, {
+    required bool dual,
+  }) {
+    final one = selected.length == 1 ? selected.first : null;
+    final file = one != null && !one.isDirectory ? one : null;
+    final audio = file != null && isMpcAudioFile(file.name);
+    return PopupMenuButton<VoidCallback>(
+      tooltip: 'More actions',
+      enabled: !controller.transferring,
+      onSelected: (action) => action(),
+      itemBuilder: (_) {
+        PopupMenuItem<VoidCallback> item(String label, VoidCallback? action) =>
+            PopupMenuItem(value: action, enabled: action != null, child: Text(label));
+        return [
+          item(
+            'Play / Preview (F3)',
+            audio ? () => unawaited(controller.previewEntry(file, fromMpc: pane.isMpc)) : null,
+          ),
+          item(
+            'Edit (F4)',
+            pane.isMpc && file != null ? () => unawaited(controller.editEntry(file)) : null,
+          ),
+          item(
+            'Open With…',
+            pane.isMpc && file != null ? () => unawaited(controller.openWith(file)) : null,
+          ),
+          item(
+            'Separate Stems…',
+            audio ? () => unawaited(controller.separateStemsEntry(pane, file)) : null,
+          ),
+          if (pane.isMpc) ...[
+            item(
+              'Copy to…',
+              selected.isEmpty
+                  ? null
+                  : () => unawaited(
+                      controller.moveOrCopyWithPicker(pane, selected, move: false),
+                    ),
+            ),
+            item(
+              'Move to…',
+              selected.isEmpty
+                  ? null
+                  : () => unawaited(controller.moveOrCopyWithPicker(pane, selected, move: true)),
+            ),
+            item('Upload files…', () => unawaited(controller.uploadWithPicker(folder: false))),
+            item('Upload folder…', () => unawaited(controller.uploadWithPicker(folder: true))),
+          ],
+        ];
+      },
+      child: _menuLabel(tokens, 'More'),
     );
   }
 
@@ -250,7 +364,7 @@ class DesktopCommanderView extends StatelessWidget {
 
     return [
       PlatformMenu(
-        label: 'TUISkinDeck',
+        label: appName,
         menus: [
           if (PlatformProvidedMenuItem.hasMenu(PlatformProvidedMenuItemType.about))
             const PlatformProvidedMenuItem(type: PlatformProvidedMenuItemType.about),
@@ -475,32 +589,6 @@ class DesktopCommanderView extends StatelessWidget {
     ];
   }
 
-  Widget _buildCentreButtons(StudioTokens tokens) {
-    return Padding(
-      padding: EdgeInsets.symmetric(horizontal: tokens.spaceSm),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          IconButton.filledTonal(
-            tooltip: 'Upload selected to the MPC (F5)',
-            onPressed: controller.transferring
-                ? null
-                : () => unawaited(controller.uploadFromLocalPane()),
-            icon: const Icon(Icons.arrow_forward, size: 22),
-          ),
-          SizedBox(height: tokens.spaceSm),
-          IconButton.filledTonal(
-            tooltip: 'Download selected to this computer (F5)',
-            onPressed: controller.transferring
-                ? null
-                : () => unawaited(controller.downloadSelected(isDual: true)),
-            icon: const Icon(Icons.arrow_back, size: 22),
-          ),
-        ],
-      ),
-    );
-  }
-
   Widget _buildPane(BuildContext context, CommanderPane pane, {required bool dual}) {
     final tokens = context.studio;
     final active = dual && pane == controller.activePane;
@@ -520,24 +608,27 @@ class DesktopCommanderView extends StatelessWidget {
               controller.setMpcActive(pane == controller.mpc);
             }
           },
-          child: Container(
-            decoration: BoxDecoration(
-              color: hovering ? tokens.accent.withValues(alpha: 0.06) : tokens.surface1,
-              borderRadius: BorderRadius.circular(tokens.radiusMd),
-              border: Border.all(
-                color: hovering ? tokens.success : tokens.borderSubtle,
+          child: Material(
+            color: tokens.surface2,
+            clipBehavior: Clip.antiAlias,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(tokens.radiusLg),
+              side: BorderSide(
+                color: hovering
+                    ? tokens.success
+                    : (active ? tokens.borderStrong : tokens.borderSubtle),
                 width: hovering ? 1.6 : 1,
               ),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _buildPaneHeader(pane, tokens, active: active),
-                _buildNavRow(pane, tokens, dual: dual),
-                if (pane.selected.isNotEmpty) _buildSelectionBar(pane, tokens, dual),
+                _buildPaneHeader(pane, tokens),
+                _buildPaneSources(pane, tokens),
+                _buildNavRow(pane, tokens),
                 Divider(height: 1, color: tokens.borderSubtle),
                 Expanded(child: _buildEntries(context, pane, tokens, dual: dual)),
-                _buildPaneStatusBar(pane, tokens),
+                _buildPaneStatusBar(pane, tokens, dual: dual),
               ],
             ),
           ),
@@ -546,7 +637,7 @@ class DesktopCommanderView extends StatelessWidget {
     );
   }
 
-  Widget _buildPaneStatusBar(CommanderPane pane, StudioTokens tokens) {
+  Widget _buildPaneStatusBar(CommanderPane pane, StudioTokens tokens, {required bool dual}) {
     if (pane.dir == null || pane.loading) return const SizedBox.shrink();
     final visible = controller.visible(pane);
     final dirs = visible.where((e) => e.isDirectory).length;
@@ -557,153 +648,177 @@ class DesktopCommanderView extends StatelessWidget {
 
     final summary = sel.isNotEmpty
         ? '${sel.length} selected (${formatBytes(selBytes)})'
+              '${dual ? ' · drag them to the ${pane.isMpc ? 'left' : 'right'} side' : ''}'
         : '$dirs folder${dirs == 1 ? '' : 's'} · $files file${files == 1 ? '' : 's'}'
-              '${files > 0 ? ' (${formatBytes(totalBytes)})' : ''}';
+              '${files > 0 ? ' (${formatBytes(totalBytes)})' : ''}'
+              ' · right-click for all actions';
 
-    return Container(
-      padding: EdgeInsets.symmetric(horizontal: tokens.spaceMd, vertical: 5),
-      decoration: BoxDecoration(
-        color: tokens.surface2.withValues(alpha: 0.45),
-        border: Border(top: BorderSide(color: tokens.borderSubtle)),
-        borderRadius: BorderRadius.vertical(bottom: Radius.circular(tokens.radiusMd)),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              summary,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: tokens.caption.copyWith(
-                fontFeatures: const [FontFeature.tabularFigures()],
-                color: sel.isNotEmpty ? tokens.accent : tokens.textSecondary,
-                fontWeight: sel.isNotEmpty ? FontWeight.w600 : FontWeight.w400,
-              ),
-            ),
-          ),
-          if (!controller.showHidden && pane.entries.length > visible.length && pane.query.isEmpty)
-            Text(
-              '${pane.entries.length - visible.length} hidden',
-              style: tokens.caption.copyWith(color: tokens.textMuted),
-            ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildPaneHeader(CommanderPane pane, StudioTokens tokens, {bool active = false}) {
-    final mpcName = controller.deviceTitle ?? 'MPC';
-    final paneLabel = pane.isMpc ? mpcName : 'This computer';
     return Padding(
-      padding: EdgeInsets.fromLTRB(tokens.spaceSm, 4, tokens.spaceSm, 0),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
+      padding: EdgeInsets.fromLTRB(tokens.spaceMd, 4, tokens.spaceSm, 4),
+      child: SizedBox(
+        height: 28,
         child: Row(
           children: [
-            if (active)
-              Container(
-                width: 6,
-                height: 6,
-                margin: const EdgeInsets.only(right: 5),
-                decoration: BoxDecoration(color: tokens.accent, shape: BoxShape.circle),
-              ),
-            Icon(
-              pane.isMpc ? Icons.storage_outlined : Icons.computer_outlined,
-              size: 16,
-              color: active ? tokens.accent : tokens.textSecondary,
-            ),
-            const SizedBox(width: 5),
-            Text(
-              paneLabel,
-              style: tokens.bodyStrong.copyWith(
-                fontSize: 12.5,
-                color: active ? tokens.accent : tokens.textPrimary,
+            Expanded(
+              child: Text(
+                summary,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: tokens.caption.copyWith(
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
               ),
             ),
-            SizedBox(width: tokens.spaceXs),
-            if (pane.isMpc) ...[
-              if (controller.loadingDrives)
-                const SizedBox(
-                  width: 14,
-                  height: 14,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              else if (controller.drives.isEmpty)
-                Text('No mounted drives found', style: tokens.caption)
-              else
-                for (final drive in controller.drives) ...[
-                  ChoiceChip(
-                    visualDensity: const VisualDensity(horizontal: -2, vertical: -3),
-                    label: Text(controller.driveText(drive), style: tokens.caption),
-                    selected: pane.root == drive.path,
-                    onSelected: controller.transferring
-                        ? null
-                        : (_) => unawaited(controller.openDir(pane, drive.path, root: drive.path)),
-                  ),
-                  const SizedBox(width: 4),
-                ],
-              if (controller.mode != MpcTransportMode.unknown)
-                Tooltip(
-                  message: controller.mode == MpcTransportMode.sftp
-                      ? 'Files move over SFTP.'
-                      : 'This MPC has no SFTP service, so files move over the SSH shell instead. '
-                            'Everything still works.',
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                    decoration: BoxDecoration(
-                      color: (controller.mode == MpcTransportMode.sftp
-                              ? tokens.success
-                              : tokens.warning)
-                          .withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(tokens.radiusPill),
-                    ),
-                    child: Text(
-                      controller.mode == MpcTransportMode.sftp ? 'SFTP' : 'SSH',
-                      style: tokens.caption,
-                    ),
-                  ),
-                ),
-            ] else ...[
-              for (final folder in controller.quickFolders) ...[
-                ActionChip(
-                  visualDensity: const VisualDensity(horizontal: -2, vertical: -3),
-                  label: Text(folder.label, style: tokens.caption),
-                  onPressed: controller.transferring
-                      ? null
-                      : () => unawaited(controller.openDir(controller.local, folder.path, root: '/')),
-                ),
-                const SizedBox(width: 4),
-              ],
-              TextButton.icon(
-                onPressed: controller.transferring
-                    ? null
-                    : () => unawaited(controller.chooseLocalFolder()),
-                icon: const Icon(Icons.folder_open, size: 15),
-                label: const Text('Choose folder…'),
+            if (!controller.showHidden && pane.entries.length > visible.length && pane.query.isEmpty)
+              Text(
+                '${pane.entries.length - visible.length} hidden',
+                style: tokens.caption.copyWith(color: tokens.textMuted),
               ),
-            ],
+            if (sel.isNotEmpty)
+              TextButton(
+                onPressed: () => controller.clearSelection(pane),
+                child: const Text('Clear'),
+              ),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildNavRow(CommanderPane pane, StudioTokens tokens, {required bool dual}) {
+  /// The pane's name and the way up; entries can be dropped on the arrow to
+  /// move them into the parent folder.
+  Widget _buildPaneHeader(CommanderPane pane, StudioTokens tokens) {
+    final label = pane.isMpc
+        ? (controller.deviceTitle ?? 'MPC')
+        : (isMacOs ? 'This Mac' : 'This computer');
+    final canUp = controller.canGoUp(pane) && !controller.transferring;
+    final dir = pane.dir;
+    final parent = !canUp || dir == null
+        ? null
+        : (pane.isMpc ? p.posix.dirname(dir) : p.dirname(dir));
     return Padding(
-      padding: EdgeInsets.fromLTRB(tokens.spaceXs, 0, tokens.spaceXs, 2),
+      padding: EdgeInsets.fromLTRB(14, tokens.spaceSm, tokens.spaceSm, 0),
+      child: Row(
+        children: [
+          // The title takes the free width, which keeps the "up" button at the right edge.
+          Expanded(
+            child: Row(
+              children: [
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: tokens.title,
+                  ),
+                ),
+                if (pane.isMpc && controller.mode != MpcTransportMode.unknown) ...[
+                  SizedBox(width: tokens.spaceSm),
+                  Tooltip(
+                    message: controller.mode == MpcTransportMode.sftp
+                        ? 'Files move over SFTP.'
+                        : 'This MPC has no SFTP service, so files move over the SSH shell instead. '
+                              'Everything still works.',
+                    child: StatusChip(
+                      label: controller.mode == MpcTransportMode.sftp ? 'SFTP' : 'SSH',
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          DragTarget<DragPayload>(
+            onWillAcceptWithDetails: (_) => parent != null,
+            onAcceptWithDetails: (details) =>
+                unawaited(controller.handleDrop(details.data, pane, parent!)),
+            builder: (_, candidates, _) => IconButton.outlined(
+              tooltip: 'Up one folder (Backspace)',
+              style: IconButton.styleFrom(
+                backgroundColor: candidates.isEmpty ? null : tokens.accentSoft,
+                side: BorderSide(color: tokens.borderSubtle),
+              ),
+              visualDensity: VisualDensity.compact,
+              onPressed: canUp ? () => controller.goUp(pane) : null,
+              icon: const Icon(Icons.arrow_upward, size: 16),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// The MPC's drives, or this computer's quick folders.
+  Widget _buildPaneSources(CommanderPane pane, StudioTokens tokens) {
+    return Padding(
+      padding: EdgeInsets.symmetric(horizontal: tokens.spaceSm),
+      child: Row(
+        children: [
+          Expanded(child: _buildSourceChips(pane, tokens)),
+          // Outside the scrolling chips, so it is never cut off in a narrow pane.
+          if (!pane.isMpc)
+            IconButton(
+              tooltip: 'Choose folder…',
+              visualDensity: VisualDensity.compact,
+              onPressed: controller.transferring
+                  ? null
+                  : () => unawaited(controller.chooseLocalFolder()),
+              icon: const Icon(Icons.folder_open, size: 16),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSourceChips(CommanderPane pane, StudioTokens tokens) {
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          if (pane.isMpc) ...[
+            if (controller.loadingDrives)
+              const SizedBox(
+                width: 14,
+                height: 14,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            else if (controller.drives.isEmpty)
+              Text('No mounted drives found', style: tokens.caption)
+            else
+              for (final drive in controller.drives) ...[
+                ChoiceChip(
+                  visualDensity: const VisualDensity(horizontal: -2, vertical: -3),
+                  label: Text(controller.driveText(drive), style: tokens.caption),
+                  selected: pane.root == drive.path,
+                  onSelected: controller.transferring
+                      ? null
+                      : (_) => unawaited(controller.openDir(pane, drive.path, root: drive.path)),
+                ),
+                const SizedBox(width: 4),
+              ],
+          ] else ...[
+            for (final folder in controller.quickFolders) ...[
+              ActionChip(
+                visualDensity: const VisualDensity(horizontal: -2, vertical: -3),
+                label: Text(folder.label, style: tokens.caption),
+                onPressed: controller.transferring
+                    ? null
+                    : () => unawaited(controller.openDir(controller.local, folder.path, root: '/')),
+              ),
+              const SizedBox(width: 4),
+            ],
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildNavRow(CommanderPane pane, StudioTokens tokens) {
+    return Padding(
+      padding: EdgeInsets.symmetric(horizontal: tokens.spaceSm, vertical: 2),
       child: SizedBox(
         height: 30,
         child: Row(
           children: [
-            IconButton(
-              tooltip: 'Up one folder (Backspace)',
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-              onPressed: controller.canGoUp(pane) && !controller.transferring
-                  ? () => controller.goUp(pane)
-                  : null,
-              icon: const Icon(Icons.arrow_upward, size: 16),
-            ),
             Expanded(child: _buildBreadcrumbs(pane, tokens)),
             if (pane.activeSearchLabel != null)
               Padding(
@@ -716,16 +831,6 @@ class DesktopCommanderView extends StatelessWidget {
                       ? null
                       : () => unawaited(controller.openDir(pane, pane.dir!)),
                 ),
-              ),
-            if (dual)
-              IconButton(
-                tooltip: 'New folder (F7)',
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-                onPressed: pane.dir == null || controller.transferring
-                    ? null
-                    : () => unawaited(controller.newFolder(pane)),
-                icon: const Icon(Icons.create_new_folder_outlined, size: 16),
               ),
           ],
         ),
@@ -762,7 +867,9 @@ class DesktopCommanderView extends StatelessWidget {
       child: Row(
         children: [
           for (var i = 0; i < crumbs.length; i++) ...[
-            if (i > 0) Icon(Icons.chevron_right, size: 16, color: tokens.textMuted),
+            // The root crumb of this computer is a slash itself.
+            if (i > 0 && crumbs[i - 1].label != '/')
+              Text('/', style: tokens.mono.copyWith(color: tokens.textMuted)),
             TextButton(
               style: TextButton.styleFrom(
                 minimumSize: const Size(0, 28),
@@ -773,87 +880,12 @@ class DesktopCommanderView extends StatelessWidget {
                   : () => unawaited(controller.openDir(pane, crumbs[i].path)),
               child: Text(
                 crumbs[i].label,
-                style: i == crumbs.length - 1 ? tokens.bodyStrong : tokens.body,
+                style: tokens.mono.copyWith(
+                  color: i == crumbs.length - 1 ? tokens.textPrimary : tokens.textSecondary,
+                ),
               ),
             ),
           ],
-        ],
-      ),
-    );
-  }
-
-  Widget _buildSelectionBar(CommanderPane pane, StudioTokens tokens, bool dual) {
-    final count = pane.selected.length;
-    final selected = pane.selectedEntries;
-    return Container(
-      padding: EdgeInsets.symmetric(horizontal: tokens.spaceMd, vertical: tokens.spaceXs),
-      color: tokens.accent.withValues(alpha: 0.08),
-      child: Wrap(
-        spacing: tokens.spaceSm,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          Text('$count selected', style: tokens.bodyStrong),
-          if (pane.isMpc) ...[
-            if (selected.any(isWavEntry))
-              FilledButton.tonalIcon(
-                onPressed: controller.transferring
-                    ? null
-                    : () => unawaited(controller.processWavEntries(pane, selected)),
-                icon: const Icon(Icons.tune, size: 16),
-                label: const Text('Process WAV (Normalize / BPM / Key)…'),
-              ),
-            FilledButton.icon(
-              onPressed: controller.transferring
-                  ? null
-                  : () => unawaited(controller.downloadSelected(isDual: dual)),
-              icon: const Icon(Icons.download_outlined, size: 16),
-              label: const Text('Download'),
-            ),
-          ] else
-            FilledButton.icon(
-              onPressed: controller.transferring
-                  ? null
-                  : () => unawaited(controller.uploadFromLocalPane()),
-              icon: const Icon(Icons.upload_outlined, size: 16),
-              label: const Text('Upload'),
-            ),
-          PopupMenuButton<String>(
-            tooltip: 'More actions',
-            enabled: !controller.transferring,
-            onSelected: (v) {
-              switch (v) {
-                case 'copy':
-                  unawaited(controller.moveOrCopyWithPicker(pane, selected, move: false));
-                case 'move':
-                  unawaited(controller.moveOrCopyWithPicker(pane, selected, move: true));
-                case 'rename':
-                  unawaited(controller.renameEntry(pane, selected.first));
-                case 'delete':
-                  unawaited(controller.deleteEntries(pane, selected));
-              }
-            },
-            itemBuilder: (_) => [
-              if (pane.isMpc) const PopupMenuItem(value: 'copy', child: Text('Copy to…')),
-              if (pane.isMpc) const PopupMenuItem(value: 'move', child: Text('Move to…')),
-              if (selected.length == 1)
-                const PopupMenuItem(value: 'rename', child: Text('Rename (F6)')),
-              PopupMenuItem(
-                value: 'delete',
-                child: Text('Delete (F8)', style: TextStyle(color: tokens.danger)),
-              ),
-            ],
-            child: const Padding(
-              padding: EdgeInsets.all(6),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [Text('More'), Icon(Icons.arrow_drop_down)],
-              ),
-            ),
-          ),
-          TextButton(
-            onPressed: () => controller.clearSelection(pane),
-            child: const Text('Clear'),
-          ),
         ],
       ),
     );
@@ -898,8 +930,7 @@ class DesktopCommanderView extends StatelessWidget {
       );
     }
     final visible = controller.visible(pane);
-    final showParentRow = controller.canGoUp(pane) && pane.activeSearchLabel == null;
-    if (visible.isEmpty && !showParentRow) {
+    if (visible.isEmpty) {
       return Center(
         child: Text(
           pane.entries.isEmpty ? 'This folder is empty.' : 'No matching items.',
@@ -911,28 +942,20 @@ class DesktopCommanderView extends StatelessWidget {
       return _buildCommanderTable(context, pane, visible, tokens, dual: dual);
     }
     return ListView.separated(
-      itemCount: visible.length + (showParentRow ? 1 : 0),
+      itemCount: visible.length,
       separatorBuilder: (_, _) => Divider(height: 1, color: tokens.borderSubtle),
-      itemBuilder: (_, rawIndex) {
-        if (showParentRow && rawIndex == 0) {
-          return ListTile(
-            dense: true,
-            leading: Icon(Icons.drive_folder_upload_outlined, size: 21, color: tokens.accent),
-            title: Text('..', style: tokens.bodyStrong),
-            onTap: controller.transferring ? null : () => controller.goUp(pane),
-          );
-        }
-        final i = showParentRow ? rawIndex - 1 : rawIndex;
+      itemBuilder: (_, i) {
         final entry = visible[i];
         final checked = pane.selected.contains(entry.remotePath);
         final audio = !entry.isDirectory && isMpcAudioFile(entry.name);
         final previewing = controller.preview != null &&
             controller.preview!.sourcePath == entry.remotePath &&
             controller.preview!.fromMpc == pane.isMpc;
-        return ListTile(
+        return _draggableRow(pane, entry, tokens, ListTile(
           dense: true,
           selected: checked,
-          selectedTileColor: tokens.accent.withValues(alpha: 0.08),
+          selectedTileColor: tokens.accentSoft,
+          selectedColor: tokens.textPrimary,
           leading: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -943,7 +966,7 @@ class DesktopCommanderView extends StatelessWidget {
                     ? null
                     : (v) => controller.toggleSelection(pane, visible, i, v ?? false),
               ),
-              _draggableIcon(pane, entry, tokens, size: 21),
+              _entryIcon(entry, tokens, size: 21),
             ],
           ),
           title: Text(
@@ -988,7 +1011,7 @@ class DesktopCommanderView extends StatelessWidget {
           onLongPress: controller.transferring
               ? null
               : () => unawaited(controller.renameEntry(pane, entry)),
-        );
+        ));
       },
     );
   }
@@ -1408,24 +1431,38 @@ class DesktopCommanderView extends StatelessWidget {
               icon: const Icon(Icons.tune, size: 16),
               onPressed: controller.transferring ? null : onShowSearchPopup,
             ),
+            IconButton(
+              tooltip: 'Refresh',
+              visualDensity: VisualDensity.compact,
+              onPressed: controller.transferring
+                  ? null
+                  : () {
+                      unawaited(controller.refresh(controller.mpc));
+                      if (dual) unawaited(controller.refresh(controller.leftPane));
+                    },
+              icon: const Icon(Icons.refresh, size: 18),
+            ),
           ],
         ),
       ),
     );
   }
 
-  Widget _draggableIcon(
+  Widget _entryIcon(MpcFileEntry entry, StudioTokens tokens, {double size = 18}) => Icon(
+    entry.isDirectory ? Icons.folder : commanderFileIcon(entry.name),
+    color: entry.isDirectory ? tokens.accent : tokens.textSecondary,
+    size: size,
+  );
+
+  /// A row that can be dragged to the other pane, with the whole selection when
+  /// it is part of it.
+  Widget _draggableRow(
     CommanderPane pane,
     MpcFileEntry entry,
-    StudioTokens tokens, {
-    double size = 18,
-  }) {
-    final icon = Icon(
-      entry.isDirectory ? Icons.folder : commanderFileIcon(entry.name),
-      color: entry.isDirectory ? tokens.accent : tokens.textSecondary,
-      size: size,
-    );
-    if (controller.transferring) return icon;
+    StudioTokens tokens,
+    Widget child,
+  ) {
+    if (controller.transferring) return child;
     final items = pane.selected.contains(entry.remotePath) ? pane.selectedEntries : [entry];
     final label = items.length == 1 ? items.first.name : '${items.length} items';
     return Draggable<DragPayload>(
@@ -1459,7 +1496,7 @@ class DesktopCommanderView extends StatelessWidget {
           ),
         ),
       ),
-      child: icon,
+      child: child,
     );
   }
 
@@ -1485,10 +1522,7 @@ class DesktopCommanderView extends StatelessWidget {
             textAlign: align,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: tokens.caption.copyWith(
-              fontWeight: active ? FontWeight.w700 : FontWeight.w600,
-              color: active ? tokens.accent : tokens.textSecondary,
-            ),
+            style: tokens.sectionHeader.copyWith(color: active ? tokens.accent : null),
           ),
         ),
       );
@@ -1496,12 +1530,11 @@ class DesktopCommanderView extends StatelessWidget {
 
     return LayoutBuilder(
       builder: (context, bounds) {
-        final showExt = bounds.maxWidth >= 460;
-        final showDate = bounds.maxWidth >= 620;
+        final showExt = bounds.maxWidth >= 640;
+        final showDate = bounds.maxWidth >= 560;
         return Column(
           children: [
-            Container(
-              color: tokens.surface2.withValues(alpha: 0.7),
+            Padding(
               padding: const EdgeInsets.symmetric(horizontal: 6),
               child: Row(
                 children: [
@@ -1513,16 +1546,16 @@ class DesktopCommanderView extends StatelessWidget {
                       onChanged: controller.transferring ? null : (_) => controller.selectAll(pane),
                     ),
                   ),
-                  Expanded(flex: 5, child: sortHeader('Name', SortColumn.name)),
-                  if (showExt) SizedBox(width: 56, child: sortHeader('Ext', SortColumn.ext)),
+                  Expanded(flex: 5, child: sortHeader('NAME', SortColumn.name)),
+                  if (showExt) SizedBox(width: 56, child: sortHeader('EXT', SortColumn.ext)),
                   SizedBox(
                     width: 78,
-                    child: sortHeader('Size', SortColumn.size, align: TextAlign.right),
+                    child: sortHeader('SIZE', SortColumn.size, align: TextAlign.right),
                   ),
                   if (showDate)
                     SizedBox(
                       width: 118,
-                      child: sortHeader('Modified', SortColumn.modified, align: TextAlign.right),
+                      child: sortHeader('MODIFIED', SortColumn.modified, align: TextAlign.right),
                     ),
                   const SizedBox(width: 68),
                 ],
@@ -1530,54 +1563,10 @@ class DesktopCommanderView extends StatelessWidget {
             ),
             Divider(height: 1, color: tokens.borderSubtle),
             Expanded(
-              child: ListView.builder(
-                itemCount: visible.length + (controller.canGoUp(pane) && pane.activeSearchLabel == null ? 1 : 0),
-                itemBuilder: (_, rawIndex) {
-                  final showParent = controller.canGoUp(pane) && pane.activeSearchLabel == null;
-                  if (showParent && rawIndex == 0) {
-                    final parentDir = pane.dir == null
-                        ? null
-                        : (pane.isMpc ? p.posix.dirname(pane.dir!) : p.dirname(pane.dir!));
-                    Widget parentRow(bool dropHover) => InkWell(
-                      onTap: controller.transferring ? null : () => controller.goUp(pane),
-                      child: Container(
-                        color: dropHover ? tokens.success.withValues(alpha: 0.16) : Colors.transparent,
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
-                        child: Row(
-                          children: [
-                            const SizedBox(width: 32),
-                            Icon(Icons.drive_folder_upload_outlined, size: 18, color: tokens.accent),
-                            const SizedBox(width: 6),
-                            Expanded(
-                              flex: 5,
-                              child: Text('..', style: tokens.bodyStrong.copyWith(fontSize: 13)),
-                            ),
-                            SizedBox(
-                              width: 78,
-                              child: Text(
-                                '<UP>',
-                                textAlign: TextAlign.right,
-                                style: tokens.caption.copyWith(
-                                  color: tokens.accent,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ),
-                            if (showDate) const SizedBox(width: 118),
-                            const SizedBox(width: 68),
-                          ],
-                        ),
-                      ),
-                    );
-                    if (parentDir == null) return parentRow(false);
-                    return DragTarget<DragPayload>(
-                      onWillAcceptWithDetails: (_) => !controller.transferring,
-                      onAcceptWithDetails: (details) =>
-                          unawaited(controller.handleDrop(details.data, pane, parentDir)),
-                      builder: (_, candidateData, _) => parentRow(candidateData.isNotEmpty),
-                    );
-                  }
-                  final i = showParent ? rawIndex - 1 : rawIndex;
+              child: ListView.separated(
+                itemCount: visible.length,
+                separatorBuilder: (_, _) => Divider(height: 1, color: tokens.borderSubtle),
+                itemBuilder: (_, i) {
                   final entry = visible[i];
                   final checked = pane.selected.contains(entry.remotePath);
                   final audio = !entry.isDirectory && isMpcAudioFile(entry.name);
@@ -1587,9 +1576,7 @@ class DesktopCommanderView extends StatelessWidget {
                   final ext = entry.isDirectory
                       ? ''
                       : p.extension(entry.name).replaceFirst('.', '').toUpperCase();
-                  final rowBg = checked
-                      ? tokens.accent.withValues(alpha: 0.14)
-                      : (i.isOdd ? tokens.surface2.withValues(alpha: 0.30) : Colors.transparent);
+                  final rowBg = checked ? tokens.accentSoft : Colors.transparent;
 
                   Widget buildRow(bool dropHover) => GestureDetector(
                     onSecondaryTapDown: controller.transferring
@@ -1615,7 +1602,7 @@ class DesktopCommanderView extends StatelessWidget {
                           : () => unawaited(controller.renameEntry(pane, entry)),
                       child: Container(
                         color: dropHover ? tokens.success.withValues(alpha: 0.16) : rowBg,
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                         child: Row(
                           children: [
                             SizedBox(
@@ -1629,7 +1616,7 @@ class DesktopCommanderView extends StatelessWidget {
                                           controller.toggleSelection(pane, visible, i, v ?? false),
                               ),
                             ),
-                            _draggableIcon(pane, entry, tokens, size: 18),
+                            _entryIcon(entry, tokens),
                             const SizedBox(width: 6),
                             Expanded(
                               flex: 5,
@@ -1654,13 +1641,11 @@ class DesktopCommanderView extends StatelessWidget {
                             SizedBox(
                               width: 78,
                               child: Text(
-                                entry.isDirectory ? '<DIR>' : formatBytes(entry.sizeBytes),
+                                entry.isDirectory ? 'folder' : formatBytes(entry.sizeBytes),
                                 textAlign: TextAlign.right,
                                 maxLines: 1,
                                 style: tokens.caption.copyWith(
                                   fontFeatures: const [FontFeature.tabularFigures()],
-                                  color: entry.isDirectory ? tokens.accent : tokens.textSecondary,
-                                  fontWeight: entry.isDirectory ? FontWeight.w600 : FontWeight.w400,
                                 ),
                               ),
                             ),
@@ -1711,14 +1696,21 @@ class DesktopCommanderView extends StatelessWidget {
                       ),
                     ),
                   );
-                  if (!entry.isDirectory) return buildRow(false);
+                  if (!entry.isDirectory) {
+                    return _draggableRow(pane, entry, tokens, buildRow(false));
+                  }
                   return DragTarget<DragPayload>(
                     onWillAcceptWithDetails: (details) =>
                         !controller.transferring &&
                         !details.data.entries.any((e) => e.remotePath == entry.remotePath),
                     onAcceptWithDetails: (details) =>
                         unawaited(controller.handleDrop(details.data, pane, entry.remotePath)),
-                    builder: (_, candidateData, _) => buildRow(candidateData.isNotEmpty),
+                    builder: (_, candidateData, _) => _draggableRow(
+                      pane,
+                      entry,
+                      tokens,
+                      buildRow(candidateData.isNotEmpty),
+                    ),
                   );
                 },
               ),
@@ -1749,114 +1741,5 @@ class DesktopCommanderView extends StatelessWidget {
     );
     if (!context.mounted || action == null) return;
     _handleRowAction(action, pane, entry, dual: dual);
-  }
-
-  Widget _buildFunctionBar(StudioTokens tokens, bool dual) {
-    final pane = controller.activePane;
-    final selected = pane.selectedEntries;
-    final hasSel = selected.isNotEmpty;
-    final oneFile = selected.length == 1 && !selected.first.isDirectory;
-    final oneAudio = oneFile && isMpcAudioFile(selected.first.name);
-
-    Widget fnBtn(
-      String fKey,
-      String label,
-      VoidCallback? onTap, {
-      bool danger = false,
-    }) {
-      final enabled = onTap != null && !controller.transferring;
-      return OutlinedButton(
-        style: OutlinedButton.styleFrom(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-          minimumSize: const Size(0, 32),
-          visualDensity: VisualDensity.compact,
-          side: BorderSide(
-            color: enabled && danger ? tokens.danger.withValues(alpha: 0.6) : tokens.borderSubtle,
-          ),
-        ),
-        onPressed: enabled ? onTap : null,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              fKey,
-              style: tokens.caption.copyWith(
-                fontWeight: FontWeight.w700,
-                color: enabled ? (danger ? tokens.danger : tokens.accent) : tokens.textMuted,
-              ),
-            ),
-            const SizedBox(width: 4),
-            Text(
-              label,
-              style: tokens.caption.copyWith(
-                color: enabled ? (danger ? tokens.danger : tokens.textPrimary) : tokens.textMuted,
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        children: [
-          fnBtn(
-            'F3',
-            'Play',
-            oneAudio
-                ? () => unawaited(controller.previewEntry(selected.first, fromMpc: pane.isMpc))
-                : null,
-          ),
-          const SizedBox(width: 6),
-          fnBtn(
-            'F4',
-            'Edit',
-            pane.isMpc && oneFile ? () => unawaited(controller.editEntry(selected.first)) : null,
-          ),
-          const SizedBox(width: 6),
-          fnBtn(
-            'F5',
-            dual ? (pane.isMpc ? 'Download' : 'Upload') : 'Download',
-            hasSel
-                ? () {
-                    if (dual) {
-                      if (pane.isMpc) {
-                        unawaited(controller.downloadSelected(only: selected, isDual: true));
-                      } else {
-                        unawaited(controller.uploadFromLocalPane());
-                      }
-                    } else if (pane.isMpc) {
-                      unawaited(controller.downloadSelected(only: selected, isDual: false));
-                    }
-                  }
-                : null,
-          ),
-          const SizedBox(width: 6),
-          fnBtn(
-            'F6',
-            selected.length > 1 && pane.isMpc ? 'Move' : 'Ren',
-            selected.length == 1
-                ? () => unawaited(controller.renameEntry(pane, selected.first))
-                : (selected.length > 1 && pane.isMpc
-                      ? () => unawaited(controller.moveOrCopyWithPicker(pane, selected, move: true))
-                      : null),
-          ),
-          const SizedBox(width: 6),
-          fnBtn(
-            'F7',
-            'Mkdir',
-            pane.dir != null ? () => unawaited(controller.newFolder(pane)) : null,
-          ),
-          const SizedBox(width: 6),
-          fnBtn(
-            'F8',
-            'Del',
-            hasSel ? () => unawaited(controller.deleteEntries(pane, selected)) : null,
-            danger: true,
-          ),
-        ],
-      ),
-    );
   }
 }

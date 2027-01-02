@@ -2,6 +2,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 part of 'document.dart';
 
+typedef _LayerState = ({
+  Map<(Object?, Object?), Set<String>> hidden,
+  Map<(Object?, Object?), Set<String>> locked,
+});
+
 /// Undo snapshots, metadata and the revision last written to each save target.
 class _DocumentHistory {
   _DocumentHistory(this.document);
@@ -26,6 +31,41 @@ class _DocumentHistory {
       ? hasEdits
       : document.source != checkpointSource;
   String? checkpointSource;
+
+  /// The lock and hide state on both sides of each edit that moved layers, and the history
+  /// indices that such an edit produced. Undo across one of them restores the state.
+  final _layers = <int, _LayerState>{};
+  final _layerMoves = <int>{};
+
+  void recordLayerMove(_LayerState before, _LayerState after) {
+    _layers[cursor - 1] = before;
+    _layers[cursor] = after;
+    _layerMoves.add(cursor);
+  }
+
+  void forgetLayerMoves() {
+    _layers.clear();
+    _layerMoves.clear();
+  }
+
+  /// Call before the cursor goes to [index].
+  void followLayers(int index) {
+    final low = min(index, cursor), high = max(index, cursor);
+    if (!_layerMoves.any((move) => move > low && move <= high)) return;
+    _layers[cursor] = document._layerState();
+    // The nearest stored state with no layer move in between.
+    var from = index;
+    while (!_layers.containsKey(from) && from > 0 && !_layerMoves.contains(from)) {
+      from--;
+    }
+    var to = index;
+    while (!_layers.containsKey(from) && to < entries.length - 1 && !_layerMoves.contains(to + 1)) {
+      to++;
+      if (_layers.containsKey(to)) from = to;
+    }
+    final state = _layers[from];
+    if (state != null) document._useLayerState(state);
+  }
 
   bool get canUndo => cursor > 0;
   bool get canRedo => cursor >= 0 && cursor < entries.length - 1;
@@ -55,9 +95,119 @@ class _DocumentHistory {
     entries.removeRange(keep, entries.length);
     labels.removeRange(keep, labels.length);
     settingsByIndex.removeWhere((index, _) => index > cursor);
+    _layers.removeWhere((index, _) => index > cursor);
+    _layerMoves.removeWhere((index) => index > cursor);
     entries.add((path, revision));
     labels.add(label);
     cursor++;
+  }
+
+  /// Folds the edits recorded after [from] into one undo step.
+  Future<void> squash(int from, String label) async {
+    final last = cursor;
+    if (from < 0 || last - from < 2) return;
+    _syncLabels();
+    final step = from + 1;
+    final dropped = [for (var i = step; i < last; i++) entries[i].$1];
+
+    var settingsAt = last;
+    while (settingsAt > from && !settingsByIndex.containsKey(settingsAt)) {
+      settingsAt--;
+    }
+    final settings = settingsAt > from ? settingsByIndex[settingsAt] : null;
+    settingsByIndex.removeWhere((index, _) => index > from);
+    if (settings != null) settingsByIndex[step] = settings;
+
+    final moves = _layerMoves.where((move) => move > from).toList()..sort();
+    final before = moves.isEmpty ? null : _layers[moves.first - 1];
+    final after = moves.isEmpty ? null : _layers[moves.last];
+    _layers.removeWhere((index, _) => index > from);
+    _layerMoves.removeWhere((index) => index > from);
+
+    entries.removeRange(step, last);
+    labels.removeRange(step, last);
+    labels[step] = label;
+    cursor = step;
+    if (before != null && after != null) recordLayerMove(before, after);
+
+    if (workspace != null) await checkpoint();
+    await _deleteSnapshots(dropped);
+  }
+
+  /// Every step is a full copy of the skin (in memory or browser storage on the web), so the
+  /// number of steps follows the skin's size: about this much for all of them together.
+  static const _historyBytes = (kIsWeb ? 256 : 2048) * 1024 * 1024;
+  static const _minSteps = 20, _maxSteps = 200;
+  (String?, int)? _stepLimit;
+
+  Future<int> _limit() async {
+    final first = entries.first.$1;
+    final key = temp ?? first;
+    if (_stepLimit case (final of, final limit) when of == key) return limit;
+    var size = 0;
+    for (final file in await appStore.list(entries.last.$1)) {
+      size += (await appStore.read(file))?.length ?? 0;
+    }
+    final limit = size == 0 ? _maxSteps : (_historyBytes ~/ size).clamp(_minSteps, _maxSteps);
+    _stepLimit = (key, limit);
+    return limit;
+  }
+
+  /// True while several edits are being collected into one step. Pruning would move the
+  /// index that the squash starts from.
+  bool grouping = false;
+
+  /// Forgets the oldest steps beyond the limit.
+  Future<void> prune({int? limit}) async {
+    if (grouping || entries.length <= (limit ?? _minSteps)) return;
+    final count = min(entries.length - (limit ?? await _limit()), cursor);
+    if (count <= 0) return;
+    _syncLabels();
+    var settingsAt = count;
+    while (settingsAt >= 0 && !settingsByIndex.containsKey(settingsAt)) {
+      settingsAt--;
+    }
+    final settings = settingsAt < 0 ? null : settingsByIndex[settingsAt];
+    final kept = {
+      for (final e in settingsByIndex.entries)
+        if (e.key > count) e.key - count: e.value,
+    };
+    settingsByIndex
+      ..clear()
+      ..addAll(kept);
+    if (settings != null) settingsByIndex[0] = settings;
+    final layers = {
+      for (final e in _layers.entries)
+        if (e.key >= count) e.key - count: e.value,
+    };
+    _layers
+      ..clear()
+      ..addAll(layers);
+    final moves = [
+      for (final move in _layerMoves)
+        if (move > count) move - count,
+    ];
+    _layerMoves
+      ..clear()
+      ..addAll(moves);
+
+    final dropped = [for (var i = 0; i < count; i++) entries[i].$1];
+    entries.removeRange(0, count);
+    labels.removeRange(0, count);
+    cursor -= count;
+
+    if (workspace != null) await checkpoint();
+    await _deleteSnapshots(dropped);
+  }
+
+  /// Deletes only this history's own copies, never a folder the user opened.
+  Future<void> _deleteSnapshots(List<String> dropped) async {
+    final kept = {for (final entry in entries) entry.$1, savedSource, document.source};
+    for (final path in dropped) {
+      if (kept.contains(path)) continue;
+      if (!RegExp(r'^(snapshot-\d+|initial)$').hasMatch(p.basename(path))) continue;
+      await appStore.delete(path);
+    }
   }
 
   Future<void> _saveSettings(Json record) async {
@@ -297,6 +447,7 @@ class _DocumentHistory {
     temp = directory;
     this.sequence = lastSequence;
     this.cursor = cursor;
+    document._forgetLayers();
     entries
       ..clear()
       ..addAll(history);
@@ -323,6 +474,7 @@ class _DocumentHistory {
     if (next.$1['revision'] != revision) {
       throw const BridgeException('History snapshot changed externally.');
     }
+    followLayers(index);
     document._commit(path, next);
     cursor = index;
     restoreSettings(index);

@@ -10,6 +10,7 @@ Runs TUISkinDeck from this checkout. TARGET defaults to this computer's desktop:
   web                       the browser app in Chrome; skins are kept in the browser's own storage
 --device ID selects a device listed by `flutter devices` (required for multiple Android targets).
 --build builds the app without starting it; --release selects the release mode (default: debug).
+On macOS a build also replaces /Applications/TUISkinDeck.app; an ad hoc build never replaces a team-signed one.
 Everything after `--` goes to Flutter unchanged, e.g. `run.py -- --dart-define=X=1`."""
 import argparse
 import json
@@ -59,6 +60,13 @@ def android_device(flutter):
     return ids[0]
 
 
+def team_signed(app):
+    """True when the app is signed with a team identity, not ad hoc."""
+    shown = subprocess.run(["codesign", "-dv", "--verbose=2", str(app)], capture_output=True, text=True)
+    team = next((line.partition("=")[2] for line in shown.stderr.splitlines() if line.startswith("TeamIdentifier=")), "")
+    return shown.returncode == 0 and team not in ("", "not set")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("target", nargs="?", default=HOST, choices=sorted(TARGETS))
@@ -100,6 +108,12 @@ def main():
         built_app = APP / "build/macos/Build/Products" / config / "TUISkinDeck.app"
         if built_app.is_dir():
             dest_app = Path("/Applications/TUISkinDeck.app")
+            if not team_signed(built_app):
+                # macOS permissions and saved passwords follow the signature of the installed copy.
+                if dest_app.exists() and team_signed(dest_app):
+                    sys.exit(f"Not installed: {built_app} is signed ad hoc and would replace the team-signed "
+                             f"{dest_app}. Sign the build with your team identity and copy it there.")
+                print("Warning: installing an ad hoc signed app; saved passwords stay in a file, not in the Keychain.")
             if dest_app.exists():
                 shutil.rmtree(dest_app)
             subprocess.run(["ditto", str(built_app), str(dest_app)], check=True)
