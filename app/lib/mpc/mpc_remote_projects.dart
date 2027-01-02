@@ -73,6 +73,20 @@ Widget buildMpcRemoteControlPage(
   List<Widget> headerActions = const [],
 }) {
   final session = _requireSession(endpoint);
+  Widget hardware(
+    Widget screen, {
+    required VoidCallback onFullScreen,
+    required VoidCallback onClose,
+    required ValueChanged<bool> onActive,
+  }) => HardwarePanel(
+    key: ValueKey(session.address.endpoint),
+    device: session.device,
+    screen: screen,
+    deviceName: deviceName ?? session.displayName,
+    onFullScreen: onFullScreen,
+    onClose: onClose,
+    onActive: onActive,
+  );
   // The MPC's own screen sharing first; the SSH capture stays for MPCs where it is off or missing.
   return RemoteScreenPage(
     key: ValueKey('remote-screen-${session.address.endpoint}'),
@@ -92,7 +106,7 @@ Widget buildMpcRemoteControlPage(
     overlay: session.device.watchOverlay,
     pluginTap: session.device.remoteTap,
     pluginDrag: session.device.remoteDrag,
-    hardware: HardwarePanel(key: ValueKey(session.address.endpoint), device: session.device),
+    hardware: hardware,
     switchOn: () async {
       await session.device.runShell(
         remoteScreenEnableCommand,
@@ -108,7 +122,7 @@ Widget buildMpcRemoteControlPage(
       onDrag: session.device.remoteDrag,
       deviceName: deviceName ?? session.displayName,
       headerActions: headerActions,
-      hardware: HardwarePanel(key: ValueKey(session.address.endpoint), device: session.device),
+      hardware: hardware,
       actions: [back],
     ),
   );

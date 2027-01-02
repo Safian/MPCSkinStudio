@@ -4,7 +4,8 @@ import 'dart:async';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'package:flutter/services.dart' show LogicalKeyboardKey, SystemChrome, SystemUiMode;
+import 'package:flutter/services.dart'
+    show DeviceOrientation, LogicalKeyboardKey, SystemChrome, SystemUiMode;
 import 'package:material_ui/material_ui.dart';
 
 import '../core/studio_log.dart';
@@ -15,6 +16,14 @@ import '../widgets/page_header.dart';
 import 'mpc_screen_recorder.dart';
 import 'xl_screen.dart';
 import 'xl_touch_route.dart';
+
+/// Puts the MPC's controls around [screen].
+typedef HardwareBuilder = Widget Function(
+  Widget screen, {
+  required VoidCallback onFullScreen,
+  required VoidCallback onClose,
+  required ValueChanged<bool> onActive,
+});
 
 /// A further button of the view, shown in its toolbar and under an error.
 class XlViewAction {
@@ -43,7 +52,7 @@ class XlRemoteView extends StatefulWidget {
   });
 
   /// The MPC's buttons, pads and knobs, shown beside the picture or below it.
-  final Widget? hardware;
+  final HardwareBuilder? hardware;
 
   /// A line about this view, above the picture.
   final Widget? notice;
@@ -88,7 +97,10 @@ class _XlRemoteViewState extends State<XlRemoteView> {
   bool _framesPausedForTouch = false;
   bool _decoding = false;
   bool _touchEnabled = true;
-  bool _showHardware = false;
+  bool _showHardware = true;
+
+  /// Whether the MPC takes the controls; null until the panel has asked it.
+  bool? _controlsOn;
   bool _immersive = false;
   bool _fullScreen = false;
 
@@ -385,6 +397,7 @@ class _XlRemoteViewState extends State<XlRemoteView> {
 
   @override
   void dispose() {
+    _turn(false);
     if (_immersive) {
       _immersive = false;
       unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
@@ -480,7 +493,25 @@ class _XlRemoteViewState extends State<XlRemoteView> {
     }
   }
 
-  void _toggleFullScreen() => setState(() => _fullScreen = !_fullScreen);
+  /// A phone turns its picture sideways for full screen, whatever its rotation lock says.
+  var _turned = false;
+
+  void _toggleFullScreen() {
+    setState(() => _fullScreen = !_fullScreen);
+    _turn(_fullScreen && !isDesktop && MediaQuery.sizeOf(context).shortestSide < 600);
+  }
+
+  void _turn(bool sideways) {
+    if (_turned == sideways) return;
+    _turned = sideways;
+    unawaited(
+      SystemChrome.setPreferredOrientations(
+        sideways
+            ? const [DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]
+            : const [],
+      ),
+    );
+  }
 
   /// Touch, screenshot, record and full screen, with their names.
   List<Widget> _controls({required bool full, required bool autoFull}) {
@@ -638,36 +669,40 @@ class _XlRemoteViewState extends State<XlRemoteView> {
     ),
   );
 
-  /// The picture, with the hardware controls beside it, or below it on a narrow window.
+  /// The picture, among the hardware controls while they are shown.
   Widget _buildStage(StudioTokens tokens, {required bool narrow}) {
-    final picture = Padding(
+    final hardware = widget.hardware;
+    if (hardware != null && _showHardware) {
+      return hardware(
+        _buildPicture(tokens),
+        onFullScreen: _toggleFullScreen,
+        onActive: (on) {
+          if (mounted && on != _controlsOn) setState(() => _controlsOn = on);
+        },
+        onClose: () {
+          final navigator = Navigator.of(context);
+          if (navigator.canPop()) {
+            unawaited(navigator.maybePop());
+          } else {
+            setState(() => _showHardware = false);
+          }
+        },
+      );
+    }
+    return Padding(
       padding: EdgeInsets.all(narrow ? tokens.spaceSm : tokens.spaceXl),
       child: _buildPicture(tokens),
     );
-    final hardware = widget.hardware;
-    if (hardware == null || !_showHardware) return picture;
-    return narrow
-        ? Column(
-            children: [
-              Expanded(flex: 2, child: picture),
-              Expanded(flex: 3, child: hardware),
-            ],
-          )
-        : Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(child: picture),
-              SizedBox(width: 320, child: hardware),
-            ],
-          );
   }
 
   @override
   Widget build(BuildContext context) {
     final tokens = context.studio;
     final size = MediaQuery.sizeOf(context);
+    // With working controls shown, a phone held sideways has its own layout for them.
     final autoFull =
         !isDesktop &&
+        (widget.hardware == null || !_showHardware || _controlsOn == false) &&
         size.shortestSide < 600 &&
         MediaQuery.orientationOf(context) == Orientation.landscape;
     final full = autoFull || _fullScreen;
@@ -734,46 +769,60 @@ class _XlRemoteViewState extends State<XlRemoteView> {
       overlayChildBuilder: (_) => full
           ? CallbackShortcuts(
               bindings: {
-                const SingleActivator(LogicalKeyboardKey.escape): () =>
-                    setState(() => _fullScreen = false),
+                const SingleActivator(LogicalKeyboardKey.escape): () => _toggleFullScreen(),
               },
               child: Focus(
                 autofocus: true,
                 child: Material(
                   color: Colors.black,
                   child: SafeArea(
-                    child: Column(
-                      children: [
-                        Padding(
-                          padding: EdgeInsets.all(tokens.spaceXs),
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                if (canPop) const BackButton(),
-                                for (final control in controls) ...[
-                                  SizedBox(width: tokens.spaceSm),
-                                  control,
-                                ],
-                                for (final action in widget.actions)
-                                  IconButton(
-                                    tooltip: action.label,
-                                    onPressed: action.onPressed,
-                                    icon: Icon(action.icon),
+                    child: _turned
+                        ? Stack(
+                            children: [
+                              Positioned.fill(child: _buildPicture(tokens)),
+                              Positioned(
+                                top: 8,
+                                right: 8,
+                                child: IconButton.outlined(
+                                  tooltip: 'Exit full screen',
+                                  onPressed: _toggleFullScreen,
+                                  icon: Icon(Icons.close, color: tokens.accent),
+                                ),
+                              ),
+                            ],
+                          )
+                        : Column(
+                            children: [
+                              Padding(
+                                padding: EdgeInsets.all(tokens.spaceXs),
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      if (canPop) const BackButton(),
+                                      for (final control in controls) ...[
+                                        SizedBox(width: tokens.spaceSm),
+                                        control,
+                                      ],
+                                      for (final action in widget.actions)
+                                        IconButton(
+                                          tooltip: action.label,
+                                          onPressed: action.onPressed,
+                                          icon: Icon(action.icon),
+                                        ),
+                                    ],
                                   ),
-                              ],
-                            ),
+                                ),
+                              ),
+                              Expanded(child: _buildPicture(tokens)),
+                              if (_touchError != null)
+                                Text(
+                                  _touchError.toString(),
+                                  style: tokens.caption.copyWith(color: tokens.danger),
+                                ),
+                            ],
                           ),
-                        ),
-                        Expanded(child: _buildPicture(tokens)),
-                        if (_touchError != null)
-                          Text(
-                            _touchError.toString(),
-                            style: tokens.caption.copyWith(color: tokens.danger),
-                          ),
-                      ],
-                    ),
                   ),
                 ),
               ),

@@ -1,0 +1,159 @@
+// Copyright (C) 2026 Safian Szabolcs
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:tuiskindeck/mpc/hardware_map.dart';
+import 'package:tuiskindeck/mpc/hardware_panel.dart';
+import 'package:tuiskindeck/mpc/lan_device.dart';
+import 'package:tuiskindeck/mpc/xl_remote_view.dart';
+import 'package:tuiskindeck/mpc/xl_screen.dart';
+import 'package:tuiskindeck/studio_theme.dart';
+
+class _Device implements MpcLanDevice {
+  _Device({required this.on, String model = 'MPC Key 61'}) : detectedModel = model;
+
+  bool on;
+  final sent = <List<int>>[];
+
+  @override
+  String? detectedModel;
+
+  @override
+  Future<bool> hardwareControlsOn() async => on;
+
+  @override
+  Future<void> sendHardware(List<int> bytes) async => sent.add(bytes);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+void main() {
+  Future<_Device> pump(WidgetTester tester, {required bool on, required Size size}) async {
+    final device = _Device(on: on);
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: studioTheme(Brightness.dark),
+        home: XlRemoteView(
+          endpoint: 'mpc',
+          frames: () => const Stream<XlScreen>.empty(),
+          hardware: (screen, {required onFullScreen, required onClose, required onActive}) =>
+              HardwarePanel(
+                device: device,
+                screen: screen,
+                deviceName: 'Key 61',
+                onClose: onClose,
+                onFullScreen: onFullScreen,
+                onActive: onActive,
+              ),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 100));
+    return device;
+  }
+
+  Future<void> drain(WidgetTester tester) => tester.pump(const Duration(seconds: 2));
+
+  /// A sheet opening or closing; the picture's spinner never lets the tree settle.
+  Future<void> slide(WidgetTester tester) async {
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+  }
+
+  testWidgets('desktop: the picture of the MPC with its controls, and More', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    final device = await pump(tester, on: true, size: const Size(1280, 800));
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.byTooltip('Menu'));
+    await drain(tester);
+    expect(device.sent, [buttonDown(0x7B), buttonUp(0x7B)]);
+    await tester.tap(find.text('More'));
+    await slide(tester);
+    device.sent.clear();
+    await tester.tap(find.text('Delete'));
+    await drain(tester);
+    expect(device.sent, [buttonDown(0x7C), buttonUp(0x7C)]);
+    expect(find.text('Turn hardware controls off'), findsOneWidget);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('desktop: one touch covers a run of wheel notches on a knob', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    final device = await pump(tester, on: true, size: const Size(1280, 800));
+    final knob = mpcKnobs(MpcHardwareModel.key61).first;
+    final centre = tester.getCenter(find.byTooltip('${knob.label}: drag up or down, or scroll'));
+    final pointer = TestPointer(1, PointerDeviceKind.mouse)..hover(centre);
+    for (var i = 0; i < 5; i++) {
+      await tester.sendEventToBinding(pointer.scroll(const Offset(0, -20)));
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+    await drain(tester);
+    await drain(tester);
+    expect(device.sent.where((m) => m[0] == 0x90 && m[2] == 0x7F), hasLength(1));
+    expect(device.sent.last, buttonUp(knob.touchNote));
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('phone: upright, sideways, full screen and back', (tester) async {
+    final device = await pump(tester, on: true, size: const Size(430, 932));
+    expect(tester.takeException(), isNull);
+    expect(find.byTooltip('Full screen'), findsOneWidget);
+    await tester.tap(find.text('Shift'));
+    await drain(tester);
+    expect(device.sent.single, buttonDown(shiftNote));
+
+    tester.view.physicalSize = const Size(932, 430);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(tester.takeException(), isNull);
+    expect(find.text('Q bank'), findsOneWidget);
+
+    device.sent.clear();
+    await tester.tap(find.byTooltip('Full screen'));
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('Q bank'), findsNothing);
+    // Shift is let go when the controls leave the screen.
+    expect(device.sent, [buttonUp(shiftNote)]);
+    await tester.tap(find.byTooltip('Exit full screen'));
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('Q bank'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('phone: More opens over the controls and closing them shows the page', (
+    tester,
+  ) async {
+    await pump(tester, on: true, size: const Size(430, 932));
+    await tester.tap(find.bySemanticsLabel('More controls'));
+    await slide(tester);
+    expect(find.text('Turn hardware controls off').hitTestable(), findsOneWidget);
+    await tester.tapAt(const Offset(200, 20));
+    await slide(tester);
+    await tester.tap(find.bySemanticsLabel('Close the controls'));
+    await slide(tester);
+    expect(find.text('Controls: off'), findsOneWidget);
+    expect(find.text('Shift'), findsNothing);
+  });
+
+  testWidgets('phone without the controls: sideways is the whole screen, as before', (
+    tester,
+  ) async {
+    await pump(tester, on: false, size: const Size(430, 932));
+    expect(find.text('Hardware controls are off on this MPC.'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    tester.view.physicalSize = const Size(932, 430);
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('Hardware controls are off on this MPC.'), findsNothing);
+    expect(find.text('Screen'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+}

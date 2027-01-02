@@ -47,7 +47,7 @@ class RemoteScreenPage extends StatefulWidget {
   final Future<void> Function()? switchOn;
 
   /// The MPC's buttons, pads and knobs.
-  final Widget? hardware;
+  final HardwareBuilder? hardware;
 
   final String host;
   final String? deviceName;
