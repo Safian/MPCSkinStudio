@@ -590,6 +590,38 @@ SkinFiles rehash(SkinFiles before, SkinFiles after) {
 /// The name prefix of the background pictures a restyle adds.
 const backdropPrefix = 'backdrop_';
 
+/// A copy of a veil definition with its own picture is named after it: `<definition>@<12 hex digits>`.
+final _variant = RegExp(r'^(.+)@[0-9a-f]{12}$');
+
+/// [tree] without the veil copies a restyle added, so that it compares with the skin it came from.
+Object? _withoutVariants(Object? tree) {
+  if (tree is Map) {
+    return {
+      for (final e in tree.entries)
+        e.key: e.key == 'type' && e.value is String
+            ? (e.value as String).replaceFirstMapped(_variant, (m) => m[1]!)
+            : _withoutVariants(e.value),
+    };
+  }
+  if (tree is! List) return tree;
+  bool isCopy(Object? item) {
+    final key = item is Map ? item['key'] : null;
+    final base = key is String ? _variant.firstMatch(key)?.group(1) : null;
+    return base != null &&
+        tree.any(
+          (other) =>
+              other is Map &&
+              other['key'] == base &&
+              _sameShape(other['value'], (item as Map)['value']),
+        );
+  }
+
+  return [
+    for (final item in tree)
+      if (!isCopy(item)) _withoutVariants(item),
+  ];
+}
+
 bool _sameShape(Object? a, Object? b) {
   if (a is Map) {
     if (b is! Map || a.length != b.length) return false;
@@ -631,7 +663,7 @@ List<String> structureChanges(SkinFiles before, SkinFiles after) {
     if (next == null || name.endsWith('colors.json') || name == 'manifest.json') continue;
     if (name.endsWith('.json')) {
       Object? tree(Uint8List bytes) => jsonDecode(utf8.decode(bytes));
-      if (!_sameShape(tree(before[name]!), tree(next))) {
+      if (!_sameShape(tree(before[name]!), _withoutVariants(tree(next)))) {
         findings.add('$name changed more than colours');
       }
     }
@@ -1016,25 +1048,58 @@ List<String> referenceFindings(
 /// The prefix of the veil pictures the restyle makes for large switched off areas.
 const veilPrefix = 'veil_';
 
-/// The bare ground of each page: its own background, without any component on it.
+/// A dark picture of this area that ends above the controls is the ground of a graph.
+const _graphArea = 150000, _graphBottom = 408;
+
+/// What lies bare on each page: its background, the plates and value windows of its components and its graph
+/// grounds, without any control on it.
 Map<String, Pixels> pageGrounds(SkinInventory inventory, Map<String, Pixels> pictures) {
   final grounds = <String, Pixels>{};
   for (final e in inventory.elements) {
-    if (e.component.isNotEmpty || !e.background) continue;
-    final ground = grounds[e.page] ??= _blank();
-    final fill = e.fill, picture = e.picture == null ? null : pictures[e.picture];
-    if (fill != null) _fill(ground, fill, e.x, e.y, e.width, e.height);
-    if (picture != null) {
-      composite(ground, picture, e.x, e.y, e.width, e.height, frames: e.frames);
+    final picture = e.picture == null ? null : pictures[e.picture];
+    if (e.component.isEmpty && e.background) {
+      final ground = grounds[e.page] ??= _blank();
+      final fill = e.fill;
+      if (fill != null) _fill(ground, fill, e.x, e.y, e.width, e.height);
+      if (picture != null) {
+        composite(ground, picture, e.x, e.y, e.width, e.height, frames: e.frames);
+      }
+    } else if (e.background && picture != null && _isGroundArt(e, picture)) {
+      // What a component lays behind its parts: a plate or a value window, not the face of a control.
+      composite(grounds[e.page] ??= _blank(), picture, e.x, e.y, e.width, e.height);
+    } else if (e.kind == 'Image' &&
+        picture != null &&
+        !e.picture!.contains('veil') &&
+        e.width * e.height >= _graphArea &&
+        e.y + e.height <= _graphBottom &&
+        _isDark(picture)) {
+      composite(grounds[e.page] ??= _blank(), picture, e.x, e.y, e.width, e.height);
     }
   }
   return grounds;
 }
 
-/// From this area a veil covers surfaces of more than one colour and gets a picture of its own.
-const veilArea = 200000;
+/// A large plate, or a picture that is mostly see-through (windows in an otherwise bare component).
+bool _isGroundArt(RestyleElement e, Pixels picture) {
+  if (e.width * e.height >= _graphArea) return true;
+  var opaque = 0;
+  for (var i = 3; i < picture.data.length; i += 4) {
+    if (picture.data[i] > 127) opaque++;
+  }
+  return opaque * 5 < picture.width * picture.height * 2;
+}
 
-/// A switched off veil must fade the controls only: over bare ground it may not show as a block.
+bool _isDark(Pixels picture) {
+  var dark = 0, seen = 0;
+  for (var i = 0; i < picture.data.length; i += 64) {
+    if (picture.data[i + 3] < 128) continue;
+    seen++;
+    if (_grey(picture.data[i], picture.data[i + 1], picture.data[i + 2]) < 110) dark++;
+  }
+  return seen > 0 && dark * 2 > seen;
+}
+
+/// A switched off veil must fade the controls only: over bare ground it may show neither as a box nor as a slab.
 List<String> veilFindings(SkinInventory inventory, Map<String, Pixels> pictures) {
   final grounds = pageGrounds(inventory, pictures);
   final seen = <String>{};
@@ -1043,7 +1108,9 @@ List<String> veilFindings(SkinInventory inventory, Map<String, Pixels> pictures)
     final name = e.picture;
     final picture = name == null ? null : pictures[name];
     final ground = grounds[e.page];
+    // A definition no page places has no ground to be seen on.
     if (name == null || !name.contains('veil') || picture == null || ground == null) continue;
+    if (e.page.startsWith('overlay ')) continue;
     if (!seen.add('${e.page} $name ${e.x} ${e.y} ${e.width} ${e.height}')) continue;
     var changed = 0, total = 0;
     var worst = 0.0;
@@ -1057,18 +1124,17 @@ List<String> veilFindings(SkinInventory inventory, Map<String, Pixels> pictures)
         if (ground.data[t + 3] == 0) continue;
         final under = _grey(ground.data[t], ground.data[t + 1], ground.data[t + 2]);
         final over = _grey(picture.data[s], picture.data[s + 1], picture.data[s + 2]);
-        total++;
-        // One small veil picture serves light and dark spots alike: only a large one can follow a display.
-        if (under < 110 && e.width * e.height < veilArea) continue;
         final step = ((over - under) * picture.data[s + 3] / 255).abs();
-        if (step > 24) {
+        total++;
+        // Beyond the grain of a brushed surface: an eye reads it as an edge.
+        if (step > 5) {
           changed++;
           worst = math.max(worst, step);
         }
       }
     }
     // A box that cuts a corner of another surface is not a block of its own.
-    if (total == 0 || changed * 12 < total) continue;
+    if (total == 0 || changed * 4 < total) continue;
     final what =
         '${(100 * changed / total).round()}% of the bare ground under it changes by up to ${worst.round()} of 255';
     found[name] = ((found[name]?.$1 ?? 0) + 1, found[name]?.$2 ?? '$what, first ${e.where}');
@@ -1230,7 +1296,10 @@ List<double?> visibility(SkinInventory inventory, Map<String, Pixels> pictures) 
       return differences[(differences.length * .9).floor().clamp(0, differences.length - 1)];
     }
 
-    if (e.background || RestyleSpec.protectedPicture.hasMatch(e.picture ?? '')) {
+    // A veil over bare ground is meant to be invisible (veilFindings).
+    if (e.background ||
+        (e.picture?.startsWith(veilPrefix) ?? false) ||
+        RestyleSpec.protectedPicture.hasMatch(e.picture ?? '')) {
       scores.add(null);
     } else if (e.ink == null && picture == null) {
       scores.add(null);

@@ -95,8 +95,10 @@ Return one JSON object and nothing else:
                "look": "knurled-aluminium|black-skirt|arc-collar|white-pot"}]}
 Actions: tint maps the dark parts of a picture to "from" and the light parts to "to"; material fills the shape
 with a material (backgrounds); window makes a recessed dark window of colour "from" (value boxes, graph grounds);
-veil is for the translucent pictures that switch controls off (names with "veil"): each takes the colour of the
-bare ground under it, so that it fades the controls and never shows as a block; never tint or darken a veil;
+veil is for the translucent pictures that switch controls off (names with "veil"): every place of it gets its own
+picture of the bare ground there, graph grounds included, so that it fades the controls and is never seen as a box
+or a slab; never keep, tint or darken a veil; the plate of a disabled control (a fill colour or a _disabled picture)
+is a quiet tone close to the panel, not a dark block, with the text on it still readable;
 knob redraws a rotating film strip; key puts a key body of colour "from" under a label and writes it in "to".
 The first matching rule wins; unmatched pictures are kept.
 Pick a material whose grain matches the example: "metal.champagne" has a coarse brush, "metal.satin" is the same

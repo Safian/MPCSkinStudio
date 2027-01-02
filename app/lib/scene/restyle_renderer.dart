@@ -348,115 +348,140 @@ Future<SkinFiles> repaintSkin(SkinFiles files, RestyleSpec spec, String schema) 
 /// Opacity of a veil: enough that a switched off control is plainly faded.
 const _veilAlpha = 128;
 
-/// A veil of the light ground of the skin; where the ground under a large one is dark (a display), of that.
+/// One place a veil stands: the map that names it and where on which page it is.
+class _Veil {
+  _Veil(this.data, this.picture, this.page, this.box, {this.definition});
+  final Obj data;
+  final String picture, page;
+  final List<int> box;
+
+  /// The veil definition [data] places, when the picture is not named on the place itself.
+  final String? definition;
+}
+
+/// Gives every place of the veils in [names] its own picture of the bare ground there, so that a veil cannot be
+/// seen on it and only fades the controls. A placed veil definition gets a copy of itself for that picture.
 Future<SkinFiles> _veils(SkinFiles files, List<String> names) async {
   final out = {...files};
   final folder = skinFolder(files);
-  final inventory = SkinInventory.read(files);
   final pictures = <String, Pixels>{
     for (final (name, path) in skinPictures(files)) name: await restylePixels(files[path]!),
   };
-  final grounds = pageGrounds(inventory, pictures);
-  for (final name in names) {
-    final uses = [
-      for (final e in inventory.elements)
-        if (e.picture == name && grounds[e.page] != null) e,
-    ];
-    final counts = <int, int>{};
-    for (final e in uses) {
-      final ground = grounds[e.page]!.data;
-      for (var y = math.max(0, e.y); y < math.min(628, e.y + e.height); y += 4) {
-        for (var x = math.max(0, e.x); x < math.min(1280, e.x + e.width); x += 4) {
-          final i = (y * 1280 + x) * 4;
-          if (ground[i + 3] == 0) continue;
-          final colour = (ground[i] & 248) << 16 | (ground[i + 1] & 248) << 8 | ground[i + 2] & 248;
-          counts.update(colour, (n) => n + 1, ifAbsent: () => 1);
-        }
-      }
-    }
-    if (counts.isEmpty) continue;
-    // The colour most of the ground has.
-    final colour = counts.entries.reduce((a, b) => b.value > a.value ? b : a).key + 0x040404;
-    final flat = [colour >> 16 & 255, colour >> 8 & 255, colour & 255, _veilAlpha];
-    final source = pictures[name]!;
-    final plain = Uint8List(source.width * source.height * 4);
-    for (var i = 0; i < plain.length; i++) {
-      plain[i] = flat[i % 4];
-    }
-    out['$folder$name'] = encodePng(source.width, source.height, [plain]);
+  final grounds = pageGrounds(SkinInventory.read(files), pictures);
 
-    // Large placements, by the tab or definition that holds the part and the size.
-    final own = <(String, int, int), String>{};
-    for (final e in uses) {
-      if (e.width * e.height < veilArea) continue;
-      final key = (e.component.isEmpty ? 'tab ${e.page}' : e.component, e.width, e.height);
-      if (own.containsKey(key)) continue;
-      final ground = grounds[e.page]!.data;
-      final data = Uint8List(e.width * e.height * 4);
-      for (var y = 0; y < e.height; y++) {
-        for (var x = 0; x < e.width; x++) {
-          final gx = e.x + x, gy = e.y + y, i = (y * e.width + x) * 4;
-          data.setRange(i, i + 4, flat);
-          if (gx < 0 || gy < 0 || gx >= 1280 || gy >= 628) continue;
-          final t = (gy * 1280 + gx) * 4;
-          final light = 299 * ground[t] + 587 * ground[t + 1] + 114 * ground[t + 2];
-          if (ground[t + 3] > 0 && light < 110000) data.setRange(i, i + 3, ground, t);
+  final trees = <String, Object?>{
+    for (final path in files.keys)
+      if (path.startsWith(folder) && path.endsWith('.json') && !path.endsWith('Q-Links.json'))
+        path: parseLossless(utf8.decode(files[path]!)),
+  };
+  final read = {for (final e in trees.entries) e.key: dumps(e.value)};
+  Object? at(Object? node, String key) => has(node, key) ? get(node, key) : null;
+  final definitions = <String, Obj>{};
+  final holders = <String, List>{};
+  void collect(String path) {
+    final list = at(at(trees[path], 'componentDefinitions'), 'localComponentDefinitions');
+    final page = at(
+      at(at(trees[path], 'pageData'), 'componentDefinitions'),
+      'localComponentDefinitions',
+    );
+    final items = list is List ? list : page;
+    if (items is! List) return;
+    for (final item in items) {
+      final key = '${get(item, 'key')}';
+      definitions[key] = get(item, 'value') as Obj;
+      holders[key] = items;
+    }
+  }
+
+  trees.keys.forEach(collect);
+
+  /// The picture of a definition that is nothing but one veil.
+  String? veilOf(String type) {
+    final parts = at(definitions[type], 'componentsData');
+    if (parts is! List || parts.length != 1) return null;
+    final image = at(at(at(parts.single, 'componentData'), 'data'), 'image');
+    return image is String && names.contains(image) ? image : null;
+  }
+
+  final places = <Obj, _Veil>{};
+  void walk(String page, Object? definition, List<int> box, int depth) {
+    if (depth > 12) throw const CoreError('Components nest too deeply');
+    for (final part in (at(definition, 'componentsData') as List? ?? const [])) {
+      final data = get(part, 'componentData') as Obj, bounds = get(part, 'bounds');
+      final own = '${get(bounds, 'bounds')}'
+          .trim()
+          .split(RegExp(r'\s+'))
+          .map(double.parse)
+          .toList();
+      if (get(bounds, 'boundsType') == 'Proportional') {
+        for (var i = 0; i < 4; i++) {
+          own[i] *= box[2 + i % 2];
         }
       }
-      final png = encodePng(e.width, e.height, [data]);
-      final picture = '$veilPrefix${sha256.convert(png).toString().substring(0, 12)}.png';
-      out['$folder$picture'] = png;
-      own[key] = picture;
+      final place = [
+        box[0] + own[0].round(),
+        box[1] + own[1].round(),
+        own[2].round(),
+        own[3].round(),
+      ];
+      final type = '${get(data, 'type')}';
+      final image = at(at(data, 'data'), 'image');
+      final placed = veilOf(type);
+      if (placed != null) {
+        places.putIfAbsent(data, () => _Veil(data, placed, page, place, definition: type));
+      } else if (definitions.containsKey(type)) {
+        walk(page, definitions[type], place, depth + 1);
+      } else if (image is String && names.contains(image)) {
+        places.putIfAbsent(data, () => _Veil(get(data, 'data') as Obj, image, page, place));
+      }
     }
-    if (own.isNotEmpty) _renameVeils(out, folder, name, own);
+  }
+
+  final tabs = get(get(trees['${folder}TUI.json'], 'pageData'), 'tabs') as List;
+  for (final tab in tabs) {
+    walk('${get(tab, 'tabName')}', get(tab, 'componentDefinition'), const [0, 0, 1280, 628], 0);
+  }
+
+  final copies = <String>{};
+  for (final veil in places.values) {
+    final ground = grounds[veil.page];
+    final [x, y, width, height] = veil.box;
+    if (ground == null || width <= 0 || height <= 0) continue;
+    final data = Uint8List(width * height * 4);
+    for (var j = math.max(0, -y); j < height && y + j < 628; j++) {
+      for (var i = math.max(0, -x); i < width && x + i < 1280; i++) {
+        final to = (j * width + i) * 4, from = ((y + j) * 1280 + x + i) * 4;
+        data.setRange(to, to + 3, ground.data, from);
+        data[to + 3] = _veilAlpha;
+      }
+    }
+    final png = encodePng(width, height, [data]);
+    final hash = sha256.convert(png).toString().substring(0, 12);
+    final picture = '$veilPrefix$hash.png';
+    out['$folder$picture'] = png;
+    final base = veil.definition;
+    if (base == null) {
+      replace(veil.data, 'image', picture);
+    } else {
+      final key = '$base@$hash';
+      final items = holders[base]!;
+      if (copies.add(key)) {
+        final copy = deepCopy(definitions[base]) as Obj;
+        replace(
+          get(get((get(copy, 'componentsData') as List).single, 'componentData'), 'data') as Obj,
+          'image',
+          picture,
+        );
+        items.add(Obj([Pair('key', key), Pair('value', copy)]));
+      }
+      replace(veil.data, 'type', key);
+    }
+  }
+  for (final MapEntry(key: path, value: tree) in trees.entries) {
+    final now = dumps(tree);
+    if (now != read[path]) out[path] = Uint8List.fromList(utf8.encode(now));
   }
   return out;
-}
-
-/// Points the large parts that show [name] at their own pictures.
-void _renameVeils(
-  SkinFiles files,
-  String folder,
-  String name,
-  Map<(String, int, int), String> own,
-) {
-  Object? at(Object? node, String key) => has(node, key) ? get(node, key) : null;
-  var changed = false;
-  void visit(Object? node, String holder) {
-    if (node is List) {
-      for (final item in node) {
-        visit(item, holder);
-      }
-      return;
-    }
-    if (node is! Obj) return;
-    final tab = at(node, 'tabName');
-    if (tab is String) holder = 'tab $tab';
-    final key = at(node, 'key');
-    if (key is String && at(node, 'value') is Obj) holder = key;
-    final image = at(at(node, 'componentData'), 'data'), bounds = at(node, 'bounds');
-    if (at(image, 'image') == name && bounds != null) {
-      final box = '${get(bounds, 'bounds')}'.split(' ').map(double.parse).toList();
-      final picture = own[(holder, box[2].round(), box[3].round())];
-      if (picture != null) {
-        replace(image as Obj, 'image', picture);
-        changed = true;
-      }
-    }
-    for (final pair in node.pairs) {
-      visit(pair.value, holder);
-    }
-  }
-
-  for (final path in files.keys.toList()) {
-    if (!path.startsWith(folder) || !path.endsWith('.json') || path.endsWith('Q-Links.json')) {
-      continue;
-    }
-    changed = false;
-    final tree = parseLossless(utf8.decode(files[path]!));
-    visit(tree, '');
-    if (changed) files[path] = Uint8List.fromList(dumpsBytes(tree));
-  }
 }
 
 /// Up to [limit] pages as the skin alone shows them. Texts filled at run time appear as `<name>`, `<value>`,

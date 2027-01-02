@@ -11,8 +11,9 @@ imports and pictures, and `colors.json` when the plugin reads a theme.
    - `theme`: `colors.json` tokens, which colour what the plugin draws.
    - `pictures`: the first matching rule wins: `keep`, `tint`, `material`, `window`, `knob`, `key` or `veil`. Size is
      kept, and so is baked detail; `knob` redraws rotating strips and `key` puts a key body under a label.
-     `veil` repaints the translucent picture that switches controls off in the colour of the bare ground, so it
-     fades them without showing as a block. A large veil gets a picture of its own that follows a dark display.
+     `veil` gives every place of a switched off veil its own picture of the bare ground there (background, plates,
+     value windows and graph grounds), so the veil only fades the controls and is never seen as a box or a slab.
+     A placed veil definition gets a copy of itself, `<definition>@<hash>`, for its picture.
    - `backdrops`: windows, plates, names and screws painted into a page's background picture, for what the skin
      lacks compared with the example. `surface` copies a rectangle of another page's background, to repair a page
      so that it matches the others; large new plates on a page with its own surface are refused.
@@ -20,9 +21,9 @@ imports and pictures, and `colors.json` when the plugin reads a theme.
 3. **Repaint** (`lib/scene/restyle_renderer.dart`). Pictures the plugin reads to find a page (marker, sentinel,
    instance) are never changed. Package hashes in `manifest.json` are renewed.
 4. **Checks**, whose findings go back to the model:
-   - only colours, pictures, backdrops and hashes differ;
+   - only colours, pictures, backdrops, veil copies and hashes differ;
    - nothing visible before is invisible now, and no shape that had edges is flat;
-   - no switched off veil shows as a block over bare ground;
+   - no switched off veil shows as a box over bare ground or as a slab over a graph;
    - no opaque text sits on a ground of about its own brightness, no backdrop text runs into a control;
    - the given theme colour pairs keep a contrast of 3;
    - a repainted faceplate is not much coarser than the example;
