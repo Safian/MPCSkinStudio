@@ -45,7 +45,7 @@ Looks, set in `styles`: knobs `knurled-aluminium`, `black-skirt`, `arc-collar` (
 
 ```dart
 final scene = Scene.parse(sceneText, schemaText); // throws CoreError naming the element
-final findings = scene.review();                  // off screen or at the edge, too small, overlapping, covered labels
+final findings = scene.review(required: ids);     // missing parameters, off screen, too small, overlapping, labels
 final files = await renderScene(scene);           // TUI.json, Q-Links.json, PNGs
 final image = await composePreview(scene, files); // one page with preview values, sample curves in graph windows
 ```
@@ -58,6 +58,8 @@ final image = await composePreview(scene, files); // one page with preview value
 2. `interview(brief)` returns question cards (at most 3, or 10 when the user decides everything). No answer means "You decide".
 3. `variants(brief.answered(…))` streams three proposals; `first: 3` asks for three more.
 4. `refine(brief, scene, instruction, elementId:, other:)` changes a picked scene. The editor keeps earlier texts for undo and versions.
+
+`SceneBrief.required` is the inventory every proposal must offer (all parameters by default), and `log` receives each step with what was sent, the reply, the findings and the picture.
 
 Each reply is parsed, reviewed and sent back for repair, at most twice. One of those rounds shows the model its rendered screen and asks for a fault list against fixed points before the fixed scene. When the request budget runs out, the last usable scene is returned. Parameters always come from the plugin and user fixed Q-Links override the model. A `note` tells the user when a request was advised against.
 

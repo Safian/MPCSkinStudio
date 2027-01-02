@@ -38,6 +38,7 @@ class SceneBrief {
     this.answers = const {},
     this.qlinks = const {},
     this.references = const [],
+    this.required,
   });
   final String request;
   final List<SceneParameter> parameters;
@@ -52,6 +53,11 @@ class SceneBrief {
   /// Example pictures (PNG) for style and layout.
   final List<Uint8List> references;
 
+  /// The inventory: parameter ids every proposal has to offer. Null means all of [parameters].
+  final Set<String>? required;
+
+  Set<String> get inventory => required ?? {for (final p in parameters) p.id};
+
   SceneBrief answered(Map<String, String> answers, {Map<String, int>? qlinks}) => SceneBrief(
     request: request,
     parameters: parameters,
@@ -59,6 +65,7 @@ class SceneBrief {
     answers: answers,
     qlinks: qlinks ?? this.qlinks,
     references: references,
+    required: required,
   );
 }
 
@@ -67,6 +74,23 @@ class SceneQuestion {
   const SceneQuestion(this.question, this.options);
   final String question;
   final List<String> options;
+}
+
+/// One step of a run, kept so that it can be read back or turned into a tutorial.
+class SceneLogEntry {
+  const SceneLogEntry(this.step, this.sent, this.reply, {this.findings = const [], this.picture});
+
+  /// `interview`, `propose` or `check`.
+  final String step;
+
+  /// The last message sent to the model and its raw reply.
+  final String sent, reply;
+
+  /// What the review found in the reply.
+  final List<String> findings;
+
+  /// The rendered screen that went with [sent].
+  final Uint8List? picture;
 }
 
 class SceneProposal {
@@ -103,7 +127,10 @@ class SceneAgent {
     this.imageMessage,
     this.render,
     this.repairs = 2,
+    this.log,
   });
+
+  final void Function(SceneLogEntry entry)? log;
 
   final SceneModel model;
 
@@ -163,7 +190,7 @@ Rules:
 - Prefer lamp keys. A toggle needs a rect of at least 56 x 70. Keep controls 6 px from the screen edges.
 - One shared style per kind of control. One light direction: from above.
 - Elements are painted in array order: put decoration before the controls it lies under.
-- Use every parameter the user needs, with the given ids. Do not invent parameters.
+- Give every id in requiredParameters a labelled control, with the given ids. Do not invent parameters.
 - Give the most used controls Q-Links 1 to 16 in reading order unless the user fixed them.
 - Needles and reels move only if the plugin writes their parameter: use them only for such parameters, or
   say in the note that they will stand still.
@@ -174,6 +201,7 @@ Rules:
     'request': brief.request,
     'answers': brief.answers,
     'fixedQLinks': brief.qlinks,
+    'requiredParameters': brief.inventory.toList(),
     'parameters': [
       for (final p in brief.parameters)
         {
@@ -201,7 +229,9 @@ Return only {"questions": [{"question": string, "options": [string]}]}. No other
 Ask what you still need to design this skin. Skip what the request or the parameter list already says.
 Each question has 2 to 5 short options; the app adds "You decide" itself.
 ${all ? 'The user wants to decide everything: cover era and materials, colours, layout, the centrepiece control, moving parts, which parameters to show and the Q-Link assignment. At most 10 questions.' : 'The user leaves unknowns to you: ask only what changes the design most. At most 3 questions.'}''';
-    final reply = _object(await model(_opening(brief, system, _brief(brief)), _questionTokens));
+    final text = await model(_opening(brief, system, _brief(brief)), _questionTokens);
+    log?.call(SceneLogEntry('interview', _brief(brief), text));
+    final reply = _object(text);
     final list = reply['questions'];
     if (list is! List) throw const CoreError('The agent returned no questions list');
     return [
@@ -259,6 +289,9 @@ ${all ? 'The user wants to decide everything: cover era and materials, colours, 
     SceneProposal? usable;
     Object? failure;
     var looked = render == null || imageMessage == null;
+    var sent = '${messages.last['content']}';
+    var step = 'propose';
+    Uint8List? picture;
     for (var attempt = 0; attempt <= repairs; attempt++) {
       final String reply;
       try {
@@ -270,13 +303,19 @@ ${all ? 'The user wants to decide everything: cover era and materials, colours, 
       }
       history.add({'role': 'assistant', 'content': reply});
       String correction;
+      void record(List<String> findings) =>
+          log?.call(SceneLogEntry(step, sent, reply, findings: findings, picture: picture));
       try {
         usable = _parse(brief, reply);
+        record(usable.findings);
         if (usable.findings.isNotEmpty) {
           correction = 'Fix these and return the whole object again: ${usable.findings.join('; ')}';
         } else if (!looked && attempt < repairs) {
           looked = true;
-          history.add(imageMessage!(_visualCheck, await render!(usable.scene)));
+          picture = await render!(usable.scene);
+          history.add(imageMessage!(_visualCheck, picture));
+          sent = _visualCheck;
+          step = 'check';
           continue;
         } else {
           return usable;
@@ -284,8 +323,12 @@ ${all ? 'The user wants to decide everything: cover era and materials, colours, 
       } on CoreError catch (error) {
         failure = error;
         correction = '${error.message}. Return the whole corrected object.';
+        record([error.message]);
       }
       history.add({'role': 'user', 'content': correction});
+      sent = correction;
+      step = 'propose';
+      picture = null;
     }
     // A valid scene with open findings is still worth showing; the findings travel with it.
     if (usable != null) return usable;
@@ -325,7 +368,7 @@ ${all ? 'The user wants to decide everything: cover era and materials, colours, 
     final text = encoder.convert(source);
     final scene = Scene.parse(text, schema);
     final note = object['note'];
-    return SceneProposal(scene, text, note is String ? note : '', scene.review());
+    return SceneProposal(scene, text, note is String ? note : '', scene.review(required: brief.inventory));
   }
 
   /// The user's slots win. A knob that held one of them gets a slot the fixed knob gave up.

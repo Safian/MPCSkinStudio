@@ -321,14 +321,26 @@ class Scene {
   }
 
   /// Advisory findings the agent reports to the user or fixes before showing a variant.
-  List<String> review() {
+  /// [required] are the parameter ids the skin has to offer: the inventory of the plugin or of the skin
+  /// being replaced.
+  List<String> review({Set<String> required = const {}}) {
     final findings = <String>[];
+    final driven = {
+      for (final page in pages)
+        for (final e in page.elements) e.data['param'],
+    };
+    for (final id in required.difference(driven)) {
+      findings.add('parameter $id has no control');
+    }
     for (final page in pages) {
       final controls = page.elements.where((e) => e.isControl).toList();
       for (final element in page.elements) {
         final b = element.bounds;
         if (b.x < 0 || b.y < 0 || b.right > width || b.bottom > height) {
           findings.add('${element.id} reaches outside the screen');
+        }
+        if (element.isControl && element.string('label').trim().isEmpty) {
+          findings.add('${element.id} has no label');
         }
         if (element.isControl && math.min(b.width, b.height) < 44) {
           findings.add('${element.id} is too small to touch reliably');
