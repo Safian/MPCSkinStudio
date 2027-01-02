@@ -84,9 +84,9 @@ class _HardwarePanelState extends State<HardwarePanel> {
       context: context,
       builder: (context) => AlertDialog(
         title: Text(on ? 'Turn hardware controls on?' : 'Turn hardware controls off?'),
-        content: const Text(
+        content: Text(
           'The MPC app restarts and an unsaved project is lost. Save your project on the MPC '
-          'first. The controls stay on until the MPC is switched off.',
+          'first.${on ? ' The controls stay on until the MPC is switched off.' : ''}',
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
@@ -133,6 +133,12 @@ class _HardwarePanelState extends State<HardwarePanel> {
   void _release(MpcKnob knob) => _queue(knob.cc, () async {
     await Future<void>.delayed(const Duration(milliseconds: 250));
     await _send(buttonUp(knob.touchNote));
+  });
+
+  /// A click is shorter than the MPC notices, so a press lasts a moment at least.
+  void _press(int key, List<int> bytes) => _queue(key, () async {
+    await _send(bytes);
+    await Future<void>.delayed(const Duration(milliseconds: 80));
   });
 
   /// Adds up what is turned while a send is under way.
@@ -259,14 +265,14 @@ class _HardwarePanelState extends State<HardwarePanel> {
 
   /// A button, down for as long as it is held.
   Widget _key(String label, int note) => _Held(
-    onDown: () => _send(buttonDown(note)),
-    onUp: () => _send(buttonUp(note)),
+    onDown: () => _press(0x100 + note, buttonDown(note)),
+    onUp: () => _queue(0x100 + note, () => _send(buttonUp(note))),
     child: Text(label),
   );
 
   Widget _pad(StudioTokens tokens, int index) => _Held(
-    onDown: () => _send(padDown(padNotes[index])),
-    onUp: () => _send(padUp(padNotes[index])),
+    onDown: () => _press(0x200 + index, padDown(padNotes[index])),
+    onUp: () => _queue(0x200 + index, () => _send(padUp(padNotes[index]))),
     child: Center(child: Text('${index + 1}')),
   );
 }
