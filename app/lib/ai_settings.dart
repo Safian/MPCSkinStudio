@@ -7,7 +7,8 @@ import 'tool_bridge.dart';
 
 /// A hard request/output reservation budget, not a fabricated monetary quote.
 class AiBudget {
-  int maxRequests = 20, maxOutputTokens = 48000, maxImages = 8;
+  // Room for a new skin: questions, three variants with their visual check and repairs, then refinements.
+  int maxRequests = 40, maxOutputTokens = 200000, maxImages = 8;
   int requests = 0, outputTokens = 0, images = 0;
   final Set<String> allowedModels = {};
   bool _configured = false;
