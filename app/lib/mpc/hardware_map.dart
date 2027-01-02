@@ -18,8 +18,10 @@ List<int> buttonUp(int note) => [0x90, note, 0x00];
 List<int> padDown(int note, [int velocity = 100]) => [0x99, note, velocity.clamp(1, 127)];
 List<int> padUp(int note) => [0x89, note, 0x00];
 
-/// A knob or the data wheel turned by [steps], as 7-bit two's complement.
-List<int> turn(int cc, int steps) => [0xB0, cc, steps.clamp(-63, 63) & 0x7F];
+/// A knob or the data wheel turned by [steps], one message a step as the knob itself sends them.
+List<int> turn(int cc, int steps) => [
+  for (var i = 0; i < steps.abs(); i++) ...[0xB0, cc, steps > 0 ? 0x01 : 0x7F],
+];
 
 /// The touch strip at [position] from 0 to 1: 14 bits, high half first.
 List<int> strip(double position) {

@@ -26,9 +26,11 @@ class _HardwarePanelState extends State<HardwarePanel> {
   var _strip = 0.0;
   Object? _error;
 
+  /// What is still to be sent for each knob, in order.
+  final _queues = <int, Future<void>>{};
+
   /// Steps turned and not yet sent, by knob.
   final _pending = <int, int>{};
-  final _turning = <int>{};
 
   @override
   void initState() {
@@ -117,16 +119,31 @@ class _HardwarePanelState extends State<HardwarePanel> {
     });
   }
 
-  /// Sends the steps of one knob, adding up what arrives while a send is under way.
-  Future<void> _turn(int cc, int steps) async {
+  void _queue(int cc, Future<void> Function() work) {
+    _queues[cc] = (_queues[cc] ?? Future<void>.value()).then((_) => work());
+  }
+
+  /// The MPC ignores turns that arrive together with the touch or the release, so both are
+  /// given a moment.
+  void _touch(MpcKnob knob) => _queue(knob.cc, () async {
+    await _send(buttonDown(knob.touchNote));
+    await Future<void>.delayed(const Duration(milliseconds: 150));
+  });
+
+  void _release(MpcKnob knob) => _queue(knob.cc, () async {
+    await Future<void>.delayed(const Duration(milliseconds: 250));
+    await _send(buttonUp(knob.touchNote));
+  });
+
+  /// Adds up what is turned while a send is under way.
+  void _turn(int cc, int steps) {
     _pending[cc] = (_pending[cc] ?? 0) + steps;
-    if (!_turning.add(cc)) return;
-    while (mounted && (_pending[cc] ?? 0) != 0) {
-      final step = _pending[cc]!.clamp(-63, 63);
+    _queue(cc, () async {
+      final step = (_pending[cc] ?? 0).clamp(-63, 63);
+      if (step == 0) return;
       _pending[cc] = _pending[cc]! - step;
       await _send(turn(cc, step));
-    }
-    _turning.remove(cc);
+    });
   }
 
   @override
@@ -170,9 +187,9 @@ class _HardwarePanelState extends State<HardwarePanel> {
           for (final knob in mpcKnobs(model))
             _Dial(
               label: knob.label,
-              onStart: () => _send(buttonDown(knob.touchNote)),
+              onStart: () => _touch(knob),
               onTurn: (steps) => _turn(knob.cc, steps),
-              onEnd: () => _send(buttonUp(knob.touchNote)),
+              onEnd: () => _release(knob),
             ),
         ]),
         _group(tokens, 'Data wheel and cursor', [
