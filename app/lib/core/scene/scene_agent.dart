@@ -158,10 +158,12 @@ class SceneAgent {
       '4 labels, tick marks, screws or values that touch, crowd or clip each other or an edge;\n'
       '5 paired or neighbouring controls that are not aligned or not the same size;\n'
       '6 the product name printed twice, or an oversized nameplate;\n'
-      '7 grilles, plates or badges that only fill a gap.\n'
+      '7 grilles, plates or badges that only fill a gap;\n'
+      '8 knobs under 96 px while their area still has free room;\n'
+      '9 a control group out of the order the request gives, or a selector away from what it selects.\n'
       'Return {"faults": [string], "note": string, "scene": scene}: first list every fault with its point '
       'number and element id, then the whole scene with each of them fixed. An empty list is right only '
-      'when all seven points pass. The note still describes the design.';
+      'when all nine points pass. The note still describes the design.';
 
   String get _rules =>
       '''$_scope
@@ -183,7 +185,9 @@ Rules:
   132 px of width and its label sits 59 px above its centre, its value text 52 px below it (for size 104).
 - Text of 11 px or more, controls of 44 px or more, strong contrast. Leave no large dead areas.
 - A `display` without `text` is where the plugin draws a curve or spectrum; the preview shows a sample
-  there. Add a display only for such a curve, a selector or a value.
+  there. Add a display only for such a curve, a selector or a value. Say what it draws with `curve`.
+- Size knobs to their area: 104 px where it fits, never under 96 px while there is free room.
+- Keep the order the request gives for selectors and controls, each selector above what it selects.
 - Whatever looks like a control, lamp or readout must be one: no invented status lamps or blocks that look
   like buttons. At most two lamps on a page.
 - Print the product name once, on a nameplate at most 300 px wide. At most one grille, never as filler.

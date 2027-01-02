@@ -150,13 +150,31 @@ Future<ui.Image> _decode(Uint8List bytes) async {
 }
 
 /// Value boxes are display elements too; only areas this large hold a graph.
-void _sampleCurve(ui.Canvas canvas, SceneRect area, ui.Color color) {
-  if (area.width < 160 || area.height < 100) return;
+bool _holdsGraph(SceneRect area) => area.width >= 160 && area.height >= 100;
+
+const _curves = ['wave', 'envelope', 'lfo', 'spectrum'];
+
+/// One period of each sample, -1..1 at [t] 0..1.
+double _sample(String kind, double t) => switch (kind) {
+  'envelope' =>
+    t < .08
+        ? t / .08 * 1.8 - .9
+        : t < .3
+        ? .9 - (t - .08) / .22 * .7
+        : t < .7
+        ? .2
+        : .2 - (t - .7) / .3 * 1.1,
+  'lfo' => .8 * math.sin(2 * math.pi * 3 * t),
+  'spectrum' => -.85 + 1.7 * math.exp(-3 * t) * math.pow(math.sin(math.pi * 9 * t), 2),
+  _ => .62 * math.sin(2 * math.pi * 2 * t) + .22 * math.sin(2 * math.pi * 6 * t),
+};
+
+void _sampleCurve(ui.Canvas canvas, SceneRect area, String kind, ui.Color color) {
   final box = ui.Rect.fromLTWH(area.x, area.y, area.width, area.height).deflate(18);
   final path = ui.Path();
   for (var i = 0; i <= 96; i++) {
     final t = i / 96;
-    final y = .62 * math.sin(2 * math.pi * 2 * t) + .22 * math.sin(2 * math.pi * 6 * t);
+    final y = _sample(kind, t);
     final x = box.left + box.width * t, at = box.center.dy - y * box.height / 2;
     i == 0 ? path.moveTo(x, at) : path.lineTo(x, at);
   }
@@ -185,9 +203,12 @@ Future<ui.Image> composePreview(
   final paint = ui.Paint()..filterQuality = ui.FilterQuality.medium;
   canvas.drawImage(await load(backgroundImage(page)), ui.Offset.zero, paint);
   // What the plugin draws is not part of the skin; a sample stands in for it, so no window looks empty.
+  var graphs = 0;
   for (final element in scene.pages[page].elements) {
-    if (element.kind == 'display' && element.data['text'] == null) {
-      _sampleCurve(canvas, element.bounds, ui.Color(scene.role('accent', 0xffffaa3c)));
+    if (element.kind == 'display' && element.data['text'] == null && _holdsGraph(element.bounds)) {
+      final kind = element.data['curve'] as String? ?? _curves[graphs % _curves.length];
+      graphs++;
+      _sampleCurve(canvas, element.bounds, kind, ui.Color(scene.role('accent', 0xffffaa3c)));
     }
   }
   final parameters = {for (final p in scene.parameters.values) p.index: p};

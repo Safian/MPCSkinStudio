@@ -16,7 +16,7 @@ A scene describes a generated skin: which parts sit where, what they are made of
 | `screw`, `roller` | `center`, `radius` | background |
 | `text` | `center`, `text`, `size`, `color`, `tracking` | background |
 | `tape` | `points`, `width` | background |
-| `display` | `rect`, `radius`, `text`, `color`, `arrow` | background: selector face, readout or an area the plugin draws |
+| `display` | `rect`, `radius`, `text`, `color`, `arrow`, `curve` | background: selector face, readout or an area the plugin draws; `curve` (`wave`, `envelope`, `lfo`, `spectrum`) picks the preview sample |
 | `grille`, `led` | `rect` or `center`, `radius`, `color` | background |
 | `slots`, `section` | `rect`, `count` or `text` | background |
 | `knob` | `center`, `style`, `param`, `label`, `qlink` | film strip and value label |

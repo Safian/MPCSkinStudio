@@ -472,6 +472,14 @@
           },
           "arrow": {
            "type": "boolean"
+          },
+          "curve": {
+           "enum": [
+            "wave",
+            "envelope",
+            "lfo",
+            "spectrum"
+           ]
           }
          },
          "required": [
