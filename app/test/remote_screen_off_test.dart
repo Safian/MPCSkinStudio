@@ -23,8 +23,6 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('SSH picture'), findsOneWidget);
-    await tester.tap(find.text('Switch it on'));
-    await tester.pumpAndSettle();
     expect(find.text('Switch Remote Screen on?'), findsOneWidget);
   });
 }

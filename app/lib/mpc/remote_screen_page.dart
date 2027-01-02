@@ -76,6 +76,7 @@ class _RemoteScreenPageState extends State<RemoteScreenPage> {
   var _useFallback = false;
   var _pluginShown = false;
   var _switchingOn = false;
+  var _asked = false;
   Object? _switchError;
 
   String get _key => 'studio.mpc-remote-screen.${widget.host.toLowerCase()}';
@@ -110,6 +111,13 @@ class _RemoteScreenPageState extends State<RemoteScreenPage> {
               _switchedOff = true;
               // The SSH picture right away, where there is one.
               _useFallback = widget.fallback != null;
+            });
+          }
+          // Asked once by itself; the button over the picture stays for later.
+          if (mounted && !_asked && widget.switchOn != null) {
+            _asked = true;
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted) unawaited(_switchOn());
             });
           }
           return;
