@@ -78,9 +78,10 @@ List<(String, int)> mpcButtons(MpcHardwareModel model) {
     ('Program edit', xl ? 0x0C : 0x02),
     ('Mixer', xl ? 0x21 : 0x74),
     ('Sample edit', xl ? 0x2B : 0x06),
-    ('Step seq', xl ? 0x1E : 0x29),
+    ('Grid', xl ? 0x33 : 0x75),
     ('Track mute', xl ? 0x3A : 0x2B),
-    ('Next seq', xl ? 0x1F : 0x2A),
+    // The Key 61 has no Next Seq button: 0x2A is its Touch FX.
+    xl ? ('Next seq', 0x1F) : ('Touch FX', 0x2A),
     ('Q-Link bank', 0x00),
     ('Note repeat', 0x0B),
     ('Full level', 0x27),

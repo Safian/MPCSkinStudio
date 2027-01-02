@@ -83,11 +83,11 @@ class PhoneDeck extends StatelessWidget {
                 _named(label, name, 40),
             ]),
             _row(5, [
-              for (final (label, name) in const [
+              for (final (label, name) in [
                 ('Sample', 'Sample edit'),
-                ('Step seq', 'Step seq'),
+                ('Grid', 'Grid'),
                 ('Mute', 'Track mute'),
-                ('Next seq', 'Next seq'),
+                _xl ? ('Next seq', 'Next seq') : ('Touch FX', 'Touch FX'),
                 ('Undo', 'Undo'),
                 ('Erase', 'Erase'),
               ])
@@ -128,11 +128,11 @@ class PhoneDeck extends StatelessWidget {
               _named('16', '16 level', 34),
             ]),
             _row(5, [
-              for (final (label, name) in const [
+              for (final (label, name) in [
                 ('Undo', 'Undo'),
                 ('Erase', 'Erase'),
                 ('Mute', 'Track mute'),
-                ('Next', 'Next seq'),
+                _xl ? ('Next', 'Next seq') : ('Touch FX', 'Touch FX'),
               ])
                 _named(label, name, 40),
             ]),
@@ -160,7 +160,7 @@ class PhoneDeck extends StatelessWidget {
             _row(5, [
               for (final (label, name) in const [
                 ('Sample', 'Sample edit'),
-                ('Step seq', 'Step seq'),
+                ('Grid', 'Grid'),
                 ('Q bank', 'Q-Link bank'),
                 ('Copy', 'Copy'),
                 ('Delete', 'Delete'),

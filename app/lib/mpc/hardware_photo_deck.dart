@@ -135,7 +135,7 @@ class _PhotoDeckState extends State<PhotoDeck> {
       _button(at(1006, 171, 32, 15), '−', 0x37),
       _button(at(1046, 171, 32, 15), '+', 0x36),
       _named(at(1115, 45, 32, 15), 'Program edit'),
-      _named(at(1156, 45, 32, 15), 'Step seq'),
+      _named(at(1156, 45, 32, 15), 'Grid'),
       _named(at(1196, 45, 32, 15), 'Mixer'),
       _named(at(1236, 45, 32, 15), 'Track mute'),
       _named(at(1276, 45, 32, 15), 'Automation'),
