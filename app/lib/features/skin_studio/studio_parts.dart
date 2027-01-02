@@ -35,7 +35,20 @@ class StudioTopBar extends StatelessWidget {
       decoration: BoxDecoration(
         border: Border(bottom: BorderSide(color: tokens.borderSubtle)),
       ),
-      child: Row(
+      // A window too narrow for every button (large text, long device names) scrolls the bar.
+      child: LayoutBuilder(
+        builder: (context, room) => SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minWidth: room.maxWidth),
+            child: IntrinsicWidth(child: _row(context, tokens, narrow)),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _row(BuildContext context, StudioTokens tokens, bool narrow) => Row(
         children: [
           if (narrow)
             IconButton(tooltip: 'Skins', onPressed: onBack, icon: const Icon(Icons.arrow_back))
@@ -50,11 +63,14 @@ class StudioTopBar extends StatelessWidget {
             child: Row(
               children: [
                 Flexible(
-                  child: Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: tokens.title,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 220),
+                    child: Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: tokens.title,
+                    ),
                   ),
                 ),
                 if (chip != null) ...[const SizedBox(width: 10), Flexible(child: chip!)],
@@ -65,9 +81,7 @@ class StudioTopBar extends StatelessWidget {
           if (!narrow) const Spacer(),
           for (final item in actions) ...[SizedBox(width: narrow ? 4 : 10), item],
         ],
-      ),
-    );
-  }
+      );
 }
 
 /// A toolbar button that shows an icon only, named by its tooltip. [small] is the form for a narrow window.
