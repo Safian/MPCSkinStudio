@@ -1135,7 +1135,7 @@ class _SceneEditorScreenState extends ConsumerState<SceneEditorScreen> {
           ),
         ),
         VerticalDivider(width: 1, color: tokens.borderSubtle),
-        SizedBox(width: narrow ? 220 : 280, child: _inspector()),
+        SizedBox(width: narrow ? 250 : 280, child: _inspector()),
       ],
     );
   }
