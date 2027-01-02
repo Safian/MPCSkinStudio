@@ -18,7 +18,7 @@ Uri? onlineAssistant(CloudAi? provider) => switch (provider) {
   CloudAi.claude => Uri.https('claude.ai', '/new'),
   CloudAi.gemini => Uri.https('gemini.google.com', '/app'),
   CloudAi.openai => Uri.https('chatgpt.com'),
-  null => null,
+  _ => null,
 };
 
 /// Only an explicitly classified body can reach the advisory or draft UI.

@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'platform/agent_cli.dart';
 import 'platform/ai_http.dart';
 import 'tool_bridge.dart';
 import 'ai_settings.dart';
@@ -11,11 +12,23 @@ import 'ai_settings.dart';
 enum CloudAi {
   openai('OpenAI'),
   gemini('Gemini'),
-  claude('Claude');
+  claude('Claude'),
+  antigravityCli('Gemini (Antigravity CLI)', AgentCli.antigravity),
+  claudeCodeCli('Claude Code', AgentCli.claudeCode),
+  codexCli('Codex CLI', AgentCli.codex);
 
-  const CloudAi(this.label);
+  const CloudAi(this.label, [this.cli]);
   final String label;
-  bool get supportsImages => this != claude;
+
+  /// Set for a command line agent: it signs in on its own and has no key here.
+  final AgentCli? cli;
+  bool get supportsImages => this == openai || this == gemini;
+
+  /// The providers that take an API key.
+  static List<CloudAi> get keyed => [openai, gemini, claude];
+
+  /// The providers this platform can run.
+  static List<CloudAi> get available => supportsAgentCli ? values : keyed;
   AiProvider text(String key, {AiBudget? budget}) => switch (this) {
     openai => AiProvider(
       'https://api.openai.com/v1',
@@ -38,6 +51,28 @@ enum CloudAi {
       budget: budget,
       protocol: AiProtocol.claude,
     ),
+    // The same models as the API presets; Codex keeps its own default.
+    antigravityCli => AiProvider(
+      cli!.name,
+      'gemini-4-hydrogen',
+      '',
+      budget: budget,
+      protocol: AiProtocol.cli,
+    ),
+    claudeCodeCli => AiProvider(
+      cli!.name,
+      'claude-haiku-5-5',
+      '',
+      budget: budget,
+      protocol: AiProtocol.cli,
+    ),
+    codexCli => AiProvider(
+      cli!.name,
+      codexDefaultModel,
+      '',
+      budget: budget,
+      protocol: AiProtocol.cli,
+    ),
   };
   AiProvider image(String key, {AiBudget? budget}) => switch (this) {
     openai => AiProvider(
@@ -57,13 +92,19 @@ enum CloudAi {
     claude => throw const BridgeException(
       'Claude does not generate raster images. Select OpenAI, Gemini or a local image provider.',
     ),
+    antigravityCli || claudeCodeCli || codexCli => throw const BridgeException(
+      'Command line agents do not generate images. Select OpenAI, Gemini or a local image provider.',
+    ),
   };
   static CloudAi? fromName(Object? name) => values.where((v) => v.name == name).firstOrNull;
 }
 
 const claudeApiVersion = '2026-10-21';
 
-enum AiProtocol { compatible, openai, geminiText, geminiImage, claude }
+/// Stands for whatever model Codex is set to use.
+const codexDefaultModel = 'codex-default';
+
+enum AiProtocol { compatible, openai, geminiText, geminiImage, claude, cli }
 
 class AiEmptyTextException extends BridgeException {
   const AiEmptyTextException({required this.retryable})
@@ -82,7 +123,7 @@ class AiHttpException extends BridgeException {
       AiProtocol.openai => 'OpenAI',
       AiProtocol.geminiText || AiProtocol.geminiImage => 'Gemini',
       AiProtocol.claude => 'Claude',
-      AiProtocol.compatible => 'The provider',
+      AiProtocol.compatible || AiProtocol.cli => 'The provider',
     };
     return switch (status) {
       401 =>
@@ -120,6 +161,8 @@ class AiProvider {
 
   Uri endpoint(String operation) {
     _ensureActive();
+    // A command line agent has no address; [base] names the program.
+    if (protocol == AiProtocol.cli) return Uri(scheme: 'cli', host: base);
     if (protocol != AiProtocol.compatible && key.trim().isEmpty) {
       throw const BridgeException('Enter the API key for the selected provider.');
     }
@@ -223,10 +266,25 @@ class AiProvider {
   }
 
   Future<Json> chat(List<Json> messages, {int maxTokens = 2048}) async {
+    if (protocol == AiProtocol.cli) return _cliChat(messages, maxTokens);
     final request = chatRequest(messages, maxTokens);
     endpoint(request.$1);
     budget?.reserve(model, tokens: maxTokens);
     return decodeChat(await _request(request.$1, request.$2));
+  }
+
+  Future<Json> _cliChat(List<Json> messages, int maxTokens) async {
+    _ensureActive();
+    final cli = AgentCli.values.byName(base);
+    budget?.reserve(model, tokens: maxTokens);
+    final text = await runAgentCli(
+      cli,
+      messages,
+      cancel: _cancel,
+      model: model == codexDefaultModel ? null : model,
+      effort: effort,
+    );
+    return {'text': text, 'usage': null};
   }
 
   Json geminiImageRequest(String prompt, Uint8List? reference) => {
@@ -319,9 +377,8 @@ class AiProvider {
         throw const BridgeException('Invalid ComfyUI output.');
       }
       return await _getBounded(
-        endpoint(
-          'view',
-        ).replace(queryParameters: {'filename': filename, 'subfolder': subfolder, 'type': type}),
+        endpoint('view')
+            .replace(queryParameters: {'filename': filename, 'subfolder': subfolder, 'type': type}),
       );
     }
     throw const BridgeException('ComfyUI returned no image.');
@@ -342,7 +399,7 @@ class AiProvider {
   }
 
   Future<Uint8List> image(String prompt, {bool webUi = false, Uint8List? reference}) async {
-    if (protocol == AiProtocol.claude || protocol == AiProtocol.geminiText) {
+    if (const {AiProtocol.claude, AiProtocol.geminiText, AiProtocol.cli}.contains(protocol)) {
       throw const BridgeException('This provider does not generate images.');
     }
     if (protocol == AiProtocol.geminiImage) {

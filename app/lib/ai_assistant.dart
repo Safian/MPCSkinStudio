@@ -369,7 +369,7 @@ class _AiAssistantState extends State<AiAssistant> {
               value: cloud?.name ?? 'local',
               onChanged: busy ? null : (v) => _updateState(() => cloud = CloudAi.fromName(v)),
               items: [
-                for (final service in CloudAi.values)
+                for (final service in CloudAi.available)
                   DropdownMenuItem(value: service.name, child: Text(service.label)),
                 const DropdownMenuItem(value: 'local', child: Text('Local / advanced')),
               ],
@@ -381,7 +381,7 @@ class _AiAssistantState extends State<AiAssistant> {
               child: const Text('Forget keys'),
             ),
           ];
-          final keyField = cloud == null
+          final keyField = cloud == null || cloud!.cli != null
               ? null
               : field('${cloud!.label} API key', cloudKeys[cloud]!, secret: true);
           final content = Column(
@@ -394,7 +394,7 @@ class _AiAssistantState extends State<AiAssistant> {
                     ...providerControls.skip(1),
                   ],
                 ),
-              if (cloud == CloudAi.claude && !imageAvailable && !appleArtwork)
+              if (cloud != null && !cloud!.supportsImages && !imageAvailable && !appleArtwork)
                 const Text('Add a Gemini or OpenAI key in AI settings to generate artwork.'),
               if (widget.advancedSettings && cloud == null)
                 ExpansionTile(

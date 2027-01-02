@@ -44,6 +44,12 @@ The iPhone runner checks availability of the on-device Foundation Models system 
 
 The **Create Label** App Shortcut receives only the dictated label string. Studio prepares a native label for the current editable page and approves it through the ordinary document edit path. The current projection must still match when the user confirms.
 
+## Command line agents
+
+On macOS, Linux and Windows the default agent can be an installed, signed-in command line program: Antigravity CLI (`agy`, for Gemini; Gemini CLI no longer serves individual accounts), Claude Code (`claude`) or Codex CLI (`codex`). It is used only when chosen, never as a fallback. The app runs the unmodified program and never reads its login ([`agent_cli_io.dart`](../../app/lib/platform/agent_cli_io.dart)). It looks on `PATH` and in the usual install folders, because a desktop launch does not get the shell's `PATH`.
+
+Each request runs in a new empty directory with the prompt on stdin. Claude Code runs with every tool removed. Antigravity has no such switch, so command, write, web and MCP actions are denied, and the app stops a run that completes any tool step other than reading the attached pictures. Codex runs read-only with its shell, web search and apps off. Command line agents generate no images.
+
 ## Provider API
 
 In **AI settings** or initial setup, select one OpenAI, Gemini or Claude provider, paste its key and choose **Save and check**. Other saved keys stay in the secure profile. Use **Remove saved key** and save to remove the selected key. The [provider presets](../../app/lib/ai_provider.dart) select authenticated endpoints and model IDs. Each key goes only to its own provider. If the text provider is Claude, the artwork action names the configured Gemini or OpenAI provider before launching the request. **Advanced AI settings** on desktop exposes local endpoints and independent model IDs. The session budget reserves request count, requested output tokens and image count with an exact model-ID allowlist. Actual cost depends on provider billing. Use HTTPS or explicit HTTP loopback.
