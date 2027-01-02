@@ -82,6 +82,8 @@ Widget buildMpcRemoteControlPage(String endpoint) {
       ),
     ),
     overlay: session.device.watchOverlay,
+    pluginTap: session.device.remoteTap,
+    pluginDrag: session.device.remoteDrag,
     fallback: (back) => XlRemoteView(
       endpoint: session.device.peer,
       frames: session.device.watchXlScreen,
