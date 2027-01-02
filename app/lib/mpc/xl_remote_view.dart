@@ -68,7 +68,7 @@ class _XlRemoteViewState extends State<XlRemoteView> {
   late final AppLifecycleListener _lifecycle;
   StreamSubscription<XlScreen>? _capture;
   ui.Image? _image;
-  Timer? _frameExpiry, _markerTimer, _resumeFramesTimer, _dragDebounceTimer, _recElapsedTimer;
+  Timer? _frameExpiry, _markerTimer, _resumeFramesTimer, _dragDebounceTimer, _recElapsedTimer, _retryTimer;
   int _generation = 0;
   int? _lastPixelHash;
   Object? _captureError, _touchError;
@@ -345,11 +345,18 @@ class _XlRemoteViewState extends State<XlRemoteView> {
     StudioLog.error('remote', 'XlRemoteView stream lost', error: error);
     unawaited(_stop());
     setState(() => _captureError = error);
+    // The MPC app restarting closes the connection for a while; a taken screen is not asked again.
+    if (!'$error'.startsWith('Another viewer')) {
+      _retryTimer = Timer(const Duration(seconds: 5), () {
+        if (mounted) _start();
+      });
+    }
   }
 
   Future<void> _stop() async {
     ++_generation;
     _lastPixelHash = null;
+    _retryTimer?.cancel();
     final capture = _capture;
     _capture = null;
     _frameExpiry?.cancel();
