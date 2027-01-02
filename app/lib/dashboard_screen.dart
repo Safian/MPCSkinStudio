@@ -670,7 +670,10 @@ class _DeviceCard extends StatelessWidget {
                     children: [
                       Expanded(
                         child: Text(
-                          project.name,
+                          // The same name on two drives is told apart by its drive.
+                          list.where((other) => other.name == project.name).length > 1
+                              ? '${project.name} · ${project.driveLabel}'
+                              : project.name,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: tokens.body,

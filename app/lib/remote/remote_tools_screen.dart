@@ -285,6 +285,19 @@ class _RemoteToolsScreenState extends State<RemoteToolsScreen> {
       if (!mounted || _selectedProject?.xpjPath != project.xpjPath) return;
       setState(() {
         _samples = samples;
+        // Kept originals add files, so the list on the left counts again.
+        _projects = [
+          for (final each in _projects)
+            each.xpjPath == project.xpjPath
+                ? MpcRemoteProject(
+                    name: each.name,
+                    xpjPath: each.xpjPath,
+                    dataDirPath: each.dataDirPath,
+                    driveLabel: each.driveLabel,
+                    wavCount: samples.length,
+                  )
+                : each,
+        ];
         for (final path in result.outcomes.keys) {
           _summaries.remove(path);
         }
