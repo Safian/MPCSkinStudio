@@ -14,7 +14,7 @@ Available on **macOS, Windows, Linux, iOS, Android, and Web** (all built from on
 | **Windows** (x64) | [TUISkinDeck-windows.zip](https://github.com/Safian/TUISkinDeck/releases/download/v0.2.0/TUISkinDeck-windows.zip) | Portable desktop bundle |
 | **Linux** (x64) | [TUISkinDeck-linux.tar.gz](https://github.com/Safian/TUISkinDeck/releases/download/v0.2.0/TUISkinDeck-linux.tar.gz) | Portable desktop bundle (GTK 3 / libsecret) |
 | **Android** | [TUISkinDeck-android.apk](https://github.com/Safian/TUISkinDeck/releases/download/v0.2.0/TUISkinDeck-android.apk) | Direct APK download · Google Play submission pending |
-| **iOS** | [TestFlight (Public Alpha)](https://testflight.apple.com/join/mUcFjkkV) | `v0.2.0 (3)`, waiting for Apple beta review · or build from source with Xcode |
+| **iOS** | [TestFlight (Public Alpha)](https://testflight.apple.com/join/mUcFjkkV) | `v0.2.0 (3)` · or build from source with Xcode |
 | **Web** | Run from source (`python3 run.py web`) | Browser-based editor with local browser storage |
 
 All release files and SHA-256 checksums are published on the [**v0.2.0 Alpha Release page**](https://github.com/Safian/TUISkinDeck/releases/tag/v0.2.0).
