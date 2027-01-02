@@ -39,7 +39,11 @@ class RemoteScreenPage extends StatefulWidget {
     this.pluginTap,
     this.pluginDrag,
     this.fallback,
+    this.hardware,
   });
+
+  /// The MPC's buttons, pads and knobs.
+  final Widget? hardware;
 
   final String host;
   final String? deviceName;
@@ -232,6 +236,7 @@ class _RemoteScreenPageState extends State<RemoteScreenPage> {
       },
       deviceName: widget.deviceName,
       headerActions: widget.headerActions,
+      hardware: widget.hardware,
       connection: 'Remote Screen',
       captureHint: 'MPC Remote Screen unavailable. $_howToSwitchOn',
       actions: [
