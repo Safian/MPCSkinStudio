@@ -333,6 +333,13 @@ class Scene {
         if (element.isControl && math.min(b.width, b.height) < 44) {
           findings.add('${element.id} is too small to touch reliably');
         }
+        if (element.data['look'] == 'toggle' && (b.width < 56 || b.height < 70)) {
+          findings.add('${element.id} draws a tiny switch: a toggle needs 56 x 70');
+        }
+        if (element.isControl &&
+            (b.x < 6 || b.y < 6 || b.right > width - 6 || b.bottom > height - 6)) {
+          findings.add('${element.id} touches the screen edge');
+        }
       }
       for (final knob in controls.where((e) => e.kind == 'knob')) {
         final label = knob.labelBounds;

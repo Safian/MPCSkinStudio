@@ -45,9 +45,9 @@ Looks, set in `styles`: knobs `knurled-aluminium`, `black-skirt`, `arc-collar` (
 
 ```dart
 final scene = Scene.parse(sceneText, schemaText); // throws CoreError naming the element
-final findings = scene.review();                  // off screen, too small to touch, overlapping controls
+final findings = scene.review();                  // off screen or at the edge, too small, overlapping, covered labels
 final files = await renderScene(scene);           // TUI.json, Q-Links.json, PNGs
-final image = await composePreview(scene, files); // one page with preview values
+final image = await composePreview(scene, files); // one page with preview values, sample curves in graph windows
 ```
 
 ## Agent
@@ -59,6 +59,6 @@ final image = await composePreview(scene, files); // one page with preview value
 3. `variants(brief.answered(…))` streams three proposals; `first: 3` asks for three more.
 4. `refine(brief, scene, instruction, elementId:, other:)` changes a picked scene. The editor keeps earlier texts for undo and versions.
 
-Each reply is parsed, reviewed and sent back for repair, at most twice. One of those rounds shows the model its rendered screen. Parameters always come from the plugin and user fixed Q-Links override the model. A `note` tells the user when a request was advised against.
+Each reply is parsed, reviewed and sent back for repair, at most twice. One of those rounds shows the model its rendered screen and asks for a fault list against fixed points before the fixed scene. When the request budget runs out, the last usable scene is returned. Parameters always come from the plugin and user fixed Q-Links override the model. A `note` tells the user when a request was advised against.
 
 The kit has one look per control kind so far. The editor screens are not part of this format.

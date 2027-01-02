@@ -7,7 +7,7 @@ import 'tool_bridge.dart';
 
 /// A hard request/output reservation budget, not a fabricated monetary quote.
 class AiBudget {
-  int maxRequests = 20, maxOutputTokens = 48000, maxImages = 8;
+  int maxRequests = 20, maxOutputTokens = 96000, maxImages = 8;
   int requests = 0, outputTokens = 0, images = 0;
   final Set<String> allowedModels = {};
   bool _configured = false;
@@ -36,7 +36,7 @@ class AiBudget {
     if (requests >= maxRequests ||
         outputTokens + tokens > maxOutputTokens ||
         images + (image ? 1 : 0) > maxImages) {
-      throw const BridgeException('AI request budget exhausted.');
+      throw const AiBudgetException();
     }
     requests++;
     outputTokens += tokens;

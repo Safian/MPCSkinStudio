@@ -3,6 +3,7 @@
 //
 // Turns a scene into the files of an MPC skin. Runs on every Flutter platform.
 import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -148,6 +149,27 @@ Future<ui.Image> _decode(Uint8List bytes) async {
   return image;
 }
 
+/// Value boxes are display elements too; only areas this large hold a graph.
+void _sampleCurve(ui.Canvas canvas, SceneRect area, ui.Color color) {
+  if (area.width < 160 || area.height < 100) return;
+  final box = ui.Rect.fromLTWH(area.x, area.y, area.width, area.height).deflate(18);
+  final path = ui.Path();
+  for (var i = 0; i <= 96; i++) {
+    final t = i / 96;
+    final y = .62 * math.sin(2 * math.pi * 2 * t) + .22 * math.sin(2 * math.pi * 6 * t);
+    final x = box.left + box.width * t, at = box.center.dy - y * box.height / 2;
+    i == 0 ? path.moveTo(x, at) : path.lineTo(x, at);
+  }
+  canvas.drawPath(
+    path,
+    ui.Paint()
+      ..style = ui.PaintingStyle.stroke
+      ..strokeWidth = 2.5
+      ..color = color,
+  );
+  sceneText(canvas, 'SAMPLE', box.right - 24, box.bottom, 11, color.withAlpha(150));
+}
+
 /// The page as the MPC lays it out, drawn from the rendered [files] and the parameters' preview values.
 /// [values] overrides preview values by parameter id.
 Future<ui.Image> composePreview(
@@ -162,6 +184,12 @@ Future<ui.Image> composePreview(
   final canvas = ui.Canvas(recorder);
   final paint = ui.Paint()..filterQuality = ui.FilterQuality.medium;
   canvas.drawImage(await load(backgroundImage(page)), ui.Offset.zero, paint);
+  // What the plugin draws is not part of the skin; a sample stands in for it, so no window looks empty.
+  for (final element in scene.pages[page].elements) {
+    if (element.kind == 'display' && element.data['text'] == null) {
+      _sampleCurve(canvas, element.bounds, ui.Color(scene.role('accent', 0xffffaa3c)));
+    }
+  }
   final parameters = {for (final p in scene.parameters.values) p.index: p};
   for (final element in scene.pages[page].elements) {
     for (final entry in sceneEntries(scene, element)) {
