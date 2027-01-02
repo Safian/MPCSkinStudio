@@ -330,11 +330,133 @@ Future<SkinFiles> repaintSkin(SkinFiles files, RestyleSpec spec, String schema) 
       if (e.picture != null && e.frames > 1) e.picture!: e.frames,
   };
   final out = {...files};
+  final veils = <String>[];
   for (final (name, path) in skinPictures(files)) {
     final rule = spec.ruleFor(name);
-    if (rule != null) out[path] = await _repaintOne(name, files[path]!, rule, frames[name] ?? 1);
+    if (rule == null) continue;
+    if (rule.action == 'veil') {
+      veils.add(name);
+    } else {
+      out[path] = await _repaintOne(name, files[path]!, rule, frames[name] ?? 1);
+    }
   }
-  return _backdrops(out, spec, schema);
+  // Veils take the colour of the ground, so they come after it is painted.
+  final done = await _backdrops(out, spec, schema);
+  return veils.isEmpty ? done : _veils(done, veils);
+}
+
+/// Opacity of a veil: enough that a switched off control is plainly faded.
+const _veilAlpha = 128;
+
+/// A veil of the light ground of the skin; where the ground under a large one is dark (a display), of that.
+Future<SkinFiles> _veils(SkinFiles files, List<String> names) async {
+  final out = {...files};
+  final folder = skinFolder(files);
+  final inventory = SkinInventory.read(files);
+  final pictures = <String, Pixels>{
+    for (final (name, path) in skinPictures(files)) name: await restylePixels(files[path]!),
+  };
+  final grounds = pageGrounds(inventory, pictures);
+  for (final name in names) {
+    final uses = [
+      for (final e in inventory.elements)
+        if (e.picture == name && grounds[e.page] != null) e,
+    ];
+    final counts = <int, int>{};
+    for (final e in uses) {
+      final ground = grounds[e.page]!.data;
+      for (var y = math.max(0, e.y); y < math.min(628, e.y + e.height); y += 4) {
+        for (var x = math.max(0, e.x); x < math.min(1280, e.x + e.width); x += 4) {
+          final i = (y * 1280 + x) * 4;
+          if (ground[i + 3] == 0) continue;
+          final colour = (ground[i] & 248) << 16 | (ground[i + 1] & 248) << 8 | ground[i + 2] & 248;
+          counts.update(colour, (n) => n + 1, ifAbsent: () => 1);
+        }
+      }
+    }
+    if (counts.isEmpty) continue;
+    // The colour most of the ground has.
+    final colour = counts.entries.reduce((a, b) => b.value > a.value ? b : a).key + 0x040404;
+    final flat = [colour >> 16 & 255, colour >> 8 & 255, colour & 255, _veilAlpha];
+    final source = pictures[name]!;
+    final plain = Uint8List(source.width * source.height * 4);
+    for (var i = 0; i < plain.length; i++) {
+      plain[i] = flat[i % 4];
+    }
+    out['$folder$name'] = encodePng(source.width, source.height, [plain]);
+
+    // Large placements, by the tab or definition that holds the part and the size.
+    final own = <(String, int, int), String>{};
+    for (final e in uses) {
+      if (e.width * e.height < veilArea) continue;
+      final key = (e.component.isEmpty ? 'tab ${e.page}' : e.component, e.width, e.height);
+      if (own.containsKey(key)) continue;
+      final ground = grounds[e.page]!.data;
+      final data = Uint8List(e.width * e.height * 4);
+      for (var y = 0; y < e.height; y++) {
+        for (var x = 0; x < e.width; x++) {
+          final gx = e.x + x, gy = e.y + y, i = (y * e.width + x) * 4;
+          data.setRange(i, i + 4, flat);
+          if (gx < 0 || gy < 0 || gx >= 1280 || gy >= 628) continue;
+          final t = (gy * 1280 + gx) * 4;
+          final light = 299 * ground[t] + 587 * ground[t + 1] + 114 * ground[t + 2];
+          if (ground[t + 3] > 0 && light < 110000) data.setRange(i, i + 3, ground, t);
+        }
+      }
+      final png = encodePng(e.width, e.height, [data]);
+      final picture = '$veilPrefix${sha256.convert(png).toString().substring(0, 12)}.png';
+      out['$folder$picture'] = png;
+      own[key] = picture;
+    }
+    if (own.isNotEmpty) _renameVeils(out, folder, name, own);
+  }
+  return out;
+}
+
+/// Points the large parts that show [name] at their own pictures.
+void _renameVeils(
+  SkinFiles files,
+  String folder,
+  String name,
+  Map<(String, int, int), String> own,
+) {
+  Object? at(Object? node, String key) => has(node, key) ? get(node, key) : null;
+  var changed = false;
+  void visit(Object? node, String holder) {
+    if (node is List) {
+      for (final item in node) {
+        visit(item, holder);
+      }
+      return;
+    }
+    if (node is! Obj) return;
+    final tab = at(node, 'tabName');
+    if (tab is String) holder = 'tab $tab';
+    final key = at(node, 'key');
+    if (key is String && at(node, 'value') is Obj) holder = key;
+    final image = at(at(node, 'componentData'), 'data'), bounds = at(node, 'bounds');
+    if (at(image, 'image') == name && bounds != null) {
+      final box = '${get(bounds, 'bounds')}'.split(' ').map(double.parse).toList();
+      final picture = own[(holder, box[2].round(), box[3].round())];
+      if (picture != null) {
+        replace(image as Obj, 'image', picture);
+        changed = true;
+      }
+    }
+    for (final pair in node.pairs) {
+      visit(pair.value, holder);
+    }
+  }
+
+  for (final path in files.keys.toList()) {
+    if (!path.startsWith(folder) || !path.endsWith('.json') || path.endsWith('Q-Links.json')) {
+      continue;
+    }
+    changed = false;
+    final tree = parseLossless(utf8.decode(files[path]!));
+    visit(tree, '');
+    if (changed) files[path] = Uint8List.fromList(dumpsBytes(tree));
+  }
 }
 
 /// Up to [limit] pages as the skin alone shows them. Texts filled at run time appear as `<name>`, `<value>`,

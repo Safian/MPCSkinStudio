@@ -95,6 +95,8 @@ Return one JSON object and nothing else:
                "look": "knurled-aluminium|black-skirt|arc-collar|white-pot"}]}
 Actions: tint maps the dark parts of a picture to "from" and the light parts to "to"; material fills the shape
 with a material (backgrounds); window makes a recessed dark window of colour "from" (value boxes, graph grounds);
+veil is for the translucent pictures that switch controls off (names with "veil"): each takes the colour of the
+bare ground under it, so that it fades the controls and never shows as a block; never tint or darken a veil;
 knob redraws a rotating film strip; key puts a key body of colour "from" under a label and writes it in "to".
 The first matching rule wins; unmatched pictures are kept.
 Pick a material whose grain matches the example: "metal.champagne" has a coarse brush, "metal.satin" is the same
@@ -180,6 +182,7 @@ most places and wrong in a few. The skin must look like one physical device, and
           ..addAll(lostDetail(inventory, before, after, pictures))
           ..addAll(referenceFindings(after, pictures, references))
           ..addAll(grainFindings(after, pictures, references))
+          ..addAll(veilFindings(after, pictures))
           ..addAll(structureChanges(original, files))
           ..addAll(themeFindings(files, job.pairs))
           ..addAll(visibilityFindings(inventory, was, after, now));

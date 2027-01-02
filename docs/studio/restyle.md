@@ -9,8 +9,10 @@ imports and pictures, and `colors.json` when the plugin reads a theme.
    - `colors`: a skin colour replaced everywhere.
    - `inks`: a colour replaced inside the components matching a name pattern.
    - `theme`: `colors.json` tokens, which colour what the plugin draws.
-   - `pictures`: the first matching rule wins: `keep`, `tint`, `material`, `window`, `knob` or `key`. Size is
+   - `pictures`: the first matching rule wins: `keep`, `tint`, `material`, `window`, `knob`, `key` or `veil`. Size is
      kept, and so is baked detail; `knob` redraws rotating strips and `key` puts a key body under a label.
+     `veil` repaints the translucent picture that switches controls off in the colour of the bare ground, so it
+     fades them without showing as a block. A large veil gets a picture of its own that follows a dark display.
    - `backdrops`: windows, plates, names and screws painted into a page's background picture, for what the skin
      lacks compared with the example. `surface` copies a rectangle of another page's background, to repair a page
      so that it matches the others; large new plates on a page with its own surface are refused.
@@ -20,6 +22,7 @@ imports and pictures, and `colors.json` when the plugin reads a theme.
 4. **Checks**, whose findings go back to the model:
    - only colours, pictures, backdrops and hashes differ;
    - nothing visible before is invisible now, and no shape that had edges is flat;
+   - no switched off veil shows as a block over bare ground;
    - no opaque text sits on a ground of about its own brightness, no backdrop text runs into a control;
    - the given theme colour pairs keep a contrast of 3;
    - a repainted faceplate is not much coarser than the example;

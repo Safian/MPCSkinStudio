@@ -339,7 +339,8 @@ class PictureRule {
   /// A file name pattern with `*`.
   final String pattern;
 
-  /// `keep`, `tint` (dark to [from], light to [to]), `material` (fill with [material]), `window` (dark glass
+  /// `veil` (a switched off veil in the colour of the bare ground under it), `keep`, `tint` (dark to [from],
+  /// light to [to]), `material` (fill with [material]), `window` (dark glass
   /// [from]), `knob` (redraw a rotating film strip as [look] with the arc colour [to]) or `key` (put a key
   /// body of colour [from] under a label, the label in [to]).
   final String action;
@@ -347,7 +348,7 @@ class PictureRule {
 
   bool matches(String name) => _glob(pattern).hasMatch(name);
 
-  static const actions = {'keep', 'tint', 'material', 'window', 'knob', 'key'};
+  static const actions = {'keep', 'tint', 'material', 'window', 'knob', 'key', 'veil'};
 }
 
 /// Fixed decoration (windows, plates, names, screws) painted behind the controls of the pages matching
@@ -597,7 +598,9 @@ bool _sameShape(Object? a, Object? b) {
       final now = b[key];
       if (_isColourKey('$key')) return now is String;
       // A background picture may only give way to a backdrop.
-      if (key == 'image' && now is String && now.startsWith(backdropPrefix)) {
+      if (key == 'image' &&
+          now is String &&
+          (now.startsWith(backdropPrefix) || now.startsWith(veilPrefix))) {
         return a[key] is String;
       }
       return _sameShape(a[key], now);
@@ -617,7 +620,9 @@ List<String> structureChanges(SkinFiles before, SkinFiles after) {
     for (final name in before.keys)
       if (!after.containsKey(name)) '$name is gone',
     for (final name in after.keys)
-      if (!before.containsKey(name) && !name.split('/').last.startsWith(backdropPrefix))
+      if (!before.containsKey(name) &&
+          !name.split('/').last.startsWith(backdropPrefix) &&
+          !name.split('/').last.startsWith(veilPrefix))
         '$name is new',
   ];
   for (final name in before.keys) {
@@ -1008,6 +1013,72 @@ List<String> referenceFindings(
   ];
 }
 
+/// The prefix of the veil pictures the restyle makes for large switched off areas.
+const veilPrefix = 'veil_';
+
+/// The bare ground of each page: its own background, without any component on it.
+Map<String, Pixels> pageGrounds(SkinInventory inventory, Map<String, Pixels> pictures) {
+  final grounds = <String, Pixels>{};
+  for (final e in inventory.elements) {
+    if (e.component.isNotEmpty || !e.background) continue;
+    final ground = grounds[e.page] ??= _blank();
+    final fill = e.fill, picture = e.picture == null ? null : pictures[e.picture];
+    if (fill != null) _fill(ground, fill, e.x, e.y, e.width, e.height);
+    if (picture != null) {
+      composite(ground, picture, e.x, e.y, e.width, e.height, frames: e.frames);
+    }
+  }
+  return grounds;
+}
+
+/// From this area a veil covers surfaces of more than one colour and gets a picture of its own.
+const veilArea = 200000;
+
+/// A switched off veil must fade the controls only: over bare ground it may not show as a block.
+List<String> veilFindings(SkinInventory inventory, Map<String, Pixels> pictures) {
+  final grounds = pageGrounds(inventory, pictures);
+  final seen = <String>{};
+  final found = <String, (int, String)>{};
+  for (final e in inventory.elements) {
+    final name = e.picture;
+    final picture = name == null ? null : pictures[name];
+    final ground = grounds[e.page];
+    if (name == null || !name.contains('veil') || picture == null || ground == null) continue;
+    if (!seen.add('${e.page} $name ${e.x} ${e.y} ${e.width} ${e.height}')) continue;
+    var changed = 0, total = 0;
+    var worst = 0.0;
+    for (var y = math.max(0, e.y); y < math.min(628, e.y + e.height); y += 2) {
+      for (var x = math.max(0, e.x); x < math.min(1280, e.x + e.width); x += 2) {
+        final t = (y * 1280 + x) * 4;
+        final s =
+            ((y - e.y) * picture.height ~/ e.height * picture.width +
+                (x - e.x) * picture.width ~/ e.width) *
+            4;
+        if (ground.data[t + 3] == 0) continue;
+        final under = _grey(ground.data[t], ground.data[t + 1], ground.data[t + 2]);
+        final over = _grey(picture.data[s], picture.data[s + 1], picture.data[s + 2]);
+        total++;
+        // One small veil picture serves light and dark spots alike: only a large one can follow a display.
+        if (under < 110 && e.width * e.height < veilArea) continue;
+        final step = ((over - under) * picture.data[s + 3] / 255).abs();
+        if (step > 24) {
+          changed++;
+          worst = math.max(worst, step);
+        }
+      }
+    }
+    // A box that cuts a corner of another surface is not a block of its own.
+    if (total == 0 || changed * 12 < total) continue;
+    final what =
+        '${(100 * changed / total).round()}% of the bare ground under it changes by up to ${worst.round()} of 255';
+    found[name] = ((found[name]?.$1 ?? 0) + 1, found[name]?.$2 ?? '$what, first ${e.where}');
+  }
+  return [
+    for (final MapEntry(key: name, value: (count, what)) in found.entries)
+      'veil shows as a block: $name at $count places, $what. Use the "veil" action for it',
+  ];
+}
+
 /// Typical step between a light pixel and the one under it: the strength of a surface's grain.
 double _roughness(Pixels picture) {
   final steps = List.filled(256, 0);
@@ -1063,7 +1134,11 @@ int findingScore(List<String> findings) {
       score += 100;
     } else {
       final places = RegExp(r'(\d+) (?:times|places)').firstMatch(finding);
-      score += places == null ? 20 : int.parse(places[1]!);
+      score += finding.startsWith('veil ')
+          ? 500
+          : places == null
+          ? 20
+          : int.parse(places[1]!);
     }
   }
   return score;
