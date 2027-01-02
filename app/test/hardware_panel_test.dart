@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tuiskindeck/mpc/hardware_map.dart';
@@ -98,6 +99,21 @@ void main() {
     await drain(tester);
     expect(device.sent.where((m) => m[0] == 0x90 && m[2] == 0x7F), hasLength(1));
     expect(device.sent.last, buttonUp(knob.touchNote));
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('desktop: full screen from the button beside the picture, and back with Esc', (
+    tester,
+  ) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    await pump(tester, on: true, size: const Size(1280, 800));
+    await tester.tap(find.byTooltip('Full screen'));
+    await slide(tester);
+    expect(find.byTooltip('Menu'), findsNothing);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await slide(tester);
+    expect(find.byTooltip('Menu'), findsOneWidget);
+    expect(tester.takeException(), isNull);
     debugDefaultTargetPlatformOverride = null;
   });
 

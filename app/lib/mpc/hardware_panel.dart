@@ -78,7 +78,7 @@ class _HardwarePanelState extends State<HardwarePanel> {
       if (_model != null) _on = await widget.device.hardwareControlsOn();
       _known[widget.device] = (_model, _on);
     }, quietly: quietly);
-    if (mounted && _error == null) widget.onActive(_model != null && _on);
+    if (mounted) widget.onActive(_error == null && _model != null && _on);
   }
 
   Future<void> _guard(Future<void> Function() work, {bool quietly = false}) async {
@@ -311,6 +311,7 @@ class _HardwarePanelState extends State<HardwarePanel> {
           child: PhotoDeck(
             controls: controls,
             screen: widget.screen,
+            onFullScreen: widget.onFullScreen,
             menu: OutlinedButton.icon(
               onPressed: () => unawaited(_more(controls)),
               icon: const Icon(Icons.more_horiz, size: 16),

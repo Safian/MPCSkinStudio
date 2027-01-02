@@ -8,7 +8,15 @@ import 'hardware_widgets.dart';
 /// The controls of the desktop window: Akai's picture of the MPC with working buttons, pads
 /// and knobs on it. Positions are in the pixels of the pictures.
 class PhotoDeck extends StatefulWidget {
-  const PhotoDeck({super.key, required this.controls, required this.screen, required this.menu});
+  const PhotoDeck({
+    super.key,
+    required this.controls,
+    required this.screen,
+    required this.menu,
+    required this.onFullScreen,
+  });
+
+  final VoidCallback onFullScreen;
 
   final HardwareControls controls;
 
@@ -90,6 +98,13 @@ class _PhotoDeckState extends State<PhotoDeck> {
           ),
         ),
 
+      // Beside the picture, so that it covers nothing of the MPC's screen.
+      _fullScreen(
+        _large
+            ? const Rect.fromLTWH(1420, 508, 64, 64)
+            : Rect.fromLTWH(display.right - 44, 0, 44, 44),
+      ),
+
       // Pad banks A and B above C and D.
       for (var i = 0; i < 4; i++) _bank(at(183.0 + 40 * (i % 2), 44.0 + 28 * (i ~/ 2), 33, 15), i),
       _button(at(50, 137, 34, 16), 'Tap tempo', 0x35),
@@ -148,6 +163,7 @@ class _PhotoDeckState extends State<PhotoDeck> {
         child: Image.asset('assets/devices/photos/mpc_xl.png', fit: BoxFit.fill),
       ),
       Positioned.fromRect(rect: at(197, 18, 267, 165), child: widget.screen),
+      _fullScreen(const Rect.fromLTWH(820, 40, 56, 56)),
       for (var i = 0; i < 16; i++) _knob(at(24 + i * 38.6, 261, 28, 28), knobs[i]),
       _strip(at(36, 345, 40, 148)),
       for (var row = 0; row < 4; row++)
@@ -193,6 +209,16 @@ class _PhotoDeckState extends State<PhotoDeck> {
         ),
     ];
   }
+
+  Widget _fullScreen(Rect rect) => Positioned.fromRect(
+    rect: rect,
+    child: IconButton.outlined(
+      tooltip: 'Full screen',
+      padding: EdgeInsets.zero,
+      onPressed: widget.onFullScreen,
+      icon: Icon(Icons.open_in_full, size: rect.width * .6, color: context.studio.accent),
+    ),
+  );
 
   Widget _hot(
     Rect rect,

@@ -59,7 +59,12 @@ void main() {
                     onFullScreen: () {},
                     onMore: () {},
                   )
-                : PhotoDeck(controls: controls, screen: screen, menu: const Text('More')),
+                : PhotoDeck(
+                    controls: controls,
+                    screen: screen,
+                    menu: const Text('More'),
+                    onFullScreen: () {},
+                  ),
           ),
         ),
       ),
