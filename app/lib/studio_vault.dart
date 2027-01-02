@@ -60,6 +60,7 @@ class StudioVault {
   static bool _isSecret(String key) =>
       key.startsWith('studio.mpc-credentials.') ||
       key.startsWith('studio.github-token.') ||
+      key.startsWith('studio.mpc-remote-screen.') ||
       key == 'synthyboy.skinstudio.provider-profile.v2';
 
   static Future<bool> _useSecureStore() async => _secureStore ??=

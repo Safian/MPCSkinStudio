@@ -19,6 +19,7 @@ import '../core/plugin_export_layout.dart';
 import '../core/studio_log.dart';
 import '../image_candidate.dart';
 import 'mpc_screen_capture.dart';
+import 'remote_overlay.dart';
 import 'xl_frames.dart';
 import 'xl_plan.dart' show digest, protectedArt, visualContract;
 import 'xl_screen.dart';
@@ -426,7 +427,8 @@ if test -r /proc/asound/seq/clients; then head -n 40 /proc/asound/seq/clients; f
         operationTimeout: const Duration(seconds: 4),
       );
       final model = RegExp(
-        r'\bMPC +(XL|Key +(?:61|37)|Live +(?:III|II)|Live|One\+|One|X +SE|X|Touch)(?![A-Za-z0-9+])',
+        r'\b(?:MPC +(?:XL|Key +(?:61|37)|Live +(?:III|II)|Live|One\+|One|X +SE|X|Touch)|Force)'
+        r'(?![A-Za-z0-9+])',
         caseSensitive: false,
       ).firstMatch(utf8.decode(identity, allowMalformed: true));
       final name = model?.group(0)?.replaceAll(RegExp(' +'), ' ');
@@ -438,6 +440,61 @@ if test -r /proc/asound/seq/clients; then head -n 40 /proc/asound/seq/clients; f
       // The verified SSH endpoint still identifies MPCs without a model name.
       return null;
     }
+  }
+
+  static const _hwFifo = '/tmp/hwctl/hw_0_0_1.fifo';
+  static const _hwDropIn = '/run/systemd/system/acvs.service.d/zz-tuiskindeck-hwctl.conf';
+
+  /// Whether the running MPC app takes control-surface bytes from this app.
+  Future<bool> hardwareControlsOn() async {
+    final answer = await _run(
+      'if [ -p $_hwFifo ] && grep -q hwshim "/proc/\$(pidof MPC)/maps"; then echo on; fi',
+      limit: 64,
+      operationTimeout: const Duration(seconds: 4),
+    );
+    return utf8.decode(answer, allowMalformed: true).trim() == 'on';
+  }
+
+  /// The processor of the MPC, as `uname -m` names it.
+  Future<String> architecture() async => utf8
+      .decode(await _run('uname -m', limit: 64, operationTimeout: const Duration(seconds: 4)))
+      .trim();
+
+  /// Puts [shim] into the MPC app and restarts the app, which loses an unsaved project. It
+  /// lasts until the MPC is switched off. Libraries that are already preloaded stay.
+  Future<void> enableHardwareControls(Uint8List shim) async {
+    await _run(
+      '''
+set -e
+mkdir -p /tmp/tuiskindeck /run/systemd/system/acvs.service.d
+cat > /tmp/tuiskindeck/hwshim.so.new
+mv /tmp/tuiskindeck/hwshim.so.new /tmp/tuiskindeck/hwshim.so
+keep=\$(tr '\\0' '\\n' < "/proc/\$(pidof MPC)/environ" | sed -n 's/^LD_PRELOAD=//p' | tr ': ' '\\n\\n' | grep -v '/hwshim\\.so\$' | tr '\\n' ':')
+printf '[Service]\\nEnvironment="LD_PRELOAD=%s/tmp/tuiskindeck/hwshim.so"\\n' "\$keep" > $_hwDropIn
+rm -rf /tmp/hwctl
+systemctl daemon-reload
+systemctl restart acvs
+''',
+      input: shim,
+      limit: 4096,
+      operationTimeout: const Duration(seconds: 60),
+    );
+  }
+
+  /// Takes the library out again and restarts the MPC app.
+  Future<void> disableHardwareControls() async {
+    await _run(
+      'rm -f $_hwDropIn && systemctl daemon-reload && systemctl restart acvs',
+      limit: 4096,
+      operationTimeout: const Duration(seconds: 60),
+    );
+  }
+
+  /// Sends control-surface MIDI to the MPC app, as its own panel would.
+  Future<void> sendHardware(List<int> bytes) {
+    final escaped = bytes.map((b) => '\\x${(b & 0xFF).toRadixString(16).padLeft(2, '0')}').join();
+    // The test keeps a missing FIFO from becoming an ordinary file.
+    return _sendFastTouch("[ -p $_hwFifo ] && printf '$escaped' > $_hwFifo");
   }
 
   Future<SftpClient> openSftp() => _client.sftp().timeout(const Duration(seconds: 15));
@@ -598,17 +655,18 @@ if test -r /proc/asound/seq/clients; then head -n 40 /proc/asound/seq/clients; f
       }
     });
     try {
-      var failures = 0;
+      final unstable = Stopwatch()..start();
       while (true) {
         final stopwatch = Stopwatch()..start();
         session.stdin.add(Uint8List.fromList(const [10]));
         final frame = await frames.next().timeout(const Duration(seconds: 4));
         if (frame == null) {
-          if (++failures == 12) {
-            throw const CoreError('Could not read stable XL display frames.');
+          // A page change or an MPC restart can keep the planes moving for some seconds.
+          if (unstable.elapsed > const Duration(seconds: 10)) {
+            throw const CoreError('Could not read stable display frames.');
           }
         } else {
-          failures = 0;
+          unstable.reset();
           yield frame;
         }
         final delay = const Duration(milliseconds: 66) - stopwatch.elapsed;
@@ -633,6 +691,38 @@ if test -r /proc/asound/seq/clients; then head -n 40 /proc/asound/seq/clients; f
     } finally {
       session.close();
       await frames.close();
+      await errors.cancel();
+    }
+  }
+
+  /// The plugin plane alone, for the MPC's own screen sharing, which does not contain it.
+  Stream<RemoteOverlay?> watchOverlay() async* {
+    if (detectedModel == null && remoteTouchBinary == null) {
+      await modelName();
+    }
+    final (primaryPlane, overlayPlane) = displayPlanes;
+    final session = await _client
+        .execute("sh -c ${_quote(mpcOverlayCaptureScript)} overlay $primaryPlane $overlayPlane")
+        .timeout(const Duration(seconds: 8));
+    final overlays = RemoteOverlayReader(session.stdout, key61Rotation: primaryPlane == 33);
+    final errors = session.stderr.listen((chunk) {
+      StudioLog.warn('remote', 'overlay: ${utf8.decode(chunk, allowMalformed: true).trim()}');
+    });
+    RemoteOverlay? shown;
+    try {
+      while (true) {
+        final stopwatch = Stopwatch()..start();
+        session.stdin.add(Uint8List.fromList(const [10]));
+        final next = await overlays.next().timeout(const Duration(seconds: 8));
+        if (next.changed) shown = next.overlay;
+        // Yield each time, changed or not: a cancelled stream stops only at a yield.
+        yield shown;
+        final delay = const Duration(milliseconds: 66) - stopwatch.elapsed;
+        if (delay > Duration.zero) await Future<void>.delayed(delay);
+      }
+    } finally {
+      session.close();
+      await overlays.close();
       await errors.cancel();
     }
   }

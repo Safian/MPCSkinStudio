@@ -5,14 +5,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../document.dart';
 
-class StudioMark extends StatelessWidget {
-  const StudioMark({super.key});
-  @override
-  Widget build(BuildContext context) => ClipRRect(
-    borderRadius: BorderRadius.circular(8),
-    child: Image.asset('assets/app_icon.png', width: 32, height: 32, fit: BoxFit.cover),
-  );
-}
 
 class OpenIntent extends Intent {
   const OpenIntent();

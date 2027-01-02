@@ -9,7 +9,6 @@ import 'package:path/path.dart' as p;
 import 'core/bridge_types.dart';
 import 'core/lossless_json.dart' show CoreError;
 import 'core/native_palette.dart';
-import 'core/skin_files.dart' as files;
 import 'core/skin_store.dart';
 import 'core/skin_store_io.dart';
 import 'render_support.dart';
@@ -242,7 +241,7 @@ class SynthyBoyReferenceProvider implements PluginPreviewProvider {
       throw const BridgeException('Invalid preview dimensions, graph kind or state.');
     }
     final source = args['source'] as String?;
-    final revision = source == null ? null : await files.revision(_store, source);
+    final revision = source == null ? null : await backgroundRevision(_store, source);
     if (source != null && args['revision'] != revision) {
       throw const BridgeException('Stale preview document.');
     }
@@ -286,7 +285,7 @@ class SynthyBoyReferenceProvider implements PluginPreviewProvider {
       if (output[0] != 0 || rgba.length != width * height * 4) {
         throw BridgeException('Native preview failed: ${output[2]}');
       }
-      if (source != null && await files.revision(_store, source) != revision) {
+      if (source != null && await backgroundRevision(_store, source) != revision) {
         throw const BridgeException('Document changed during preview.');
       }
       final image = await decodePremultiplied(rgba, width, height);

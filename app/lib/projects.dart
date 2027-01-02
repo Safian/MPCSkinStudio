@@ -1,9 +1,13 @@
 // Copyright (C) 2026 Safian Szabolcs
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import 'dart:async' show unawaited;
 import 'dart:convert';
 import 'dart:math' as math;
 
+import 'features/skin_studio/new_skin_screen.dart';
+import 'features/skin_studio/open_scene.dart';
+import 'last_skin.dart';
 import 'project_thumbnail.dart';
 import 'mpc/lan_stub.dart' if (dart.library.io) 'mpc/lan_dialog.dart' as lan;
 import 'mpc/mpc_picker_stub.dart' if (dart.library.io) 'mpc/mpc_picker_dialog.dart' as mpc_picker;
@@ -13,6 +17,7 @@ import 'core/plugin_export_layout.dart' show PluginFiles;
 import 'github_picker_dialog.dart' show showGitHubImportPicker;
 import 'project_export_dialog.dart';
 import 'widgets/add_project_dialog.dart';
+import 'widgets/page_header.dart';
 import 'widgets/studio_chrome.dart';
 
 import 'package:file_picker/file_picker.dart';
@@ -40,11 +45,68 @@ import 'platform/project_store.dart';
 import 'platform/skin_store_default.dart';
 import 'tool_bridge.dart';
 
+
+/// Opens a saved or newly imported skin in the editor and returns when the
+/// editor closes. False when it did not open; the library then holds the reason.
+Future<bool> openSkinRecord(BuildContext context, WidgetRef ref, Json record) async {
+  final library = context.read<ProjectLibraryCubit>();
+  final doc = ref.read(documentProvider);
+  final project = {...record};
+  final incoming = project.remove('mpcIncoming');
+  final link = project.remove('mpcLink');
+  // A skin made from a scene opens in the scene editor. An incoming MPC copy goes to the classic one.
+  if (incoming == null) {
+    var shown = false;
+    try {
+      shown = await openSceneProject(context, project);
+    } catch (e) {
+      if (!library.isClosed) library.setError('Could not open the scene of this skin. $e');
+    }
+    if (!context.mounted) return false;
+    if (shown) {
+      await rememberSkin(project);
+      if (!library.isClosed) await library.refresh();
+      return true;
+    }
+  }
+  final opened = await library.runGuarded(
+    'open this skin',
+    () async {
+      await doc.openSkinProject(project);
+      // Opening reports failures on the document; the editor must not open on the old skin.
+      if (!identical(doc.activeProject, project)) {
+        throw BridgeException(doc.error ?? 'The project did not open.');
+      }
+      if (incoming is PluginFiles && link is MpcProjectLink) {
+        await doc.takeMpcSkin(incoming, expectedRevision: doc.inspection!['revision'] as String);
+        await saveMpcLink(project['path'] as String, link);
+      }
+      return project;
+    },
+    blocking: true,
+    reportBusy: true,
+    label: 'Opening skin…',
+  );
+  if (opened == null || !context.mounted) return false;
+  await rememberSkin(project);
+  if (!context.mounted) return false;
+  await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const Workspace()));
+  if (project['path'] case final String path) {
+    invalidateProjectThumbnail(path);
+  }
+  if (!library.isClosed) await library.refresh();
+  return true;
+}
+
 const _projectFolderChannel = MethodChannel('org.synthyboy.skin_studio/project_folder');
 
 /// Start a blank skin, import an existing one, or return to an earlier project.
 class ProjectsScreen extends ConsumerStatefulWidget {
-  const ProjectsScreen({super.key});
+  const ProjectsScreen({super.key, this.headerActions = const []});
+
+
+  /// Actions of the application shell, shown after the page's own.
+  final List<Widget> headerActions;
 
   @override
   ConsumerState<ProjectsScreen> createState() => _ProjectsScreenState();
@@ -56,6 +118,14 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
   bool get working => _library.state.working;
   bool get loaded => _library.state.loaded;
   String? get error => _library.state.error;
+
+  final _search = TextEditingController();
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -82,40 +152,10 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
       label: label,
     );
     if (record != null && mounted) {
-      await _open(record);
+      await openSkinRecord(context, ref, record);
     }
   }
 
-  Future<void> _open(Json record) async {
-    final doc = ref.read(documentProvider);
-    final project = {...record};
-    final incoming = project.remove('mpcIncoming');
-    final link = project.remove('mpcLink');
-    final opened = await _library.runGuarded(
-      'open this skin',
-      () async {
-        await doc.openSkinProject(project);
-        // Opening reports failures on the document; the editor must not open on the old skin.
-        if (!identical(doc.activeProject, project)) {
-          throw BridgeException(doc.error ?? 'The project did not open.');
-        }
-        if (incoming is PluginFiles && link is MpcProjectLink) {
-          await doc.takeMpcSkin(incoming, expectedRevision: doc.inspection!['revision'] as String);
-          await saveMpcLink(project['path'] as String, link);
-        }
-        return project;
-      },
-      blocking: true,
-      reportBusy: true,
-      label: 'Opening skin…',
-    );
-    if (opened == null || !mounted) return;
-    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const Workspace()));
-    if (project['path'] case final String path) {
-      invalidateProjectThumbnail(path);
-    }
-    if (mounted) await _library.refresh();
-  }
 
   Future<void> _newSkin() async {
     final name = await showDialog<String>(context: context, builder: (_) => const _NameDialog());
@@ -127,6 +167,19 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
         'name': name,
       }) as Json,
     );
+  }
+
+  /// The described skin: questions, variants, then the created project in its editor.
+  Future<void> _designSkin() async {
+    final result = await Navigator.of(context).push(
+      MaterialPageRoute<NewSkinResult>(
+        builder: (_) => NewSkinScreen(projects: projects, store: projectStore()),
+      ),
+    );
+    if (result == null || !mounted) return;
+    if (result.startEmpty) return _newSkin();
+    await _library.refresh();
+    if (mounted) await openSkinRecord(context, ref, result.record!);
   }
 
   Future<void> _add() async {
@@ -540,13 +593,20 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
       next[key] = number + 1;
       titles[index] = '${titles[index]} ($number)';
     }
+    final query = _search.text.trim().toLowerCase();
+    final shown = [
+      for (var index = 0; index < projects.length; index++)
+        if (query.isEmpty ||
+            '${titles[index]} ${_details(projects[index], false)}'.toLowerCase().contains(query))
+          index,
+    ];
     return LayoutBuilder(
       builder: (context, bounds) {
         final narrow = bounds.maxWidth < 600;
         final hPad = narrow ? 16.0 : 32.0;
         final gap = narrow ? 12.0 : 20.0;
         final usableWidth = math.max(120.0, bounds.maxWidth - hPad * 2);
-        final columns = math.max(1, ((usableWidth + gap) / (narrow ? 164 : 264)).floor());
+        final columns = math.max(1, ((usableWidth + gap) / (narrow ? 164 : 320)).floor());
         final tileWidth = (usableWidth - gap * (columns - 1)) / columns;
         // Match the native MPC artboard. The caption sits outside the preview.
         const previewAspect = 1280 / 628;
@@ -573,12 +633,17 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'Use + Add above to create or import a skin.',
+                    'Use New skin or Import ZIP above.',
                     style: TextStyle(fontSize: 12.5, color: colours.onSurfaceVariant),
                   ),
                 ],
               ),
             ),
+          );
+        }
+        if (shown.isEmpty) {
+          return Center(
+            child: Text('No skins match “${_search.text.trim()}”.', style: context.studio.body),
           );
         }
         return GridView.builder(
@@ -589,8 +654,9 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
             mainAxisSpacing: gap,
             mainAxisExtent: previewHeight + caption,
           ),
-          itemCount: projects.length,
-          itemBuilder: (context, index) {
+          itemCount: shown.length,
+          itemBuilder: (context, position) {
+            final index = shown[position];
             final record = projects[index];
             final title = titles[index];
             final details = _details(record, title != _title(record));
@@ -612,104 +678,141 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
     );
   }
 
+  Widget _searchField() => TextField(
+    controller: _search,
+    style: context.studio.body,
+    onChanged: (_) => setState(() {}),
+    decoration: InputDecoration(
+      hintText: 'Search',
+      suffixIcon: _search.text.isEmpty
+          ? null
+          : IconButton(
+              tooltip: 'Clear search',
+              iconSize: 16,
+              onPressed: () => setState(_search.clear),
+              icon: const Icon(Icons.close),
+            ),
+    ),
+  );
+
+  void _import(AddProjectChoice choice) => unawaited(_runChoice(choice));
+
+  /// The page's own actions: everything in a row on wide windows, New skin and a menu otherwise.
+  List<Widget> _actions(bool compact) {
+    final newSkin = FilledButton(
+      onPressed: working ? null : () => unawaited(_designSkin()),
+      child: const Text('New skin'),
+    );
+    if (compact) {
+      return [
+        newSkin,
+        PopupMenuButton<VoidCallback>(
+          tooltip: 'More import sources',
+          enabled: !working,
+          onSelected: (action) => action(),
+          itemBuilder: (_) => [
+            PopupMenuItem(
+              value: () => _import(AddProjectChoice.zip),
+              child: const Text('Import ZIP'),
+            ),
+            if (isDesktop)
+              PopupMenuItem(
+                value: () => _import(AddProjectChoice.compose),
+                child: const Text('Build from MPC screen'),
+              ),
+            PopupMenuItem(value: () => unawaited(_add()), child: const Text('Other sources…')),
+          ],
+        ),
+      ];
+    }
+    return [
+      SizedBox(width: 200, child: _searchField()),
+      OutlinedButton(
+        onPressed: working ? null : () => _import(AddProjectChoice.zip),
+        child: const Text('Import ZIP'),
+      ),
+      if (isDesktop)
+        OutlinedButton(
+          onPressed: working ? null : () => _import(AddProjectChoice.compose),
+          child: const Text('Build from MPC screen'),
+        ),
+      IconButton(
+        tooltip: 'More import sources',
+        onPressed: working ? null : () => unawaited(_add()),
+        icon: const Icon(Icons.more_horiz),
+      ),
+      newSkin,
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     final colours = Theme.of(context).colorScheme;
     final narrow = MediaQuery.sizeOf(context).width < 600;
+    final compact = MediaQuery.sizeOf(context).width < 1100;
     final hPad = narrow ? 16.0 : 32.0;
 
     final body = BlocBuilder<ProjectLibraryCubit, ProjectLibraryState>(
-      builder: (context, libraryState) => Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1384),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: EdgeInsets.fromLTRB(hPad, narrow ? 16 : 20, hPad, narrow ? 12 : 16),
-                child: Row(
-                  children: [
-                    const Text(
-                      'Projects',
-                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
-                    ),
-                    const SizedBox(width: 8),
-                    if (loaded)
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: colours.surfaceContainerHigh,
-                          borderRadius: BorderRadius.circular(999),
-                          border: Border.all(color: colours.outlineVariant),
-                        ),
-                        child: Text(
-                          '${projects.length}',
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w600,
-                            color: colours.onSurfaceVariant,
-                          ),
-                        ),
-                      ),
-                    const Spacer(),
-                    FilledButton.icon(
-                      onPressed: working ? null : _add,
-                      style: FilledButton.styleFrom(
-                        minimumSize: Size(0, narrow ? 36 : 32),
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
-                      ),
-                      icon: const Icon(Icons.add, size: 17),
-                      label: Text(narrow ? 'Add' : 'New / Import'),
-                    ),
-                  ],
-                ),
-              ),
-              if (libraryState.working)
-                Padding(
-                  padding: EdgeInsets.symmetric(horizontal: hPad),
-                  child: const LinearProgressIndicator(minHeight: 2),
-                ),
-              if (libraryState.error != null)
-                Padding(
-                  padding: EdgeInsets.fromLTRB(hPad, 0, hPad, 12),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: ConstrainedBox(
-                          constraints: BoxConstraints(
-                            maxHeight: MediaQuery.sizeOf(context).height * .2,
-                          ),
-                          child: SingleChildScrollView(
-                            child: Text(
-                              libraryState.error!,
-                              style: TextStyle(color: colours.error, fontSize: 13),
-                            ),
-                          ),
-                        ),
-                      ),
-                      if (!libraryState.loaded || libraryState.projects.isEmpty)
-                        IconButton(
-                          tooltip: 'Reload projects',
-                          onPressed: libraryState.working
-                              ? null
-                              : () {
-                                  _library.setError(null);
-                                  _library.refresh(showLoader: true);
-                                },
-                          icon: const Icon(Icons.refresh),
-                        ),
-                      IconButton(
-                        tooltip: 'Dismiss',
-                        onPressed: () => _library.setError(null),
-                        icon: const Icon(Icons.close),
-                      ),
-                    ],
-                  ),
-                ),
-              Expanded(child: _list()),
-            ],
+      builder: (context, libraryState) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          PageHeader(
+            title: 'Skins',
+            chip: !loaded || narrow
+                ? null
+                : '${projects.length} ${projects.length == 1 ? 'project' : 'projects'}',
+            actions: [..._actions(compact), ...widget.headerActions],
           ),
-        ),
+          SizedBox(height: narrow ? 8 : 16),
+          if (compact && libraryState.projects.isNotEmpty)
+            Padding(
+              padding: EdgeInsets.fromLTRB(hPad, 0, hPad, 12),
+              child: _searchField(),
+            ),
+          if (libraryState.working)
+            Padding(
+              padding: EdgeInsets.symmetric(horizontal: hPad),
+              child: const LinearProgressIndicator(minHeight: 2),
+            ),
+          if (libraryState.error != null)
+            Padding(
+              padding: EdgeInsets.fromLTRB(hPad, 0, hPad, 12),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxHeight: MediaQuery.sizeOf(context).height * .2,
+                      ),
+                      child: SingleChildScrollView(
+                        child: Text(
+                          libraryState.error!,
+                          style: TextStyle(color: colours.error, fontSize: 13),
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (!libraryState.loaded || libraryState.projects.isEmpty)
+                    IconButton(
+                      tooltip: 'Reload projects',
+                      onPressed: libraryState.working
+                          ? null
+                          : () {
+                              _library.setError(null);
+                              _library.refresh(showLoader: true);
+                            },
+                      icon: const Icon(Icons.refresh),
+                    ),
+                  IconButton(
+                    tooltip: 'Dismiss',
+                    onPressed: () => _library.setError(null),
+                    icon: const Icon(Icons.close),
+                  ),
+                ],
+              ),
+            ),
+          Expanded(child: _list()),
+        ],
       ),
     );
 

@@ -359,7 +359,7 @@ class _BoundsEditorState extends State<BoundsEditor> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
-          padding: const EdgeInsets.only(top: 10, bottom: 4),
+          padding: const EdgeInsets.only(top: 10, bottom: 10),
           child: Text('Frame', style: Theme.of(context).textTheme.titleSmall),
         ),
         LayoutBuilder(
@@ -385,14 +385,14 @@ class _BoundsEditorState extends State<BoundsEditor> {
                           controller: controllers[i],
                           enabled: enabled,
                           selectAllOnFocus: true,
-                          style: const TextStyle(fontSize: 16),
+                          style: const TextStyle(fontSize: 14),
                           onChanged: (_) => setState(() {}),
                           keyboardType: const TextInputType.numberWithOptions(signed: true),
                           onSubmitted: (_) => apply(),
                           decoration: InputDecoration(
                             labelText: const ['X', 'Y', 'W', 'H'][i],
                             isDense: true,
-                            contentPadding: const EdgeInsets.symmetric(vertical: 6),
+                            contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 11),
                           ),
                         ),
                       ),

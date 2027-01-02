@@ -61,6 +61,14 @@ class UndoFolders {
     }
   }
 
+  /// The user discarded the unsaved edits, so a later start must not bring them back.
+  Future<void> forgetUnsaved() async {
+    for (final folder in _owned.keys) {
+      final note = File(p.join(folder.path, _noteName));
+      if (await note.exists()) await note.delete();
+    }
+  }
+
   /// Unsaved edits that an earlier run left behind.
   static Future<List<({String folder, String snapshot, String name})>> orphans(String root) async {
     final found = <({String folder, String snapshot, String name})>[];

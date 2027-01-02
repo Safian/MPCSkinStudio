@@ -11,6 +11,7 @@ import '../../mpc/mpc_remote_stub.dart'
     if (dart.library.io) '../../mpc/mpc_remote_projects.dart'
     as remote_mpc;
 import '../../studio_theme.dart';
+import '../../widgets/page_header.dart';
 import '../commander_widgets.dart';
 import '../local_fs.dart' as local_fs;
 import '../mpc_edit_sessions.dart' show isMpcAudioFile;
@@ -22,8 +23,10 @@ class MobileFileBrowserView extends StatefulWidget {
     required this.controller,
     required this.embedded,
     required this.onShowSearchPopup,
+    this.headerActions = const [],
   });
 
+  final List<Widget> headerActions;
   final CommanderController controller;
   final bool embedded;
   final VoidCallback onShowSearchPopup;
@@ -98,12 +101,14 @@ class _MobileFileBrowserViewState extends State<MobileFileBrowserView>
     final dual = _isLandscapeDual(context);
     final activePane = dual ? c.activePane : _portraitPane();
     final anySelecting = _inSelectionMode(activePane);
-    final showFab =
+    final canAdd =
         remote_mpc.remoteMpcSupported && !anySelecting && !c.transferring && activePane.dir != null;
+    // Embedded, the page header holds the Add button.
+    final showFab = canAdd && !widget.embedded;
 
     final hideSubAppBar = widget.embedded && dual;
 
-    return Scaffold(
+    final scaffold = Scaffold(
       backgroundColor: colours.surfaceContainerLow,
       appBar: hideSubAppBar
           ? null
@@ -214,6 +219,25 @@ class _MobileFileBrowserViewState extends State<MobileFileBrowserView>
                 ],
               ),
       ),
+    );
+    if (!widget.embedded) return scaffold;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        PageHeader(
+          title: 'Files',
+          chip: c.deviceTitle,
+          chipColor: tokens.success,
+          actions: [
+            OutlinedButton(
+              onPressed: canAdd ? () => unawaited(_showAddSheet(context, activePane)) : null,
+              child: Text(activePane.isMpc ? 'Add files' : 'Add'),
+            ),
+            ...widget.headerActions,
+          ],
+        ),
+        Expanded(child: scaffold),
+      ],
     );
   }
 
@@ -909,7 +933,7 @@ class _MobileFileBrowserViewState extends State<MobileFileBrowserView>
       child: Row(
         children: [
           for (var i = 0; i < crumbs.length; i++) ...[
-            if (i > 0) Icon(Icons.chevron_right, size: 14, color: tokens.textMuted),
+            if (i > 0) Text('/', style: tokens.mono.copyWith(color: tokens.textMuted)),
             InkWell(
               borderRadius: BorderRadius.circular(4),
               onTap: i == crumbs.length - 1 || c.transferring
@@ -919,8 +943,8 @@ class _MobileFileBrowserViewState extends State<MobileFileBrowserView>
                 padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
                 child: Text(
                   crumbs[i].label,
-                  style: (i == crumbs.length - 1 ? tokens.bodyStrong : tokens.caption).copyWith(
-                    fontSize: 12,
+                  style: tokens.mono.copyWith(
+                    color: i == crumbs.length - 1 ? tokens.textPrimary : tokens.textSecondary,
                   ),
                 ),
               ),
@@ -1009,7 +1033,7 @@ class _MobileFileBrowserViewState extends State<MobileFileBrowserView>
           final bg = dropHover
               ? tokens.success.withValues(alpha: 0.16)
               : checked
-              ? tokens.accent.withValues(alpha: 0.12)
+              ? tokens.accentSoft
               : Colors.transparent;
 
           if (c.viewMode == CommanderViewMode.commander) {
@@ -1277,7 +1301,7 @@ class _MobileFileBrowserViewState extends State<MobileFileBrowserView>
           : () => _enterSelectionMode(pane, selectPath: entry.remotePath),
       child: Container(
         color: bg,
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
         child: Row(
           children: [
             if (selecting) ...[
@@ -1311,11 +1335,10 @@ class _MobileFileBrowserViewState extends State<MobileFileBrowserView>
             ),
             const SizedBox(width: 6),
             Text(
-              entry.isDirectory ? '<DIR>' : formatBytes(entry.sizeBytes),
+              entry.isDirectory ? 'folder ›' : formatBytes(entry.sizeBytes),
               style: tokens.caption.copyWith(
-                fontSize: 11,
+                fontSize: 12.5,
                 fontFeatures: const [FontFeature.tabularFigures()],
-                color: entry.isDirectory ? tokens.accent : tokens.textSecondary,
               ),
             ),
             if (!selecting) ...[
@@ -1390,118 +1413,85 @@ class _MobileFileBrowserViewState extends State<MobileFileBrowserView>
 
   // -- Contextual Bottom Action Bar (Selection Mode only) --------------------
 
+  /// Three labelled actions; everything else is behind "More".
   Widget _buildSelectionActionBar(
     CommanderPane pane,
     StudioTokens tokens, {
     required bool dual,
   }) {
     final selected = pane.selectedEntries;
-    final hasSel = selected.isNotEmpty;
+    final hasSel = selected.isNotEmpty && !c.transferring;
 
-    Widget actionBtn(
-      IconData icon,
-      String label,
-      VoidCallback? onTap, {
-      bool danger = false,
-    }) {
-      final enabled = onTap != null && !c.transferring;
-      final color = !enabled
-          ? tokens.textMuted
-          : (danger ? tokens.danger : tokens.textPrimary);
-      return InkWell(
-        borderRadius: BorderRadius.circular(tokens.radiusSm),
-        onTap: enabled ? onTap : null,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, size: 19, color: danger && enabled ? tokens.danger : (enabled ? tokens.accent : tokens.textMuted)),
-              const SizedBox(height: 2),
-              Text(label, style: tokens.caption.copyWith(fontSize: 10.5, color: color)),
-            ],
+    Widget actionBtn(String label, VoidCallback? onTap) => Expanded(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        child: OutlinedButton(
+          onPressed: onTap,
+          style: OutlinedButton.styleFrom(
+            minimumSize: const Size(0, 44),
+            padding: const EdgeInsets.symmetric(horizontal: 4),
           ),
+          child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
         ),
-      );
-    }
+      ),
+    );
 
     return Container(
       decoration: BoxDecoration(
         color: tokens.surface2,
         border: Border(top: BorderSide(color: tokens.borderSubtle)),
       ),
-      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(
-          children: [
-            if (pane.isMpc) ...[
-              if (selected.any(isWavEntry))
-                actionBtn(
-                  Icons.tune,
-                  'Process',
-                  () => unawaited(c.processWavEntries(pane, selected)),
-                ),
-              actionBtn(
-                Icons.download_outlined,
-                'Save',
-                hasSel
-                    ? () => unawaited(c.downloadSelected(only: selected, isDual: dual))
-                    : null,
-              ),
-              actionBtn(
-                Icons.drive_file_move_outlined,
-                'Move',
-                hasSel
-                    ? () => unawaited(c.moveOrCopyWithPicker(pane, selected, move: true))
-                    : null,
-              ),
-              actionBtn(
-                Icons.content_copy_outlined,
-                'Copy',
-                hasSel
-                    ? () => unawaited(c.moveOrCopyWithPicker(pane, selected, move: false))
-                    : null,
-              ),
-              if (selected.length == 1)
-                actionBtn(
-                  Icons.drive_file_rename_outline,
-                  'Rename',
-                  () => unawaited(c.renameEntry(pane, selected.first)),
-                ),
-              actionBtn(
-                Icons.ios_share,
-                'Share',
-                hasSel
-                    ? () => unawaited(c.downloadSelected(only: selected, shareOnly: true))
-                    : null,
-              ),
-            ] else ...[
-              actionBtn(
-                Icons.upload_outlined,
-                'Upload',
-                hasSel ? () => unawaited(c.uploadFromLocalPane()) : null,
-              ),
-              if (selected.length == 1)
-                actionBtn(
-                  Icons.drive_file_rename_outline,
-                  'Rename',
-                  () => unawaited(c.renameEntry(pane, selected.first)),
-                ),
-            ],
+      padding: const EdgeInsets.fromLTRB(12, 10, 4, 10),
+      child: Row(
+        children: [
+          if (pane.isMpc)
             actionBtn(
-              Icons.delete_outline,
-              'Delete',
-              hasSel ? () => unawaited(c.deleteEntries(pane, selected)) : null,
-              danger: true,
-            ),
+              dual ? 'Download' : 'Save to phone',
+              hasSel
+                  ? () => unawaited(c.downloadSelected(only: selected, isDual: dual))
+                  : null,
+            )
+          else
             actionBtn(
-              Icons.close,
-              'Clear',
-              () => _exitSelectionMode(pane),
+              'Upload to MPC',
+              hasSel ? () => unawaited(c.uploadFromLocalPane()) : null,
             ),
-          ],
-        ),
+          actionBtn(
+            'Rename',
+            hasSel && selected.length == 1
+                ? () => unawaited(c.renameEntry(pane, selected.first))
+                : null,
+          ),
+          actionBtn('Delete', hasSel ? () => unawaited(c.deleteEntries(pane, selected)) : null),
+          PopupMenuButton<VoidCallback>(
+            tooltip: 'More actions',
+            icon: const Icon(Icons.more_vert),
+            onSelected: (action) => action(),
+            itemBuilder: (_) {
+              PopupMenuItem<VoidCallback> item(String label, VoidCallback action) =>
+                  PopupMenuItem(value: action, child: Text(label));
+              return [
+                if (pane.isMpc && hasSel) ...[
+                  if (selected.any(isWavEntry))
+                    item('Process WAV…', () => unawaited(c.processWavEntries(pane, selected))),
+                  item(
+                    'Move to…',
+                    () => unawaited(c.moveOrCopyWithPicker(pane, selected, move: true)),
+                  ),
+                  item(
+                    'Copy to…',
+                    () => unawaited(c.moveOrCopyWithPicker(pane, selected, move: false)),
+                  ),
+                  item(
+                    'Share…',
+                    () => unawaited(c.downloadSelected(only: selected, shareOnly: true)),
+                  ),
+                ],
+                item('Clear selection', () => _exitSelectionMode(pane)),
+              ];
+            },
+          ),
+        ],
       ),
     );
   }

@@ -148,7 +148,7 @@ class CommanderController extends ChangeNotifier {
     required this.endpoint,
     required this.prompts,
     this.deviceTitle,
-  }) : _viewMode = isDesktop ? CommanderViewMode.commander : CommanderViewMode.list {
+  }) : _viewMode = CommanderViewMode.commander {
     unawaited(mpcEditSessions.loadPreferences());
     unawaited(loadDrives());
     unawaited(initLocal());

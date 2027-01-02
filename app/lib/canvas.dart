@@ -23,9 +23,9 @@ import 'parameter_editor.dart' show editParameter;
 import 'platform/platform_info.dart';
 import 'play_display.dart';
 import 'qlink_selection.dart';
+import 'studio_theme.dart';
 import 'tool_bridge.dart';
 import 'widgets/dropdown_list_panel.dart';
-import 'widgets/studio_chrome.dart';
 
 export 'canvas/canvas_face.dart' show assetImage, canvasPreviewColour, nodeFace;
 export 'canvas/host_widget_painter.dart' show HostWidgetPainter, MeterClip, SpanClip, skinColor;
@@ -59,7 +59,7 @@ class SkinCanvas extends StatefulWidget {
     this.onAddAt,
     this.phoneChrome,
   });
-  static const compactBackground = Color(0xff0a0c10);
+  static const compactBackground = Color(0xff0a0b0d);
   final Widget Function(Widget board, Widget? modes, Widget? viewOptions)? phoneChrome;
   final bool reviewable;
   final bool compact;
@@ -246,8 +246,9 @@ class _SkinCanvasState extends State<SkinCanvas> {
     Widget Function(Widget board, Widget? modes, Widget? viewOptions)? phoneChrome,
   ) {
     final darkCanvas = full || Theme.of(context).brightness == Brightness.dark;
-    final board = StudioDotGrid(
-      dark: darkCanvas,
+    final board = ColoredBox(
+      // Graphite beside the side columns, black around a skin that fills the window.
+      color: full ? StudioTokens.darkTokens.canvasBg : context.studio.sidebar,
       child: Column(
         children: [
           if (!full) _header(doc, projection),
@@ -291,7 +292,7 @@ class _SkinCanvasState extends State<SkinCanvas> {
                                 width: width * scale,
                                 height: height * scale,
                                 decoration: BoxDecoration(
-                                  color: const Color(0xff151921),
+                                  color: StudioTokens.darkTokens.surface2,
                                   border: Border.all(
                                     color: darkCanvas
                                         ? Colors.white.withValues(alpha: 0.12)

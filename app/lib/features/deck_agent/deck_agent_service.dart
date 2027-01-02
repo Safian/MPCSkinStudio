@@ -148,7 +148,7 @@ class DeckAgentService {
 
     // 1. Explicit cloud provider selected. File names are never sent to another one.
     if (explicitCloud != null) {
-      final key = keys[explicitCloud.name];
+      final key = explicitCloud.cli != null ? '' : keys[explicitCloud.name];
       if (key != null) {
         return _ResolvedBackend.cloud(explicitCloud.text(key, budget: budget));
       }
@@ -174,7 +174,8 @@ class DeckAgentService {
       ...CloudAi.values.where((c) => c != aiConnection.value && c != legacyCloud),
     ];
     for (final service in orderedCloud) {
-      final key = keys[service.name];
+      // A command line agent is used here only while it is the connected one.
+      final key = service.cli != null && service == aiConnection.value ? '' : keys[service.name];
       if (key != null) {
         return _ResolvedBackend.cloud(service.text(key, budget: budget));
       }
@@ -562,7 +563,7 @@ class DeckAgentService {
       ..writeln('      "extension": "<optional extension for searchFiles>",')
       ..writeln('      "includeProjectData": true,')
       ..writeln('      "move": false,')
-      ..writeln('      "workspace": "devices" | "files" | "remote" | "samples" | "skins",')
+      ..writeln('      "workspace": "devices" | "files" | "samples" | "screen" | "skins",')
       ..writeln('      "normalizeDb": -1.0,')
       ..writeln('      "bpm": 124.0,')
       ..writeln('      "autoDetectBpm": false,')

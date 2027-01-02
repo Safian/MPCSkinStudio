@@ -4,6 +4,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../core/skin_connection.dart';
+import '../studio_theme.dart';
 
 class SkinDiffList extends StatelessWidget {
   const SkinDiffList({
@@ -95,7 +96,8 @@ class SkinDiffList extends StatelessWidget {
                               child: Text(
                                 entry.symbol,
                                 style: TextStyle(
-                                  fontFamily: 'monospace',
+                                  fontFamily: studioMonoFamily,
+                                  fontFamilyFallback: studioMonoFallback,
                                   fontWeight: FontWeight.w700,
                                   color: entry.color,
                                 ),
@@ -108,7 +110,11 @@ class SkinDiffList extends StatelessWidget {
                                   entry.path,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+                                  style: const TextStyle(
+                                    fontFamily: studioMonoFamily,
+                                    fontFamilyFallback: studioMonoFallback,
+                                    fontSize: 12,
+                                  ),
                                 ),
                               ),
                             ),

@@ -15,14 +15,20 @@ import 'package:share_plus/share_plus.dart';
 
 import '../core/lossless_json.dart' show CoreError;
 import '../core/studio_log.dart';
+import '../core/wav_envelope.dart';
 import '../core/wav_processor.dart';
+import '../core/wav_summary.dart';
 import 'lan_device.dart';
 import 'lan_dialog.dart';
 import 'lan_sessions.dart';
 import 'mpc_file_transport.dart' as transport;
 import 'mpc_remote_models.dart';
+import 'remote_screen_page.dart';
+import 'remote_screen_settings.dart';
+import 'hardware_panel.dart';
 import 'xl_remote_view.dart';
 
+export 'remote_screen_page.dart' show showRemoteScreen;
 export 'mpc_file_transport.dart'
     show
         checkMpcOpenFiles,
@@ -61,14 +67,65 @@ LanSession _requireSession(String endpoint) {
   throw const CoreError('MPC is not connected. Connect to the device first.');
 }
 
-Widget buildMpcRemoteControlPage(String endpoint) {
+Widget buildMpcRemoteControlPage(
+  String endpoint, {
+  String? deviceName,
+  List<Widget> headerActions = const [],
+}) {
   final session = _requireSession(endpoint);
-  return XlRemoteView(
-    endpoint: session.device.peer,
-    frames: session.device.watchXlScreen,
-    onTap: session.device.remoteTap,
-    onDrag: session.device.remoteDrag,
-    title: '${session.displayName} · Remote Control',
+  Widget hardware(
+    Widget screen, {
+    required VoidCallback onFullScreen,
+    required VoidCallback onClose,
+    required ValueChanged<bool> onActive,
+  }) => HardwarePanel(
+    key: ValueKey(session.address.endpoint),
+    device: session.device,
+    screen: screen,
+    deviceName: deviceName ?? session.displayName,
+    onFullScreen: onFullScreen,
+    onClose: onClose,
+    onActive: onActive,
+  );
+  // The MPC's own screen sharing first; the SSH capture stays for MPCs where it is off or missing.
+  return RemoteScreenPage(
+    key: ValueKey('remote-screen-${session.address.endpoint}'),
+    host: session.address.host,
+    shared: session.screenFor,
+    deviceName: deviceName ?? session.displayName,
+    headerActions: headerActions,
+    settings: () async => parseRemoteScreenSettings(
+      utf8.decode(
+        await session.device.runShell(
+          remoteScreenSettingsCommand,
+          limit: 4096,
+          operationTimeout: const Duration(seconds: 8),
+        ),
+        allowMalformed: true,
+      ),
+    ),
+    overlay: session.device.watchOverlay,
+    pluginTap: session.device.remoteTap,
+    pluginDrag: session.device.remoteDrag,
+    hardware: hardware,
+    switchOn: () async {
+      await session.device.runShell(
+        remoteScreenEnableCommand,
+        limit: 4096,
+        operationTimeout: const Duration(seconds: 60),
+      );
+    },
+    fallback: (back, notice) => XlRemoteView(
+      notice: notice,
+      endpoint: session.device.peer,
+      frames: session.device.watchXlScreen,
+      onTap: session.device.remoteTap,
+      onDrag: session.device.remoteDrag,
+      deviceName: deviceName ?? session.displayName,
+      headerActions: headerActions,
+      hardware: hardware,
+      actions: [back],
+    ),
   );
 }
 
@@ -84,11 +141,7 @@ Future<void> disconnectMpcEndpoint(String endpoint) async {
 }
 
 Future<bool> connectDiscoveredMpc(BuildContext context, String host, int port) async {
-  await newFromMpcLan(
-    context,
-    startAdding: true,
-    prefill: MpcAddress(host, port, 'root'),
-  );
+  await newFromMpcLan(context, startAdding: true, prefill: MpcAddress(host, port, 'root'));
   final target = '${host.toLowerCase()}:$port';
   return sessions.any((s) => !s.device.isClosed && s.address.endpoint == target);
 }
@@ -195,10 +248,7 @@ done
   return projects;
 }
 
-Future<List<MpcRemoteSample>> listProjectSamples(
-  String endpoint,
-  MpcRemoteProject project,
-) async {
+Future<List<MpcRemoteSample>> listProjectSamples(String endpoint, MpcRemoteProject project) async {
   _validateRemoteDir(project.dataDirPath);
   final device = _requireDevice(endpoint);
   final watch = Stopwatch()..start();
@@ -246,11 +296,20 @@ Future<List<MpcRemoteSample>> listProjectSamples(
   return samples;
 }
 
+/// Length and root note of one sample, read from its chunk headers only.
+Future<WavSummary?> readMpcSampleSummary(String endpoint, MpcRemoteSample sample) =>
+    transport.withMpcFileReader(
+      endpoint,
+      sample.remotePath,
+      (read) => readWavSummary(sample.sizeBytes, read),
+    );
+
 Future<BatchRunProgress> batchProcessSamples({
   required String endpoint,
   required List<MpcRemoteSample> samples,
   required List<SampleProcessOp> ops,
   required BatchCancelToken cancelToken,
+  bool keepOriginals = true,
   void Function(BatchRunProgress)? onProgress,
 }) async {
   _requireDevice(endpoint);
@@ -305,6 +364,8 @@ Future<BatchRunProgress> batchProcessSamples({
         }
 
         await File(workFile).writeAsBytes(result.bytes, flush: true);
+        // A failed copy throws, so a file without its copy is left untouched.
+        if (keepOriginals) await transport.keepMpcOriginal(endpoint, sample.remotePath);
         await transport.uploadLocalFileToMpc(
           endpoint: endpoint,
           localPath: workFile,
@@ -463,7 +524,6 @@ Future<void> _deleteQuietly(Directory directory) async {
   }
 }
 
-
 Future<({String path, String suggestedName, int count})?> _prepareMpcDownloadBundle({
   required String endpoint,
   required List<MpcFileEntry> entries,
@@ -547,7 +607,8 @@ Future<String> prepareMpcPreviewFile({
     throw const CoreError('This file is larger than 256 MB. Download it to preview it.');
   }
   final tmp = await getTemporaryDirectory();
-  final key = '${entry.remotePath.hashCode.toUnsigned(32).toRadixString(16)}_${entry.sizeBytes}_${entry.modifiedEpochSec}';
+  final key =
+      '${entry.remotePath.hashCode.toUnsigned(32).toRadixString(16)}_${entry.sizeBytes}_${entry.modifiedEpochSec}';
   final path = p.join(tmp.path, 'mpc_preview', key, entry.name);
   if (await File(path).exists()) return path;
   final previewRoot = Directory(p.join(tmp.path, 'mpc_preview'));
@@ -573,24 +634,31 @@ Future<WavFormatInfo?> inspectMpcWavInfo(String endpoint, MpcRemoteSample sample
   return analyzed?.info;
 }
 
-({WavFormatInfo info, WavAnalysisResult analysis}) _parseAndAnalyzeWavBytes(Uint8List bytes) {
+({WavFormatInfo info, WavAnalysisResult analysis, WavSamples? samples}) _parseAndAnalyzeWavBytes(
+  (Uint8List, bool) request,
+) {
+  final (bytes, withSamples) = request;
   final wav = WavFile.parse(bytes);
   final analysis = analyzeWavBytes(bytes);
-  return (info: wav.info, analysis: analysis);
+  final samples = withSamples ? decodeWavSamples(bytes) : null;
+  return (info: wav.info, analysis: analysis, samples: samples);
 }
 
 /// Reads an MPC WAV file's existing metadata AND runs pure-Dart BPM/Key
 /// detection off the UI thread (reusing the preview cache when unchanged).
-Future<({WavFormatInfo info, WavAnalysisResult analysis})?> analyzeMpcWav(
+/// [withSamples] also returns the audio, for a waveform.
+Future<({WavFormatInfo info, WavAnalysisResult analysis, WavSamples? samples})?> analyzeMpcWav(
   String endpoint,
-  MpcRemoteSample sample,
-) async {
+  MpcRemoteSample sample, {
+  bool withSamples = false,
+}) async {
   const maxInspectBytes = 32 * 1024 * 1024;
   if (sample.sizeBytes > maxInspectBytes) return null;
   try {
     final stat = await transport.statMpcEntry(endpoint, sample.remotePath);
     if (stat != null && stat.sizeBytes > maxInspectBytes) return null;
-    final entry = stat ??
+    final entry =
+        stat ??
         MpcFileEntry(
           name: sample.name,
           remotePath: sample.remotePath,
@@ -600,7 +668,7 @@ Future<({WavFormatInfo info, WavAnalysisResult analysis})?> analyzeMpcWav(
         );
     final localPath = await prepareMpcPreviewFile(endpoint: endpoint, entry: entry);
     final bytes = await File(localPath).readAsBytes();
-    return await compute(_parseAndAnalyzeWavBytes, bytes);
+    return await compute(_parseAndAnalyzeWavBytes, (bytes, withSamples));
   } catch (_) {
     return null;
   }

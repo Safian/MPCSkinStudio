@@ -61,6 +61,37 @@ class XlScreen {
     return XlScreen(out);
   }
 
+  /// This picture with a plugin plane on it. [x] and [y] place the plane on the panel, which is
+  /// mounted upright ([panelLandscape]) or turned, as in [XlScreen.decode].
+  XlScreen withOverlay(
+    Uint8List overlay, {
+    required int x,
+    required int y,
+    required bool panelLandscape,
+    bool key61Rotation = false,
+  }) {
+    final over = _plane(overlay, alpha: true);
+    final out = Uint8List.fromList(pixels);
+    for (var row = 0; row < over.h; row++) {
+      for (var column = 0; column < over.w; column++) {
+        final top = over.start + row * over.stride + column * 4;
+        final alpha = overlay[top + 3];
+        if (alpha == 0) continue;
+        final px = x + column, py = y + row;
+        final sx = panelLandscape ? px : (key61Rotation ? width - 1 - py : py);
+        final sy = panelLandscape ? py : (key61Rotation ? px : height - 1 - px);
+        if (sx < 0 || sx >= width || sy < 0 || sy >= height) continue;
+        final dest = (sy * width + sx) * 4;
+        for (var c = 0; c < 3; c++) {
+          final overC = over.swapRb ? 2 - c : c;
+          out[dest + c] = (overlay[top + overC] + (out[dest + c] * (255 - alpha) + 127) ~/ 255)
+              .clamp(0, 255);
+        }
+      }
+    }
+    return XlScreen(out);
+  }
+
   static ({int start, int stride, int w, int h, bool landscape, bool swapRb}) _plane(
     Uint8List raw, {
     bool alpha = false,

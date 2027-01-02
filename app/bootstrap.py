@@ -87,6 +87,20 @@ endif()
     cmake.write_text(contents.replace(marker, marker + "\n" + settings, 1), encoding="utf-8")
 
 
+def apply_icons(root):
+    """Put the app's icons over the Flutter defaults of the generated runners (icons/for-PLATFORM)."""
+    icons = Path(__file__).resolve().parent / "icons"
+    for source in sorted(icons.glob("for-*/**/*")):
+        if source.is_dir():
+            continue
+        relative = source.relative_to(icons)
+        runner = root / relative.parts[0].removeprefix("for-")
+        if runner.is_dir():
+            target = runner.joinpath(*relative.parts[1:])
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(source, target)
+
+
 def configure_voice_input(root):
     purpose = {
         "NSMicrophoneUsageDescription": "Dictate a request to the AI Agent using the microphone.",
@@ -189,6 +203,7 @@ def main():
     configure_ios_signing(root)
     configure_project_sharing(root)
     configure_voice_input(root)
+    apply_icons(root)
     command = [flutter, "pub", "get"]
     if args.offline:
         command.append("--offline")

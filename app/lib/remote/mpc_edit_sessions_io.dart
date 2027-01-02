@@ -472,6 +472,38 @@ class MpcEditSessionManager extends ChangeNotifier {
     await syncSession(id, forceOverwrite: true);
   }
 
+  /// True when the file on this computer holds changes that the MPC does not have, also when
+  /// the watcher has not seen them yet or sending them failed.
+  Future<bool> hasUnsyncedChanges(String id) async {
+    final s = _find(id);
+    if (s == null) return false;
+    switch (s.status) {
+      case MpcEditSessionStatus.modifiedPending ||
+          MpcEditSessionStatus.offlinePending ||
+          MpcEditSessionStatus.conflict ||
+          MpcEditSessionStatus.uploading:
+        return true;
+      case MpcEditSessionStatus.downloading:
+        return false;
+      case MpcEditSessionStatus.watching ||
+          MpcEditSessionStatus.synced ||
+          MpcEditSessionStatus.error:
+        final synced = s._lastSyncedSha;
+        if (synced.isEmpty) return false;
+        try {
+          return await _sha(s.localFilePath) != synced;
+        } on FileSystemException {
+          return false;
+        }
+    }
+  }
+
+  /// The file names of the sessions with changes that the MPC does not have.
+  Future<List<String>> unsyncedNames() async => [
+    for (final s in sessions)
+      if (await hasUnsyncedChanges(s.id)) s.remoteName,
+  ];
+
   Future<void> closeSession(String id) async {
     final s = _find(id);
     if (s == null) return;

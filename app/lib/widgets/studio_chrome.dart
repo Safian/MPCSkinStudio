@@ -1,112 +1,12 @@
 // Copyright (C) 2026 Safian Szabolcs
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import 'dart:ui';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../studio_theme.dart';
 
-/// Subtle dot-grid backdrop for the infinite studio canvas.
-class StudioDotGrid extends StatelessWidget {
-  const StudioDotGrid({
-    super.key,
-    required this.dark,
-    this.child,
-  });
-
-  final bool dark;
-  final Widget? child;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = context.studio;
-    return ColoredBox(
-      color: dark ? StudioTokens.darkTokens.canvasBg : tokens.canvasBg,
-      child: CustomPaint(
-        painter: _DotGridPainter(
-          dotColor: dark ? StudioTokens.darkTokens.canvasDot : tokens.canvasDot,
-        ),
-        child: child,
-      ),
-    );
-  }
-}
-
-class _DotGridPainter extends CustomPainter {
-  const _DotGridPainter({required this.dotColor});
-
-  final Color dotColor;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    const step = 18.0;
-    final paint = Paint()
-      ..color = dotColor
-      ..style = PaintingStyle.fill;
-
-    for (double y = step / 2; y < size.height; y += step) {
-      for (double x = step / 2; x < size.width; x += step) {
-        canvas.drawCircle(Offset(x, y), 1.0, paint);
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(_DotGridPainter oldDelegate) => oldDelegate.dotColor != dotColor;
-}
-
-/// Procreate / Figma-inspired frosted dark-glass floating HUD capsule.
-class StudioGlassCapsule extends StatelessWidget {
-  const StudioGlassCapsule({
-    super.key,
-    required this.child,
-    this.borderRadius = 14,
-    this.padding = const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-    this.dark = true,
-  });
-
-  final Widget child;
-  final double borderRadius;
-  final EdgeInsetsGeometry padding;
-  final bool dark;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = context.studio;
-    final radius = BorderRadius.circular(borderRadius);
-    final bg = dark ? StudioTokens.darkTokens.glassSurface : tokens.glassSurface;
-    final border = dark ? StudioTokens.darkTokens.glassBorder : tokens.glassBorder;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: radius,
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: dark ? 0.45 : 0.14),
-            blurRadius: 18,
-            offset: const Offset(0, 6),
-          ),
-        ],
-      ),
-      child: ClipRRect(
-        borderRadius: radius,
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-          child: Container(
-            padding: padding,
-            decoration: BoxDecoration(
-              color: bg,
-              borderRadius: radius,
-              border: Border.all(color: border),
-            ),
-            child: child,
-          ),
-        ),
-      ),
-    );
-  }
-}
 
 /// Unified studio modal frame: full-screen sheet on phones (<600px) and
 /// hairline-bordered dark/light studio dialog on tablets/desktops.

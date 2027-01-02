@@ -53,10 +53,11 @@ Future<Json?> newFromMpcLan(
   BuildContext context, {
   bool startAdding = false,
   MpcAddress? prefill,
+  String? notice,
 }) => showDialog<Json>(
   context: context,
   barrierDismissible: false,
-  builder: (_) => _LanDialog(startAdding: startAdding, prefill: prefill),
+  builder: (_) => _LanDialog(startAdding: startAdding, prefill: prefill, notice: notice),
 );
 
 Future<void> showMpcLan(
@@ -204,12 +205,16 @@ class _LanDialog extends StatefulWidget {
     this.document,
     this.startAdding = false,
     this.prefill,
+    this.notice,
   });
   final StudioDocument? document;
   final Future<PluginExportPlan> Function()? prepare;
   final void Function()? check;
   final bool startAdding;
   final MpcAddress? prefill;
+
+  /// Why the dialog opened, when the app opened it for the user.
+  final String? notice;
 
   @override
   State<_LanDialog> createState() => _LanDialogState();
@@ -1155,6 +1160,14 @@ class _LanDialogState extends State<_LanDialog> {
                   const Padding(
                     padding: EdgeInsets.only(top: 12),
                     child: LinearProgressIndicator(),
+                  ),
+                if (widget.notice case final notice? when _status == null && _error == null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 10),
+                    child: Text(
+                      notice,
+                      style: tokens.caption.copyWith(color: tokens.textSecondary),
+                    ),
                   ),
                 if (_status != null)
                   Padding(

@@ -8,7 +8,9 @@ import 'package:flutter/foundation.dart';
 import '../core/studio_log.dart';
 import '../studio_vault.dart';
 import 'lan_device.dart';
+import 'remote_screen_client.dart';
 import 'saved_mpcs.dart';
+import 'shared_screen.dart';
 
 const mpcSecureStorage = StudioVaultStorage();
 const _lastKey = 'studio.mpc-last-connection';
@@ -39,6 +41,18 @@ class LanSession {
   // Some devices share their firmware's SSH host key. Keep project identity
   // separate per trusted endpoint even when the host keys are identical.
   String get projectIdentity => '${address.endpoint}|$fingerprint';
+
+  SharedScreen? _screen;
+
+  /// The live picture of this MPC, the same one for every view while the password holds.
+  SharedScreen screenFor(String password) {
+    final screen = _screen;
+    if (screen != null && screen.client.password == password) return screen;
+    screen?.close();
+    return _screen = SharedScreen(RemoteScreenClient(host: address.host, password: password));
+  }
+
+  void closeScreen() => _screen?.close();
 }
 
 final lanStatus = ValueNotifier<({String? model, String endpoint})?>(null);
@@ -69,6 +83,7 @@ void _remove(LanSession session) {
   final endpoint = session.address.endpoint;
   if (!identical(_sessions[endpoint], session)) return;
   _sessions.remove(endpoint);
+  session.closeScreen();
   if (identical(activeSession, session)) {
     activeSession = _sessions.values.lastOrNull;
     _selection++;
@@ -137,6 +152,7 @@ void registerMpc(LanSession session, {required bool activate}) {
   } else {
     _announce();
   }
+  if (!identical(previous, session)) previous?.closeScreen();
   previous?.device.close();
   unawaited(
     session.device.done.then<void>(

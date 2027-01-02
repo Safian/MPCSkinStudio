@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
 
 import 'core/plugin_export.dart';
@@ -76,11 +77,8 @@ Future<void> showSavedProjectExportDialog(BuildContext context, Map<String, dyna
 const _openConnectionsSentinel = '__open_connections__';
 
 Future<void> _showExport(BuildContext context, _ExportDialog dialog) async {
-  final message = await showDialog<String>(
-    context: context,
-    barrierDismissible: false,
-    builder: (_) => dialog,
-  );
+  // Escape and the barrier close it; the dialog's PopScope holds it while an export runs.
+  final message = await showDialog<String>(context: context, builder: (_) => dialog);
   if (message == _openConnectionsSentinel && dialog.doc != null && context.mounted) {
     await showConnectionsDialog(context, dialog.doc!);
     return;
@@ -216,7 +214,6 @@ class _ExportDialogState extends State<_ExportDialog> {
     final replace = pending.conflicts > 0 || diff.hasChanges;
     final confirm = await showDialog<bool>(
       context: context,
-      barrierDismissible: false,
       builder: (c) => AlertDialog(
         title: Text(replace ? 'Replace existing skin files?' : 'Write to this plugin project?'),
         scrollable: true,
@@ -354,7 +351,16 @@ class _ExportDialogState extends State<_ExportDialog> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => CallbackShortcuts(
+    // Escape closes the dialog itself and does not depend on the barrier being dismissible;
+    // the PopScope below still holds it while an export runs.
+    bindings: {
+      const SingleActivator(LogicalKeyboardKey.escape): () => Navigator.of(context).maybePop(),
+    },
+    child: Focus(autofocus: true, skipTraversal: true, child: _dialog(context)),
+  );
+
+  Widget _dialog(BuildContext context) {
     final pending = plan;
     return PopScope<String>(
       canPop: !working,

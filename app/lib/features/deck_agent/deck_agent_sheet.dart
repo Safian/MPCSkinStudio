@@ -275,8 +275,8 @@ class _DeckAgentPanelState extends State<_DeckAgentPanel> {
   String _workspaceLabel(String workspace) => switch (workspace) {
     'devices' => 'Devices',
     'files' => 'Files',
-    'remote' => 'Remote',
-    'samples' => 'Samples & Projects',
+    'screen' || 'remote' => 'Screen',
+    'samples' => 'Samples',
     'skins' => 'Skins',
     _ => workspace,
   };
@@ -903,7 +903,7 @@ class _DeckAgentPanelState extends State<_DeckAgentPanel> {
               style: plan.hasDestructive
                   ? FilledButton.styleFrom(
                       backgroundColor: tokens.danger,
-                      foregroundColor: Colors.white,
+                      foregroundColor: Theme.of(context).colorScheme.onError,
                     )
                   : null,
               onPressed: busy ? null : () => unawaited(_executeMessagePlan(message)),

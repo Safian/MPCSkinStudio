@@ -60,15 +60,20 @@ class WorkspaceMpcStatusBadge extends ConsumerWidget {
         final status = device == null ? 'Connect to MPC · $mode' : 'Connected to $device · $mode';
         final tokens = context.studio;
         final tint = (liveReadings || liveCtrl) ? tokens.success : tokens.warning;
+        // What the values on screen are, in words.
+        final label = switch (mode) {
+          'DUMMY' => 'Sample values',
+          'LOCAL' => 'Local preview',
+          'LIVE' => 'Live values',
+          'LIVE MIDI' => 'Live over MIDI',
+          'LIVE TOUCH' => 'Live by touch',
+          'LIVE CTRL' => 'Live control',
+          _ => 'MIDI only',
+        };
         final badge = Text(
-          mode,
+          label,
           maxLines: 1,
-          style: TextStyle(
-            color: tint,
-            fontSize: 11,
-            fontWeight: FontWeight.w800,
-            letterSpacing: .6,
-          ),
+          style: TextStyle(color: tint, fontSize: 11, fontWeight: FontWeight.w600),
         );
         if (badgeOnly || !session.available) {
           if (modeState.live) {
@@ -135,19 +140,24 @@ class WorkspaceMpcStatusBadge extends ConsumerWidget {
         final name = session.model ?? 'MPC';
         return Tooltip(
           message: status,
-          child: TextButton(
+          child: OutlinedButton(
             onPressed: busy || source == null ? null : () => showMpcSession(context, doc),
-            style: TextButton.styleFrom(
-              foregroundColor: !session.linked ? colors.onSurfaceVariant : colors.primary,
-              padding: const EdgeInsets.symmetric(horizontal: 3),
-              minimumSize: const Size(44, 44),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: !session.linked ? colors.onSurfaceVariant : colors.onSurface,
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              minimumSize: const Size(44, 36),
+              maximumSize: const Size(160, 36),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              visualDensity: VisualDensity.standard,
             ),
-            child: SizedBox(
-              width: compact
-                  ? 48
-                  : phone
-                  ? 72
-                  : 116,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: compact
+                    ? 56
+                    : phone
+                    ? 72
+                    : 130,
+              ),
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 child: Column(
@@ -160,7 +170,7 @@ class WorkspaceMpcStatusBadge extends ConsumerWidget {
                         const SizedBox(width: 3),
                         Text(
                           compact ? name.replaceFirst('MPC ', '') : name,
-                          style: const TextStyle(fontSize: 12),
+                          style: const TextStyle(fontSize: 11.5, height: 1.25),
                           maxLines: 1,
                         ),
                       ],

@@ -120,7 +120,7 @@ extension _DesktopArtwork on DesktopRender {
   }
 
   Future<void> _checkRevision(String source, Object? revision, String error) async {
-    if (await files.revision(_store, source) != revision) throw BridgeException(error);
+    if (await backgroundRevision(_store, source) != revision) throw BridgeException(error);
   }
 
   Future<Json> _replaceArtwork(Json args, {required bool repairing}) async {

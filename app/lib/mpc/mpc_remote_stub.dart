@@ -4,12 +4,20 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../core/lossless_json.dart' show CoreError;
+import '../core/wav_envelope.dart';
 import '../core/wav_processor.dart';
+import '../core/wav_summary.dart';
 import 'mpc_remote_models.dart';
 
 const bool remoteMpcSupported = false;
 
-Widget buildMpcRemoteControlPage(String endpoint) => const SizedBox.shrink();
+Widget buildMpcRemoteControlPage(
+  String endpoint, {
+  String? deviceName,
+  List<Widget> headerActions = const [],
+}) => const SizedBox.shrink();
+
+Future<void> showRemoteScreen(BuildContext context) async {}
 
 Future<void> disconnectMpcEndpoint(String endpoint) async {}
 
@@ -24,16 +32,20 @@ Future<List<MpcRemoteSample>> listProjectSamples(
 
 Future<WavFormatInfo?> inspectMpcWavInfo(String endpoint, MpcRemoteSample sample) async => null;
 
-Future<({WavFormatInfo info, WavAnalysisResult analysis})?> analyzeMpcWav(
+Future<({WavFormatInfo info, WavAnalysisResult analysis, WavSamples? samples})?> analyzeMpcWav(
   String endpoint,
-  MpcRemoteSample sample,
-) async => null;
+  MpcRemoteSample sample, {
+  bool withSamples = false,
+}) async => null;
+
+Future<WavSummary?> readMpcSampleSummary(String endpoint, MpcRemoteSample sample) async => null;
 
 Future<BatchRunProgress> batchProcessSamples({
   required String endpoint,
   required List<MpcRemoteSample> samples,
   required List<SampleProcessOp> ops,
   required BatchCancelToken cancelToken,
+  bool keepOriginals = true,
   void Function(BatchRunProgress)? onProgress,
 }) async => throw UnsupportedError('MPC Remote requires desktop or mobile.');
 

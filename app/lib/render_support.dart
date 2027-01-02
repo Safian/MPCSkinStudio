@@ -3,11 +3,22 @@
 
 // Helpers shared by the desktop renderer and the plugin preview provider.
 
+import 'dart:isolate';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'core/bridge_types.dart';
+import 'core/skin_files.dart' as files;
 import 'core/skin_store.dart';
+import 'core/skin_store_io.dart';
+
+/// [files.revision] reads and hashes every file of a skin, so a skin on disk is
+/// hashed beside the UI isolate.
+Future<String> backgroundRevision(SkinStore store, String source) {
+  if (store is! IoSkinStore) return files.revision(store, source);
+  final root = store.root;
+  return Isolate.run(() => files.revision(IoSkinStore(root), source));
+}
 
 /// The folder holding a project's assets: `resources/` in the modular layout.
 Future<String> skinAssetRoot(SkinStore store, String source) async =>

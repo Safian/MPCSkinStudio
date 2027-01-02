@@ -707,9 +707,11 @@ extension DocumentEdits on StudioDocument {
   /// Runs [edits] so that one undo takes all of them back, also when one of them fails.
   Future<void> _asOneStep(String label, Future<void> Function() edits) async {
     final from = _timeline.cursor;
+    _timeline.grouping = true;
     try {
       await edits();
     } finally {
+      _timeline.grouping = false;
       await _timeline.squash(from, label);
     }
   }

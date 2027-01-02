@@ -11,7 +11,8 @@ import '../../mpc/mpc_picker_stub.dart'
 import '../../studio_theme.dart';
 import '../../widgets/studio_chrome.dart';
 
-/// Compact reactive pill showing the currently active connected MPC device.
+/// Compact reactive pill showing the currently active connected MPC device, or
+/// the switcher at the top of the desktop sidebar ([sidebar]).
 ///
 /// Tapping opens a device switcher (bottom sheet on mobile, modal dialog on
 /// desktop/tablet) to switch active MPCs, connect offline saved MPCs,
@@ -28,6 +29,7 @@ class ActiveDevicePill extends StatelessWidget {
     this.onManageDevices,
     this.connecting = false,
     this.compact = false,
+    this.sidebar = false,
   });
 
   final String? activeEndpoint;
@@ -39,6 +41,7 @@ class ActiveDevicePill extends StatelessWidget {
   final VoidCallback? onManageDevices;
   final bool connecting;
   final bool compact;
+  final bool sidebar;
 
   bool get _connected => activeEndpoint != null;
 
@@ -153,7 +156,7 @@ class ActiveDevicePill extends StatelessWidget {
       message: _connected
           ? 'Active MPC: $label ($activeEndpoint) · Tap to switch'
           : 'No MPC connected · Tap to connect',
-      child: Material(
+      child: sidebar ? _buildSidebar(context, label) : Material(
         color: Colors.transparent,
         child: InkWell(
           onTap: () => unawaited(_openSwitcher(context)),
@@ -208,6 +211,64 @@ class ActiveDevicePill extends StatelessWidget {
                 ),
               ],
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+extension on ActiveDevicePill {
+  Widget _buildSidebar(BuildContext context, String label) {
+    final tokens = context.studio;
+    return Material(
+      color: tokens.surface4,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(tokens.radiusSm),
+        side: BorderSide(color: tokens.borderSubtle),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => unawaited(_openSwitcher(context)),
+        child: Container(
+          height: 48,
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          child: Row(
+            children: [
+              if (connecting)
+                const SizedBox(
+                  width: 10,
+                  height: 10,
+                  child: CircularProgressIndicator(strokeWidth: 1.8),
+                )
+              else
+                Container(
+                  width: 8,
+                  height: 8,
+                  decoration: BoxDecoration(
+                    color: _connected ? tokens.success : tokens.textMuted,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: tokens.bodyStrong),
+                    if (_connected)
+                      Text(
+                        activeEndpoint!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: tokens.mono.copyWith(fontSize: 11, color: tokens.textMuted),
+                      ),
+                  ],
+                ),
+              ),
+              Icon(Icons.keyboard_arrow_down, size: 16, color: tokens.textMuted),
+            ],
           ),
         ),
       ),

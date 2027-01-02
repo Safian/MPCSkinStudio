@@ -32,6 +32,10 @@ const skinFileLimit = 8192;
 const skinSearchDepth = 6;
 const _themeFile = 'theme.json';
 
+/// Beside the skin folder of a project made from a scene: its source, and its versions and conversation.
+const sceneFile = 'scene.json';
+const sceneStateFile = 'scene-studio.json';
+
 String _slug(String name) {
   var slug = name
       .toLowerCase()
@@ -169,6 +173,12 @@ Future<Json> duplicateProject(SkinStore store, String folder, String id) async {
       await store.copyTree(source, skin);
       final theme = await store.read(_themePath(source));
       if (theme != null) await store.writeNew(_themePath(skin), theme);
+      for (final name in const [sceneFile, sceneStateFile]) {
+        final bytes = await store.read(storeJoin(root, name));
+        if (bytes != null) {
+          await store.writeNew(storeJoin(p.posix.dirname(storePath(skin)), name), bytes);
+        }
+      }
       return {
         for (final key in const [
           'format',

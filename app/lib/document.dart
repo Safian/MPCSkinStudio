@@ -360,6 +360,14 @@ class StudioDocument extends ChangeNotifier {
   bool get allSelectedEditable =>
       selectedIds.isNotEmpty && editableSelection.length == selectedIds.length;
 
+  Future<void> forgetUnsaved() async {
+    try {
+      await _undoFolders.forgetUnsaved();
+    } catch (e) {
+      StudioLog.warn('error', 'Could not forget the discarded edits: $e');
+    }
+  }
+
   Future<void> _noteUnsaved() async {
     final project = activeProject, current = source;
     if (project == null || current == null || !needsSave) return;

@@ -4,6 +4,8 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui';
 
+import 'signal_painter.dart';
+
 /// Render a static image at native artboard resolution, including transparent
 /// corners. The same PNG can be used by the editor and an MPC Image control.
 Future<Uint8List> shapeArtwork({
@@ -113,25 +115,23 @@ void _sine(Canvas canvas, [String name = 'sine']) {
     final t = (x - left) / (right - left);
     line.lineTo(x, mid - 131 * _wave(name, t));
   }
-  canvas.drawPath(
-    Path.from(line)
+  paintSignalCurve(
+    canvas,
+    line,
+    const Rect.fromLTRB(left, 12, right, 308),
+    color: const Color(0xffffffff),
+    fill: Path.from(line)
       ..lineTo(right, mid)
       ..close(),
-    Paint()..color = const Color(0x394e986d),
+    fillColor: const Color(0x394e986d),
+    shader: Gradient.linear(
+      const Offset(left, mid),
+      const Offset(right, mid),
+      const [Color(0xffdcffed), Color(0xffa0eeb4), Color(0xffffb732)],
+      const [0.0, 0.46, 1.0],
+    ),
+    width: 1.3,
   );
-  final shader = Gradient.linear(
-    const Offset(left, mid),
-    const Offset(right, mid),
-    const [Color(0xffdcffed), Color(0xffa0eeb4), Color(0xffffb732)],
-    const [0.0, 0.46, 1.0],
-  );
-  canvas.drawPath(
-    line,
-    _stroke(const Color(0x80ffffff), 2)
-      ..shader = shader
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6),
-  );
-  canvas.drawPath(line, _stroke(const Color(0xffffffff), 1.3)..shader = shader);
 }
 
 void _power(Canvas canvas) {

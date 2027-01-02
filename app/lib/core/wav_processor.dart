@@ -143,13 +143,12 @@ class WavFile {
     if (channels <= 0 || sampleRate <= 0) {
       throw const FormatException('Invalid WAV channel count or sample rate.');
     }
-    final isSupportedPcm =
-        audioFormat == 1 && (bitsPerSample == 16 || bitsPerSample == 24 || bitsPerSample == 32);
+    final isSupportedPcm = audioFormat == 1 && const [8, 16, 24, 32].contains(bitsPerSample);
     final isSupportedFloat = audioFormat == 3 && bitsPerSample == 32;
     if (!isSupportedPcm && !isSupportedFloat) {
       throw FormatException(
         'Unsupported WAV format (format=$audioFormat, bits=$bitsPerSample). '
-        'Only 16/24/32-bit PCM and 32-bit float are supported.',
+        'Only 8/16/24/32-bit PCM and 32-bit float are supported.',
       );
     }
 
@@ -472,6 +471,19 @@ WavAnalysisResult _analyzeWav(
   );
 }
 
+/// The whole audio as one list of -1..1 samples for each channel.
+List<Float32List> decodeWavChannels(Uint8List input) {
+  final wav = WavFile.parse(input);
+  final samples = _decodeSamples(wav.findChunk('data')!.data, wav.info);
+  final channels = wav.info.channels;
+  return [
+    for (var channel = 0; channel < channels; channel++)
+      Float32List.fromList([
+        for (var i = channel; i < samples.length; i += channels) samples[i],
+      ]),
+  ];
+}
+
 WavProcessResult processWavBytes(Uint8List input, List<SampleProcessOp> ops) {
   if (ops.isEmpty) {
     return WavProcessResult(bytes: input, modified: false, summary: 'No operations selected');
@@ -769,6 +781,10 @@ Float64List _decodeSamples(Uint8List data, WavFormatInfo info) {
     return out;
   }
   switch (info.bitsPerSample) {
+    case 8:
+      for (var i = 0; i < sampleCount; i++) {
+        out[i] = (data[i] - 128) / 128.0;
+      }
     case 16:
       for (var i = 0; i < sampleCount; i++) {
         out[i] = view.getInt16(i * 2, Endian.little) / 32768.0;
@@ -799,6 +815,10 @@ Uint8List _encodeSamples(Float64List samples, WavFormatInfo info) {
     return out;
   }
   switch (info.bitsPerSample) {
+    case 8:
+      for (var i = 0; i < samples.length; i++) {
+        out[i] = ((samples[i].clamp(-1.0, 1.0) * 127.0).round() + 128).clamp(0, 255);
+      }
     case 16:
       for (var i = 0; i < samples.length; i++) {
         final scaled = (samples[i].clamp(-1.0, 1.0) * 32767.0).round().clamp(-32768, 32767);
@@ -1023,6 +1043,18 @@ void _upsertListInfoEntries(WavFile wav, Map<String, String> entries) {
   }
 
   switch (info.bitsPerSample) {
+    case 8:
+      for (var f = 0; f < frames; f++) {
+        var sum = 0.0;
+        final frameBase = f * channels;
+        for (var ch = 0; ch < channels; ch++) {
+          final v = (data[frameBase + ch] - 128) / 128.0;
+          final a = v.abs();
+          if (a > peak) peak = a;
+          sum += v;
+        }
+        mono[f] = sum / channels;
+      }
     case 16:
       for (var f = 0; f < frames; f++) {
         var sum = 0.0;

@@ -5,10 +5,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../document.dart';
+import '../features/skin_studio/studio_parts.dart';
 import '../state/document_providers.dart';
 
 class WorkspaceHistoryButton extends ConsumerWidget {
-  const WorkspaceHistoryButton({super.key});
+  const WorkspaceHistoryButton({super.key, this.compact = false});
+
+  final bool compact;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -28,13 +31,19 @@ class WorkspaceHistoryButton extends ConsumerWidget {
     final colors = Theme.of(context).colorScheme;
 
     return MenuAnchor(
-      builder: (_, controller, child) => IconButton(
-        tooltip: 'History',
-        onPressed: busy || history.isEmpty
+      builder: (_, controller, child) {
+        final open = busy || history.isEmpty
             ? null
-            : () => controller.isOpen ? controller.close() : controller.open(),
-        icon: const Icon(Icons.history, size: 21),
-      ),
+            : () => controller.isOpen ? controller.close() : controller.open();
+        return compact
+            ? StudioIconButton(
+                tooltip: 'Versions',
+                onPressed: open,
+                icon: Icons.history,
+                small: MediaQuery.sizeOf(context).width < 1000,
+              )
+            : OutlinedButton(onPressed: open, child: const Text('Versions'));
+      },
       menuChildren: [
         for (final entry in history.reversed)
           MenuItemButton(
