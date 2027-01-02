@@ -211,8 +211,28 @@ Scene _backdropScene(Backdrop backdrop, String schema) => Scene.parse(
   schema,
 );
 
-Future<Uint8List> _decorate(Backdrop backdrop, String schema, Uint8List? under) async {
-  final scene = _backdropScene(backdrop, schema);
+Future<Uint8List> _decorate(
+  Backdrop backdrop,
+  String schema,
+  Uint8List? under,
+  Map<String, Uint8List> surfaces,
+) async {
+  final copies = backdrop.elements.where((e) => e['kind'] == 'surface').toList();
+  final scene = _backdropScene(
+    Backdrop(backdrop.pages, [
+      for (final e in backdrop.elements)
+        if (e['kind'] != 'surface') e,
+    ]),
+    schema,
+  );
+  final sources = <String, ui.Image>{};
+  for (final copy in copies) {
+    final from = '${copy['from']}', bytes = surfaces[from];
+    if (bytes == null) {
+      throw CoreError('A surface element names "$from", which is no page with a picture');
+    }
+    sources[from] ??= await _decode(bytes);
+  }
   final base = under == null ? null : await _decode(under);
   final image = await sceneRaster(1280, 628, (canvas) async {
     if (base != null) {
@@ -223,11 +243,21 @@ Future<Uint8List> _decorate(Backdrop backdrop, String schema, Uint8List? under) 
         ui.Paint(),
       );
     }
+    // Surfaces are repairs of the ground, so they lie under the decoration.
+    for (final copy in copies) {
+      final source = sources['${copy['from']}']!;
+      final r = [for (final v in copy['rect'] as List) (v as num).toDouble()];
+      final box = ui.Rect.fromLTWH(r[0], r[1], r[2], r[3]);
+      canvas.drawImageRect(source, box, box, ui.Paint());
+    }
     for (final element in scene.pages.single.elements) {
       await drawDecoration(canvas, scene, element);
     }
   });
   base?.dispose();
+  for (final source in sources.values) {
+    source.dispose();
+  }
   final rows = await rgbaOf(image);
   image.dispose();
   return encodePng(1280, 628, [rows]);
@@ -239,6 +269,12 @@ Future<SkinFiles> _backdrops(SkinFiles files, RestyleSpec spec, String schema) a
   final folder = skinFolder(files), out = {...files};
   final tree = parseLossless(utf8.decode(files['${folder}TUI.json']!));
   final painted = <String, String>{};
+  // The background picture of each page as it was before any backdrop.
+  final surfaces = <String, Uint8List>{
+    for (final e in SkinInventory.read(files).elements)
+      if (e.background && e.picture != null && e.component.isEmpty)
+        e.page: ?files['$folder${e.picture}'],
+  };
   var changed = false;
   for (final tab in get(get(tree, 'pageData'), 'tabs') as List) {
     final page = get(tab, 'tabName') as String;
@@ -257,7 +293,7 @@ Future<SkinFiles> _backdrops(SkinFiles files, RestyleSpec spec, String schema) a
     final key = '${spec.backdrops.indexOf(backdrop)} $current';
     var name = painted[key];
     if (name == null) {
-      final png = await _decorate(backdrop, schema, files['$folder$current']);
+      final png = await _decorate(backdrop, schema, files['$folder$current'], surfaces);
       name = '$backdropPrefix${sha256.convert(png).toString().substring(0, 12)}.png';
       painted[key] = name;
       out['$folder$name'] = png;
@@ -287,13 +323,19 @@ Future<SkinFiles> repaintSkin(SkinFiles files, RestyleSpec spec, String schema) 
 
 /// Up to [limit] pages as the skin alone shows them. Texts filled at run time appear as `<name>`, `<value>`,
 /// and what the plugin draws itself is missing.
-Future<List<(String, Uint8List)>> restylePages(SkinFiles files, {int limit = 6}) async {
+Future<List<(String, Uint8List)>> restylePages(
+  SkinFiles files, {
+  int limit = 6,
+  List<String>? only,
+}) async {
   final inventory = SkinInventory.read(files);
   final folder = skinFolder(files);
   final images = <String, ui.Image>{};
   final pages = <(String, Uint8List)>[];
   final paint = ui.Paint()..filterQuality = ui.FilterQuality.medium;
-  for (final page in inventory.pages.take(limit)) {
+  final chosen = only == null ? inventory.pages : inventory.pages.where(only.contains);
+  // Pages asked for by name are all rendered.
+  for (final page in only == null ? chosen.take(limit) : chosen) {
     final recorder = ui.PictureRecorder();
     final canvas = ui.Canvas(recorder);
     for (final e in inventory.elements) {

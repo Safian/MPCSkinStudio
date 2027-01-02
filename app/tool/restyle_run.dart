@@ -70,7 +70,7 @@ void main() {
         decode: restylePixels,
         repaint: (files, spec) =>
             repaintSkin(files, spec, File('assets/scene/scene.schema.json').readAsStringSync()),
-        render: restylePages,
+        render: (files, {only}) => restylePages(files, only: only),
         imageMessage: (text, png) {
           final name = 'picture-${pictures++}.png';
           File('${log.path}/$name').writeAsBytesSync(png);

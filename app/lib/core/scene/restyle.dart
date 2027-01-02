@@ -360,12 +360,16 @@ class Backdrop {
 
   bool matches(String page) => _glob(pages).hasMatch(page);
 
-  static const kinds = {'plate', 'display', 'grille', 'screw', 'text', 'section'};
+  /// `surface` copies a rectangle of another page's background picture; the rest are scene elements.
+  static const kinds = {'plate', 'display', 'grille', 'screw', 'text', 'section', 'surface'};
 }
 
 /// What the model says it did about one requested fault.
 class Fix {
-  Fix(this.fault, this.done, this.how, this.changed);
+  Fix(this.fault, this.done, this.how, this.changed, [this.pages = const []]);
+
+  /// Pages on which the result of the fix can be seen.
+  final List<String> pages;
 
   /// Number of the fault, from 1.
   final int fault;
@@ -463,9 +467,13 @@ class RestyleSpec {
     final fixes = [
       for (final raw in (json['fixes'] as List? ?? const []))
         if (raw is Map && raw['fault'] is int)
-          Fix(raw['fault'] as int, raw['done'] == true, '${raw['how'] ?? ''}', [
-            for (final c in (raw['changed'] as List? ?? const [])) '$c',
-          ]),
+          Fix(
+            raw['fault'] as int,
+            raw['done'] == true,
+            '${raw['how'] ?? ''}',
+            [for (final c in (raw['changed'] as List? ?? const [])) '$c'],
+            [for (final p in (raw['pages'] as List? ?? const [])) '$p'],
+          ),
     ];
     final spec = RestyleSpec(
       '${json['note'] ?? ''}',
@@ -577,17 +585,27 @@ SkinFiles rehash(SkinFiles before, SkinFiles after) {
 /// The name prefix of the background pictures a restyle adds.
 const backdropPrefix = 'backdrop_';
 
-bool _isBackdrop(Object? key, Object? value) =>
-    key == 'image' && value is String && (value.isEmpty || value.startsWith(backdropPrefix));
-
-Object? _shape(Object? node) => node is Map
-    ? {
-        for (final e in node.entries)
-          e.key: _isColourKey('${e.key}') || _isBackdrop(e.key, e.value) ? '' : _shape(e.value),
+bool _sameShape(Object? a, Object? b) {
+  if (a is Map) {
+    if (b is! Map || a.length != b.length) return false;
+    return a.keys.every((key) {
+      if (!b.containsKey(key)) return false;
+      final now = b[key];
+      if (_isColourKey('$key')) return now is String;
+      // A background picture may only give way to a backdrop.
+      if (key == 'image' && now is String && now.startsWith(backdropPrefix)) {
+        return a[key] is String;
       }
-    : node is List
-    ? [for (final item in node) _shape(item)]
-    : node;
+      return _sameShape(a[key], now);
+    });
+  }
+  if (a is List) {
+    return b is List &&
+        a.length == b.length &&
+        Iterable<int>.generate(a.length).every((i) => _sameShape(a[i], b[i]));
+  }
+  return a == b;
+}
 
 /// Files whose structure differs: anything but colour values and picture pixels. Empty when nothing was lost.
 List<String> structureChanges(SkinFiles before, SkinFiles after) {
@@ -603,8 +621,10 @@ List<String> structureChanges(SkinFiles before, SkinFiles after) {
     // The theme file holds colours only by intent and the manifest holds hashes of the changed files.
     if (next == null || name.endsWith('colors.json') || name == 'manifest.json') continue;
     if (name.endsWith('.json')) {
-      String shape(Uint8List bytes) => jsonEncode(_shape(jsonDecode(utf8.decode(bytes))));
-      if (shape(before[name]!) != shape(next)) findings.add('$name changed more than colours');
+      Object? tree(Uint8List bytes) => jsonDecode(utf8.decode(bytes));
+      if (!_sameShape(tree(before[name]!), tree(next))) {
+        findings.add('$name changed more than colours');
+      }
     }
   }
   return findings;
@@ -828,6 +848,110 @@ List<String> lostDetail(
     for (final e in sorted)
       'shape lost: ${e.key} shows flat where there were edges (${e.value.$1} places, first ${e.value.$2})',
   ];
+}
+
+const _labelStep = 70.0;
+
+/// How far the baked label of each button or picture stands from the ground under it; null where there is no
+/// label drawn on transparency.
+List<double?> _labels(SkinInventory inventory, Map<String, Pixels> pictures) {
+  final scores = <double?>[];
+  var page = '';
+  var ground = _blank();
+  for (final e in inventory.elements) {
+    if (e.page != page) {
+      page = e.page;
+      ground = _blank();
+    }
+    final picture = e.picture == null ? null : pictures[e.picture];
+    double? score;
+    if (e.shown &&
+        !e.background &&
+        picture != null &&
+        (e.kind == 'Button' || e.kind == 'Image') &&
+        !RestyleSpec.protectedPicture.hasMatch(e.picture!) &&
+        // Tiny ornaments carry no words.
+        e.width * e.height >= 600 &&
+        e.width * e.height <= 40000) {
+      final frameHeight = picture.height ~/ e.frames, top = frameHeight * (e.frames ~/ 2);
+      var ink = 0.0;
+      var count = 0, total = 0;
+      final under = <double>[];
+      for (var y = math.max(0, e.y); y < math.min(628, e.y + e.height); y++) {
+        for (var x = math.max(0, e.x); x < math.min(1280, e.x + e.width); x++) {
+          total++;
+          final row = top + (y - e.y) * frameHeight ~/ e.height;
+          final s = (row * picture.width + (x - e.x) * picture.width ~/ e.width) * 4;
+          if (picture.data[s + 3] < 160) continue;
+          final t = (y * 1280 + x) * 4;
+          ink += _grey(picture.data[s], picture.data[s + 1], picture.data[s + 2]);
+          under.add(
+            _grey(ground.data[t], ground.data[t + 1], ground.data[t + 2]) *
+                ground.data[t + 3] /
+                255,
+          );
+          count++;
+        }
+      }
+      // A label covers a small part of its box; a solid face is not one.
+      if (count > 20 && count * 5 < total * 2) {
+        under.sort();
+        score = (ink / count - under[count ~/ 2]).abs();
+      }
+    }
+    scores.add(score);
+    if (!e.shown) continue;
+    final fill = e.fill;
+    if (e.background && fill != null) _fill(ground, fill, e.x, e.y, e.width, e.height);
+    if (picture != null && (e.background || e.kind == 'Image')) {
+      composite(ground, picture, e.x, e.y, e.width, e.height, frames: e.frames);
+    }
+  }
+  return scores;
+}
+
+/// Baked labels that became hard to read.
+List<String> labelFindings(
+  SkinInventory before,
+  Map<String, Pixels> was,
+  SkinInventory after,
+  Map<String, Pixels> now,
+) {
+  final old = _labels(before, was), next = _labels(after, now);
+  final found = <String, (int, RestyleElement, double)>{};
+  for (var i = 0; i < next.length; i++) {
+    final a = old[i], b = next[i];
+    if (a == null || b == null || b >= _labelStep || b >= a * .8) continue;
+    final e = after.elements[i];
+    found[e.picture!] = ((found[e.picture]?.$1 ?? 0) + 1, found[e.picture]?.$2 ?? e, b);
+  }
+  return [
+    for (final (count, e, score) in found.values)
+      'label hard to read: ${e.picture} differs from its ground by only ${score.round()} of 255 '
+          '($count times, first ${e.where})',
+  ];
+}
+
+/// A page that has a surface of its own keeps it: a large new plate never looks like the other pages.
+List<String> surfaceFindings(SkinInventory before, RestyleSpec spec) {
+  final findings = <String>[];
+  for (final page in before.pages) {
+    final painted = before.elements.any((e) => e.page == page && e.background && e.picture != null);
+    final backdrop = spec.backdrops.where((b) => b.matches(page)).firstOrNull;
+    if (!painted || backdrop == null) continue;
+    for (final element in backdrop.elements) {
+      final rect = element['rect'] as List?;
+      if (element['kind'] == 'plate' &&
+          rect != null &&
+          (rect[2] as num) * (rect[3] as num) > 20000) {
+        findings.add(
+          'page $page already has a surface: repair it with a "surface" element copied from a page that looks '
+          'right, not with the plate "${element['id']}"',
+        );
+      }
+    }
+  }
+  return findings;
 }
 
 /// Shares of near black, middle and near white pixels.

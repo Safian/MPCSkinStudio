@@ -68,7 +68,7 @@ class RestyleAgent {
   final Future<SkinFiles> Function(SkinFiles files, RestyleSpec spec) repaint;
 
   /// Labelled sample pages of a skin, for the model to look at.
-  final Future<List<(String, Uint8List)>> Function(SkinFiles files)? render;
+  final Future<List<(String, Uint8List)>> Function(SkinFiles files, {List<String>? only})? render;
   final SceneImageMessage? imageMessage;
   final void Function(SceneLogEntry entry)? log;
   final int rounds;
@@ -89,7 +89,7 @@ Return one JSON object and nothing else:
  "inks": [{"component": "name*", "from": "#rrggbb", "to": "#rrggbb"}],  // that colour inside one component
  "theme": {"token": "#rrggbb"},            // colors.json tokens the plugin draws with at run time
  "backdrops": [{"pages": "Page name*", "elements": [element]}],  // painted behind the controls of those pages
- "fixes": [{"fault": number, "done": boolean, "how": string, "changed": [string]}],  // one per fault
+ "fixes": [{"fault": number, "done": boolean, "how": string, "changed": [string], "pages": [string]}],  // one per fault
  "pictures": [{"pattern": "name*.png", "action": "keep|tint|material|window|knob|key",
                "material": one of ${job.materials.join(', ')}, "from": "#rrggbb", "to": "#rrggbb",
                "look": "knurled-aluminium|black-skirt|arc-collar|white-pot"}]}
@@ -101,11 +101,13 @@ A backdrop element is one of {"kind":"plate","id":string,"rect":[x,y,w,h],"mater
 {"kind":"display","id":string,"rect":[x,y,w,h],"radius":n} (a dark window), {"kind":"grille","id":string,
 "rect":[x,y,w,h]}, {"kind":"screw","id":string,"center":[x,y],"radius":n}, {"kind":"text","id":string,
 "center":[x,y],"text":string,"size":n,"color":"#rrggbb"}, {"kind":"section","id":string,"rect":[x,y,w,h],
-"text":string}. The first backdrop whose pattern matches a page is used; "*" matches every page. Use backdrops
+"text":string}, {"kind":"surface","id":string,"rect":[x,y,w,h],"from":"Page name"} (that rectangle of another
+page's background picture, exactly as it is there). Repair a page that has a surface of its own with "surface",
+never with a new plate. The first backdrop whose pattern matches a page is used; "*" matches every page. Use backdrops
 for what the skin lacks compared with the example: windows where the plugin draws, a name, panels, screws.
 Place them from "layout" so they frame the controls.
 In "fixes", "changed" lists the picture names or patterns, component names, theme tokens or pages you changed
-for that fault. Say done:false when you cannot fix it; never claim a change you did not make.
+for that fault and "pages" the pages where it shows. Say done:false when you cannot fix it; never claim a change you did not make.
 In the page pictures "<value>" and "<name>" stand for run-time texts, and controls of different states can
 overlap: neither is a fault.
 The plugin also draws texts and curves itself, in its theme colours, over your pictures: when a fault says
@@ -158,6 +160,8 @@ most places and wrong in a few. The skin must look like one physical device, and
       history.add({'role': 'assistant', 'content': reply});
       final findings = <String>[];
       List<(String, Uint8List)> pages = const [];
+      RestyleSpec? applied;
+      SkinFiles? result;
       try {
         final spec = RestyleSpec.parse(_object(reply));
         final files = rehash(original, await repaint(recolour(original, spec), spec));
@@ -168,13 +172,19 @@ most places and wrong in a few. The skin must look like one physical device, and
           ..addAll(faintTexts(after, now))
           ..addAll(requestFindings(job.faults, spec, original, files))
           ..addAll(coveredFindings(after, spec))
+          ..addAll(surfaceFindings(inventory, spec))
+          ..addAll(labelFindings(inventory, before, after, pictures))
           ..addAll(lostDetail(inventory, before, after, pictures))
           ..addAll(referenceFindings(after, pictures, references))
           ..addAll(structureChanges(original, files))
           ..addAll(themeFindings(files, job.pairs))
           ..addAll(visibilityFindings(inventory, was, after, now));
         best = RestyleResult(files, jsonEncode(_object(reply)), spec.note, findings);
-        if (render != null && imageMessage != null) pages = await render!(files);
+        if (render != null && imageMessage != null) {
+          pages = await render!(files);
+          applied = spec;
+          result = files;
+        }
       } on CoreError catch (error) {
         failure = error;
         findings.add(error.message);
@@ -188,6 +198,8 @@ most places and wrong in a few. The skin must look like one physical device, and
           picture: pages.isEmpty ? null : pages.first.$2,
         ),
       );
+      // Logged as a step of its own, after the step it checks.
+      if (applied != null) findings.addAll(await _verify(original, result!, job, applied));
       // The first good spec is looked at once more; a later one with nothing to fix is final.
       if (findings.isEmpty && (round > 0 || pages.isEmpty)) break;
       for (final (name, png) in pages) {
@@ -202,6 +214,62 @@ most places and wrong in a few. The skin must look like one physical device, and
     }
     if (best == null) throw CoreError('The agent could not produce a usable style: $failure');
     return best;
+  }
+
+  static const _judge = '''You check whether requested faults of a skin are really gone. You get pages before and after a change and
+the faults. Judge only what you see; nobody's claim counts. Return one JSON object and nothing else:
+{"verdicts": [{"fault": number, "visible": boolean, "fixed": boolean, "why": string}]}
+"visible" is false when these pages cannot show the fault (text or drawing filled in at run time). A fault is
+fixed only when it is clearly gone and the repaired place looks like the rest of the skin: same surface, same
+texture, same text contrast. "<value>" and "<name>" stand for run-time texts.''';
+
+  /// A second look by a model that has not seen what the agent says it did.
+  Future<List<String>> _verify(
+    SkinFiles before,
+    SkinFiles after,
+    RestyleJob job,
+    RestyleSpec spec,
+  ) async {
+    if (job.faults.isEmpty) return const [];
+    // Pages the faults name themselves are looked at even when the agent leaves them out.
+    final text = job.faults.join('\n');
+    final names = {
+      for (final fix in spec.fixes) ...fix.pages,
+      for (final page in SkinInventory.read(before).pages)
+        if (RegExp('\\b${RegExp.escape(page)}\\b').hasMatch(text)) page,
+    }.toList();
+    final was = await render!(before, only: names.isEmpty ? null : names);
+    final now = await render!(after, only: names.isEmpty ? null : names);
+    final sent = <Map<String, dynamic>>[
+      {'role': 'system', 'content': _judge},
+      for (final (name, png) in was) imageMessage!('Before, page $name', png),
+      for (final (name, png) in now) imageMessage!('After, page $name', png),
+      {
+        'role': 'user',
+        'content': jsonEncode({
+          'faults': [
+            for (final (i, fault) in job.faults.indexed) {'fault': i + 1, 'text': fault},
+          ],
+        }),
+      },
+    ];
+    final String reply;
+    final List<Object?> verdicts;
+    try {
+      reply = await model(sent, _tokens);
+      verdicts = _object(reply)['verdicts'] as List? ?? const [];
+    } on AiBudgetException {
+      return const ['the result was not checked against the faults: the budget is spent'];
+    } on CoreError {
+      return const ['the result was not checked against the faults: the check gave no answer'];
+    }
+    final findings = <String>[
+      for (final v in verdicts)
+        if (v is Map && v['visible'] != false && v['fixed'] != true)
+          'fault ${v['fault']} still shows on the rendered page: ${v['why']}',
+    ];
+    log?.call(SceneLogEntry('verify', sent.last['content'] as String, reply, findings: findings));
+    return findings;
   }
 
   static Map<String, Object?> _object(String reply) {
