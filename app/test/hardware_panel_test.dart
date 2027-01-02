@@ -10,6 +10,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tuiskindeck/mpc/hardware_map.dart';
 import 'package:tuiskindeck/mpc/hardware_panel.dart';
 import 'package:tuiskindeck/mpc/lan_device.dart';
+import 'package:tuiskindeck/mpc/remote_screen_client.dart';
+import 'package:tuiskindeck/mpc/shared_screen.dart';
 import 'package:tuiskindeck/mpc/xl_remote_view.dart';
 import 'package:tuiskindeck/mpc/xl_screen.dart';
 import 'package:tuiskindeck/studio_theme.dart';
@@ -31,6 +33,23 @@ class _Device implements MpcLanDevice {
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _Client extends RemoteScreenClient {
+  _Client() : super(host: 'mpc', password: '');
+
+  var connections = 0;
+  late StreamController<XlScreen> server;
+
+  @override
+  Stream<XlScreen> frames() {
+    connections++;
+    server = StreamController<XlScreen>();
+    return server.stream;
+  }
+
+  @override
+  void disconnect() {}
 }
 
 void main() {
@@ -279,6 +298,52 @@ void main() {
   }
 
   const upright = Size(430, 932), sideways = Size(932, 430);
+
+  testWidgets('phone: the shared picture arrives and stays through a turn', (tester) async {
+    final client = _Client();
+    final screen = SharedScreen(client);
+    await pump(tester, on: true, size: upright, frames: screen.frames);
+    Future<void> picture() async {
+      client.server.add(XlScreen(Uint8List(XlScreen.width * XlScreen.height * 4)));
+      // The picture is decoded by the engine, outside the test's own clock.
+      for (var i = 0; i < 5; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    bool drawn() => tester.widgetList<RawImage>(find.byType(RawImage)).any((w) => w.image != null);
+    await picture();
+    expect(drawn(), isTrue);
+    for (final size in const [sideways, upright]) {
+      await turn(tester, size);
+      await picture();
+      expect(drawn(), isTrue);
+      expect(client.connections, 1);
+    }
+    await tester.pumpWidget(const SizedBox());
+    screen.close();
+  });
+
+  testWidgets('phone: an MPC that does not answer stays said while it is tried again', (
+    tester,
+  ) async {
+    var tries = 0;
+    await pump(
+      tester,
+      on: true,
+      size: upright,
+      frames: () => ++tries == 1
+          ? Stream<XlScreen>.error('No answer from the MPC.')
+          : StreamController<XlScreen>().stream,
+    );
+    expect(find.textContaining('No answer'), findsWidgets);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(tries, 2);
+    expect(find.textContaining('No answer'), findsWidgets);
+    await tester.pumpWidget(const SizedBox());
+  });
 
   testWidgets('phone: turning keeps the plain view plain, both ways', (tester) async {
     await pump(tester, on: true, size: upright);

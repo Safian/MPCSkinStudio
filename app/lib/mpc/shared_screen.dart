@@ -16,6 +16,9 @@ class SharedScreen {
   final Duration linger;
 
   final _viewers = <StreamController<XlScreen>>{};
+
+  /// The paused views that a picture has passed by.
+  final _behind = <StreamController<XlScreen>>{};
   StreamSubscription<XlScreen>? _source;
   Timer? _idle;
   XlScreen? _last;
@@ -33,10 +36,15 @@ class SharedScreen {
         showLast();
         _source ??= client.frames().listen(_picture, onError: _ended, onDone: _ended);
       },
-      // A paused view gets no pictures to pile up, only the newest one when it is back.
-      onResume: showLast,
+      // A paused view gets no pictures to pile up, only the newest one when it is back, and only
+      // if there was one: a view pauses for every picture it draws, so giving it the same one
+      // again would repeat for ever and freeze the app.
+      onResume: () {
+        if (_behind.remove(viewer)) showLast();
+      },
       onCancel: () {
         _viewers.remove(viewer);
+        _behind.remove(viewer);
         _idle?.cancel();
         if (_viewers.isEmpty) _idle = Timer(linger, close);
       },
@@ -47,13 +55,18 @@ class SharedScreen {
   void _picture(XlScreen picture) {
     _last = picture;
     for (final viewer in _viewers) {
-      if (!viewer.isPaused) viewer.add(picture);
+      if (viewer.isPaused) {
+        _behind.add(viewer);
+      } else {
+        viewer.add(picture);
+      }
     }
   }
 
   void _ended([Object? error, StackTrace? stack]) {
     final viewers = [..._viewers];
     _viewers.clear();
+    _behind.clear();
     _drop();
     for (final viewer in viewers) {
       if (error != null) viewer.addError(error, stack);

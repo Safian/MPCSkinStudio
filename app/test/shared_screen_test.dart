@@ -49,6 +49,42 @@ void main() {
     expect(client.closed, 1);
   });
 
+  test('an address that does not answer ends in an error, not in waiting', () async {
+    final screen = SharedScreen(RemoteScreenClient(host: '192.0.2.1', password: ''));
+    await expectLater(
+      screen.frames(),
+      emitsInOrder([emitsError(predicate((e) => '$e'.contains('No answer'))), emitsDone]),
+    );
+  }, timeout: const Timeout(Duration(seconds: 20)));
+
+  test('a view that pauses for every picture it draws gets each picture once', () async {
+    final client = _Client();
+    final screen = SharedScreen(client);
+    var drawn = 0;
+    late final StreamSubscription<XlScreen> view;
+    view = screen.frames().listen((_) {
+      // The same picture given back would loop in microtasks, which no timer interrupts.
+      if (++drawn > 50) {
+        unawaited(view.cancel());
+        return;
+      }
+      view.pause();
+      scheduleMicrotask(view.resume);
+    });
+    client.server.add(_picture);
+    await pumpEventQueue();
+    expect(drawn, 1);
+
+    // One that came while it was drawing still reaches it.
+    view.pause();
+    client.server.add(_picture);
+    await pumpEventQueue();
+    view.resume();
+    await pumpEventQueue();
+    expect(drawn, 2);
+    screen.close();
+  });
+
   test('a lost connection reaches every view, and the next one connects again', () async {
     final client = _Client();
     final screen = SharedScreen(client);

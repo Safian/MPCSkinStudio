@@ -133,7 +133,8 @@ class _XlRemoteViewState extends State<XlRemoteView> {
     final generation = ++_generation;
     _loggedFirstFrame = false;
     StudioLog.info('remote', 'XlRemoteView capture started (${widget.endpoint})');
-    setState(() => _captureError = null);
+    // The last failure stays on screen until a picture comes, so that an MPC that does not
+    // answer is not shown as merely loading between the tries.
     final input = widget.frames();
     _capture = input.listen(
       null,
@@ -253,7 +254,10 @@ class _XlRemoteViewState extends State<XlRemoteView> {
       }
       _lastPixelHash = sig;
       final previous = _image;
-      setState(() => _image = image);
+      setState(() {
+        _image = image;
+        _captureError = null;
+      });
       previous?.dispose();
       if (_recorder.isRecording) {
         unawaited(
@@ -558,6 +562,42 @@ class _XlRemoteViewState extends State<XlRemoteView> {
     ];
   }
 
+  /// [_controls] for a narrow window, where names do not fit in a row without breaking.
+  List<Widget> _narrowControls(StudioTokens tokens, bool autoFull) {
+    final ready = _image != null && !_savingCapture;
+    final recording = _recorder.isRecording;
+    Widget tile(
+      IconData icon,
+      String label,
+      VoidCallback? onTap, {
+      bool on = false,
+      Color? color,
+    }) => _tile(icon, label, onTap, height: 68, on: on, color: color);
+    return [
+      tile(
+        _touchEnabled ? Icons.touch_app : Icons.do_not_touch_outlined,
+        'Touch',
+        () => setState(() => _touchEnabled = !_touchEnabled),
+        on: _touchEnabled,
+      ),
+      tile(Icons.photo_camera_outlined, 'Shot', ready ? () => unawaited(_takeScreenshot()) : null),
+      tile(
+        recording ? Icons.stop_circle_outlined : Icons.fiber_manual_record_outlined,
+        recording ? _formatRecElapsed(_recorder.elapsed) : 'Record',
+        ready ? () => unawaited(_toggleRecording()) : null,
+        color: recording ? tokens.danger : null,
+      ),
+      if (widget.hardware != null)
+        tile(
+          Icons.tune,
+          'Controls',
+          () => setState(() => _showHardware = !_showHardware),
+          on: _showHardware,
+        ),
+      if (!autoFull) tile(Icons.open_in_full, 'Full', _toggleFullScreen),
+    ];
+  }
+
   /// One of the phone's buttons: its picture over its name.
   Widget _tile(
     IconData icon,
@@ -770,6 +810,7 @@ class _XlRemoteViewState extends State<XlRemoteView> {
                     TextButton(
                       onPressed: () {
                         _takenTries = 0;
+                        setState(() => _captureError = null);
                         _start();
                       },
                       child: const Text('Retry'),
@@ -946,7 +987,7 @@ class _XlRemoteViewState extends State<XlRemoteView> {
                 padding: EdgeInsets.fromLTRB(tokens.spaceMd, 0, tokens.spaceMd, tokens.spaceSm),
                 child: Row(
                   children: [
-                    for (final (index, button) in controls.indexed) ...[
+                    for (final (index, button) in _narrowControls(tokens, autoFull).indexed) ...[
                       if (index > 0) SizedBox(width: tokens.spaceSm),
                       Expanded(child: button),
                     ],
