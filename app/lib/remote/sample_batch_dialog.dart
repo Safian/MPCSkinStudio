@@ -2,9 +2,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../core/wav_envelope.dart';
 import '../core/wav_processor.dart';
 import '../mpc/mpc_remote_models.dart';
 import '../mpc/mpc_remote_stub.dart'
@@ -12,6 +14,14 @@ import '../mpc/mpc_remote_stub.dart'
     as remote_mpc;
 import '../studio_theme.dart';
 import '../widgets/studio_chrome.dart';
+import '../widgets/waveform_view.dart';
+
+/// Replaces the reading of a sample from the MPC in a harness, such as tool/render_screens.dart.
+@visibleForTesting
+Future<({WavFormatInfo info, WavAnalysisResult analysis, WavSamples? samples})?> Function(
+  MpcRemoteSample,
+)?
+sampleAnalysisOverride;
 
 /// [SampleProcessPanel] as a dialog, for the Files page.
 Future<BatchRunProgress?> showSampleBatchProcessDialog(
@@ -134,6 +144,9 @@ class _SampleProcessPanelState extends State<SampleProcessPanel> {
   WavFormatInfo? _existingInfo;
   WavAnalysisResult? _detectedAnalysis;
 
+  /// Kept while the next sample is read, so that the waveform changes from one to the other.
+  WavSamples? _wave;
+
   // Execution state
   bool _running = false;
   bool _finished = false;
@@ -177,10 +190,13 @@ class _SampleProcessPanelState extends State<SampleProcessPanel> {
       _detectedAnalysis = null;
       _bpmController.text = '120.0';
     });
-    final result = await remote_mpc.analyzeMpcWav(widget.endpoint, sample);
+    final result =
+        await (sampleAnalysisOverride?.call(sample) ??
+            remote_mpc.analyzeMpcWav(widget.endpoint, sample, withSamples: !widget.phone));
     if (!mounted || _infoPath != sample.remotePath) return;
     setState(() {
       _loadingInfo = false;
+      _wave = result?.samples;
       _existingInfo = result?.info;
       _detectedAnalysis = result?.analysis;
       final info = result?.info;
@@ -508,38 +524,38 @@ class _SampleProcessPanelState extends State<SampleProcessPanel> {
     );
   }
 
+  /// The linear gain that Normalize and Gain together apply to [wave].
+  double _previewGain(WavSamples wave) {
+    final normalize = _normalize && wave.peak > 1e-12 ? 1 / wave.peak : 1.0;
+    return _gainDb.abs() < 0.05 ? normalize : normalize * math.pow(10, _gainDb / 20);
+  }
+
   Widget _buildWaveform(StudioTokens tokens) {
-    final peaks = _detectedAnalysis?.peaks ?? const <double>[];
+    final wave = _wave;
+    const spinner = SizedBox(
+      width: 16,
+      height: 16,
+      child: CircularProgressIndicator(strokeWidth: 2),
+    );
     return Container(
-      height: 90,
-      padding: EdgeInsets.all(tokens.spaceMd),
+      height: 148,
+      padding: EdgeInsets.all(tokens.spaceSm),
       decoration: BoxDecoration(
         color: tokens.surface2,
         borderRadius: BorderRadius.circular(tokens.radiusMd),
         border: Border.all(color: tokens.borderSubtle),
       ),
-      child: _loadingInfo
-          ? const Center(
-              child: SizedBox(
-                width: 16,
-                height: 16,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              ),
+      child: wave == null
+          ? Center(
+              child: _loadingInfo
+                  ? spinner
+                  : Text('No waveform preview', style: tokens.caption),
             )
-          : peaks.isEmpty
-          ? Center(child: Text('No waveform preview', style: tokens.caption))
-          : Row(
+          : Stack(
+              fit: StackFit.expand,
               children: [
-                for (final peak in peaks)
-                  Expanded(
-                    child: Center(
-                      child: FractionallySizedBox(
-                        heightFactor: peak.clamp(0.04, 1.0),
-                        widthFactor: 0.6,
-                        child: ColoredBox(color: tokens.accent),
-                      ),
-                    ),
-                  ),
+                WaveformView(samples: wave, gain: _previewGain(wave), reversed: _reverse),
+                if (_loadingInfo) const Center(child: spinner),
               ],
             ),
     );

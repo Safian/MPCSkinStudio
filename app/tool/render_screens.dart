@@ -29,6 +29,8 @@ import 'package:tuiskindeck/core/scene/scene_agent.dart';
 import 'package:tuiskindeck/core/skin_core.dart' show SdkKit;
 import 'package:tuiskindeck/core/skin_projects.dart' show importSkinFiles;
 import 'package:tuiskindeck/core/skin_store.dart';
+import 'package:tuiskindeck/core/wav_envelope.dart';
+import 'package:tuiskindeck/core/wav_processor.dart';
 import 'package:tuiskindeck/document.dart';
 import 'package:tuiskindeck/features/shell/app_shell.dart';
 import 'package:tuiskindeck/features/skin_studio/scene_project.dart';
@@ -43,6 +45,11 @@ import 'package:tuiskindeck/mpc/saved_mpcs.dart';
 import 'package:tuiskindeck/mpc/xl_screen.dart';
 import 'package:tuiskindeck/platform/project_store.dart';
 import 'package:tuiskindeck/platform/skin_store_default.dart';
+import 'package:tuiskindeck/play_display.dart';
+import 'package:tuiskindeck/preview_state.dart';
+import 'package:tuiskindeck/remote/sample_batch_dialog.dart';
+import 'package:tuiskindeck/shape_artwork.dart';
+import 'package:tuiskindeck/studio_curves.dart';
 import 'package:tuiskindeck/scene/scene_renderer.dart';
 import 'package:tuiskindeck/studio_theme.dart';
 import 'package:tuiskindeck/widgets/onboarding_dialog.dart';
@@ -176,6 +183,72 @@ class _FakeMpc implements MpcLanDevice {
   @override
   dynamic noSuchMethod(Invocation invocation) =>
       throw UnsupportedError('The fake MPC has no ${invocation.memberName}');
+}
+
+/// Two seconds of a made-up stereo drum loop, for the waveform.
+final Uint8List _wavAudio = () {
+  const rate = 44100, frames = rate * 2;
+  final data = ByteData(44 + frames * 4);
+  data.buffer.asUint8List().setRange(0, 44, _wavHead);
+  data.setUint32(4, 36 + frames * 4, Endian.little);
+  data.setUint32(40, frames * 4, Endian.little);
+  final noise = math.Random(3);
+  for (var i = 0; i < frames; i++) {
+    final beat = (i % (rate ~/ 2)) / rate;
+    final kick = math.sin(2 * math.pi * 55 * beat) * math.exp(-9 * beat);
+    final hat = (noise.nextDouble() * 2 - 1) * math.exp(-30 * ((beat + .25) % .5));
+    for (final (channel, value) in [kick * .55 + hat * .12, kick * .4 + hat * .3].indexed) {
+      data.setInt16(44 + i * 4 + channel * 2, (value * 32000).round(), Endian.little);
+    }
+  }
+  return data.buffer.asUint8List();
+}();
+
+/// The curves the editor draws over a skin page, which the made-up skins here do not have.
+Widget _curves() {
+  final preview = PreviewState();
+  for (final (id, value) in const [.2, .45, .6, .4, .15, .35, .5, .65, .1, .5].indexed) {
+    preview.values[id] = value;
+  }
+  Widget graph(String kind, List<int> inputs) => studioCurves({
+    'graph': {
+      'kind': kind,
+      'inputs': inputs,
+      'rect': [40, 40, 1200, 548],
+    },
+    'nodes': <dynamic>[],
+  }, preview)!;
+
+  return ColoredBox(
+    color: const Color(0xff100f0e),
+    child: Column(
+      children: [
+        for (final row in [
+          [
+            playDisplay({
+              'graph': {
+                'kind': 'play',
+                'inputs': [0, 1, 2, 3, 4, 5],
+              },
+            }, preview)!,
+            graph('env', [0, 1, 2, 3, 4, 5, 6, 7, 8]),
+          ],
+          [
+            graph('osc', [0, -1]),
+            graph('filter1', [1, 2]),
+          ],
+        ])
+          Expanded(
+            child: Row(
+              textDirection: TextDirection.ltr,
+              children: [
+                for (final child in row) Expanded(child: FittedBox(child: child)),
+              ],
+            ),
+          ),
+      ],
+    ),
+  );
 }
 
 // -- The fake assistant -------------------------------------------------------
@@ -441,6 +514,12 @@ void main() {
         activate: true,
       );
     });
+    final audio = (
+      info: WavFile.parse(_wavAudio).info,
+      analysis: analyzeWavBytes(_wavAudio),
+      samples: decodeWavSamples(_wavAudio),
+    );
+    sampleAnalysisOverride = (_) async => audio;
 
     Future<void> start({StudioThemeMode mode = StudioThemeMode.dark}) async {
       await tester.pumpWidget(const SizedBox());
@@ -465,6 +544,10 @@ void main() {
       tester.view.physicalSize = size;
       await start(mode: StudioThemeMode.light);
       await shot('devices-light');
+      await page('Samples');
+      await tap(find.text('Night Drive'), 30);
+      await tap(find.text('Kick 01'), 30);
+      await shot('samples-process-light');
 
       await start();
       await shot('devices');
@@ -475,6 +558,10 @@ void main() {
       await page('Samples');
       await tap(find.text('Night Drive'), 30);
       await shot('samples');
+      await tap(find.text('Kick 01'), 30);
+      await shot('samples-process');
+      await tap(find.text('Reverse'), 10);
+      await shot('samples-process-reversed');
       await page('Screen');
       await shot('screen-sharing-off');
       await tap(find.text('SSH capture'), 30);
@@ -525,6 +612,13 @@ void main() {
       unawaited(showStudioSettings(tester.element(find.byType(AppShell))));
       await shot('settings');
       await tap(find.byIcon(Icons.close), 10);
+
+      current = 'curves';
+      await tester.pumpWidget(Directionality(textDirection: TextDirection.ltr, child: _curves()));
+      await shot('curves');
+      await tester.runAsync(() async {
+        File('$_out/wave-strip.png').writeAsBytesSync(await waveStripArtwork(['sine', 'saw']));
+      });
     }
 
     await tester.pumpWidget(const SizedBox());

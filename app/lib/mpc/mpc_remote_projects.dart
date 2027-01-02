@@ -15,6 +15,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../core/lossless_json.dart' show CoreError;
 import '../core/studio_log.dart';
+import '../core/wav_envelope.dart';
 import '../core/wav_processor.dart';
 import '../core/wav_summary.dart';
 import 'lan_device.dart';
@@ -605,18 +606,24 @@ Future<WavFormatInfo?> inspectMpcWavInfo(String endpoint, MpcRemoteSample sample
   return analyzed?.info;
 }
 
-({WavFormatInfo info, WavAnalysisResult analysis}) _parseAndAnalyzeWavBytes(Uint8List bytes) {
+({WavFormatInfo info, WavAnalysisResult analysis, WavSamples? samples}) _parseAndAnalyzeWavBytes(
+  (Uint8List, bool) request,
+) {
+  final (bytes, withSamples) = request;
   final wav = WavFile.parse(bytes);
   final analysis = analyzeWavBytes(bytes);
-  return (info: wav.info, analysis: analysis);
+  final samples = withSamples ? decodeWavSamples(bytes) : null;
+  return (info: wav.info, analysis: analysis, samples: samples);
 }
 
 /// Reads an MPC WAV file's existing metadata AND runs pure-Dart BPM/Key
 /// detection off the UI thread (reusing the preview cache when unchanged).
-Future<({WavFormatInfo info, WavAnalysisResult analysis})?> analyzeMpcWav(
+/// [withSamples] also returns the audio, for a waveform.
+Future<({WavFormatInfo info, WavAnalysisResult analysis, WavSamples? samples})?> analyzeMpcWav(
   String endpoint,
-  MpcRemoteSample sample,
-) async {
+  MpcRemoteSample sample, {
+  bool withSamples = false,
+}) async {
   const maxInspectBytes = 32 * 1024 * 1024;
   if (sample.sizeBytes > maxInspectBytes) return null;
   try {
@@ -633,7 +640,7 @@ Future<({WavFormatInfo info, WavAnalysisResult analysis})?> analyzeMpcWav(
         );
     final localPath = await prepareMpcPreviewFile(endpoint: endpoint, entry: entry);
     final bytes = await File(localPath).readAsBytes();
-    return await compute(_parseAndAnalyzeWavBytes, bytes);
+    return await compute(_parseAndAnalyzeWavBytes, (bytes, withSamples));
   } catch (_) {
     return null;
   }

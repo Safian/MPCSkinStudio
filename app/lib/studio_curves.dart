@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart';
 
 import 'core/bridge_types.dart';
 import 'preview_state.dart';
+import 'signal_painter.dart';
 
 /// Offline illustration of the DSP surface. Never included in TUI exports.
 Widget? studioCurves(Json page, PreviewState preview) {
@@ -444,28 +445,19 @@ class _Curve extends CustomPainter {
         ..lineTo(rect.left, baseline)
         ..close();
     }
-    if (!mapping && !rnd) {
-      canvas.drawPath(
-        fill,
-        Paint()
-          ..shader = LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [color.withAlpha(56), color.withAlpha(6)],
-          ).createShader(rect),
-      );
-    }
-    final stroke = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.6
-      ..color = color;
-    if (osc) {
-      stroke.shader = LinearGradient(colors: [color, const Color(0xffffc450)]).createShader(rect);
-    }
-    canvas.drawPath(line, stroke);
+    paintSignalCurve(
+      canvas,
+      line,
+      rect,
+      color: color,
+      fill: mapping || rnd ? null : fill,
+      baseline: osc || lfo ? rect.center.dy : null,
+      shader: osc
+          ? LinearGradient(colors: [color, const Color(0xffffc450)]).createShader(rect)
+          : null,
+    );
     for (final p in dots) {
-      canvas.drawCircle(p, 5, Paint()..color = const Color(0xff14111a));
-      canvas.drawCircle(p, 5, stroke);
+      paintSignalNode(canvas, p, color: color, core: const Color(0xff14111a));
     }
     canvas.restore();
   }

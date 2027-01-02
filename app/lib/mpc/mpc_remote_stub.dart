@@ -4,6 +4,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../core/lossless_json.dart' show CoreError;
+import '../core/wav_envelope.dart';
 import '../core/wav_processor.dart';
 import '../core/wav_summary.dart';
 import 'mpc_remote_models.dart';
@@ -31,10 +32,11 @@ Future<List<MpcRemoteSample>> listProjectSamples(
 
 Future<WavFormatInfo?> inspectMpcWavInfo(String endpoint, MpcRemoteSample sample) async => null;
 
-Future<({WavFormatInfo info, WavAnalysisResult analysis})?> analyzeMpcWav(
+Future<({WavFormatInfo info, WavAnalysisResult analysis, WavSamples? samples})?> analyzeMpcWav(
   String endpoint,
-  MpcRemoteSample sample,
-) async => null;
+  MpcRemoteSample sample, {
+  bool withSamples = false,
+}) async => null;
 
 Future<WavSummary?> readMpcSampleSummary(String endpoint, MpcRemoteSample sample) async => null;
 
