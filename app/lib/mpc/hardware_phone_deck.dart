@@ -53,13 +53,13 @@ class PhoneDeck extends StatelessWidget {
 
   Widget _upright(BuildContext context, bool shift, int bank) => Column(
     children: [
-      SizedBox(height: 269, child: _screen(context)),
+      SizedBox(height: 269, child: screen),
       const SizedBox(height: 5),
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 6),
         child: Column(
           children: _spaced(6, [
-            _nav(context),
+            _nav(context, named: true),
             if (_xl) ...[
               _knobRow(0, 8, 44),
               _knobRow(8, 16, 44),
@@ -121,7 +121,7 @@ class PhoneDeck extends StatelessWidget {
         width: 248,
         child: Column(
           children: _spaced(6, [
-            _pads(57, 5),
+            _pads(55, 5),
             _row(4, [
               for (var i = 0; i < 4; i++) _bankKey(i, bank, 34),
               _named('Full', 'Full level', 34),
@@ -137,6 +137,13 @@ class PhoneDeck extends StatelessWidget {
                 _named(label, name, 40),
             ]),
             _transport(44),
+            // Here there is room for the whole name.
+            Text(
+              deviceName,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: context.studio.caption,
+            ),
           ]),
         ),
       ),
@@ -145,7 +152,7 @@ class PhoneDeck extends StatelessWidget {
         width: 400,
         child: Column(
           children: _spaced(6, [
-            SizedBox(height: 250, child: _screen(context)),
+            SizedBox(height: 250, child: screen),
             _row(5, [
               _shiftKey(shift, 40),
               for (final (label, name) in const [
@@ -186,7 +193,7 @@ class PhoneDeck extends StatelessWidget {
             ],
             _row(6, [_named('Repeat', 'Note repeat', 36), _named('Metron.', 'Metronome', 36)]),
             _row(6, [_named('Autom.', 'Automation', 36), _key('Enter', dataWheelPress, 36)]),
-            _nav(context),
+            _nav(context, named: false),
           ]),
         ),
       ),
@@ -203,29 +210,8 @@ class PhoneDeck extends StatelessWidget {
   Widget _row(double gap, List<Widget> children) =>
       Row(children: _spaced(gap, [for (final child in children) Expanded(child: child)]));
 
-  Widget _screen(BuildContext context) => Stack(
-    fit: StackFit.expand,
-    children: [
-      screen,
-      Positioned(
-        right: 4,
-        bottom: 4,
-        child: IconButton(
-          tooltip: 'Full screen',
-          onPressed: onFullScreen,
-          style: IconButton.styleFrom(
-            backgroundColor: const Color(0xcc000000),
-            side: BorderSide(color: context.studio.accent),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-            minimumSize: const Size.square(44),
-          ),
-          icon: Icon(Icons.open_in_full, color: context.studio.accent),
-        ),
-      ),
-    ],
-  );
-
-  Widget _nav(BuildContext context) {
+  /// Close, full screen and the rest, beside the picture so that nothing covers it.
+  Widget _nav(BuildContext context, {required bool named}) {
     final tokens = context.studio;
     Widget pill(Widget child, VoidCallback? onTap, String name) => Semantics(
       button: onTap != null,
@@ -250,11 +236,22 @@ class PhoneDeck extends StatelessWidget {
       children: [
         pill(const Icon(Icons.close, size: 18), onClose, 'Close the controls'),
         const SizedBox(width: 4),
-        Flexible(
+        if (named) ...[
+          Expanded(
+            child: pill(
+              Text(deviceName, maxLines: 1, overflow: TextOverflow.ellipsis, style: tokens.caption),
+              null,
+              deviceName,
+            ),
+          ),
+          const SizedBox(width: 4),
+        ],
+        Tooltip(
+          message: 'Full screen',
           child: pill(
-            Text(deviceName, maxLines: 1, overflow: TextOverflow.ellipsis, style: tokens.caption),
-            null,
-            deviceName,
+            Icon(Icons.open_in_full, size: 18, color: tokens.accent),
+            onFullScreen,
+            'Full screen',
           ),
         ),
         const SizedBox(width: 4),

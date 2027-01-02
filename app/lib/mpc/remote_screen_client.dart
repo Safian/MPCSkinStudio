@@ -48,10 +48,20 @@ class RemoteScreenClient {
   final Duration firstFrameLimit;
   _Connection? _connection;
 
+  final _open = <_Connection>{};
+
+  /// Closes the connection now, also while it still logs in.
+  void disconnect() {
+    for (final connection in [..._open]) {
+      connection.close();
+    }
+  }
+
   /// One connection per subscription. Emits the whole picture after a change, and once a second
   /// while the screen is still, because the server only sends what changed.
   Stream<XlScreen> frames() async* {
     final connection = _Connection();
+    _open.add(connection);
     try {
       await connection.open(host, port, password);
       _connection = connection;
@@ -70,6 +80,7 @@ class RemoteScreenClient {
       }
     } finally {
       if (identical(_connection, connection)) _connection = null;
+      _open.remove(connection);
       connection.close();
     }
   }
@@ -153,6 +164,7 @@ class _Connection {
       await signal.future.timeout(limit, onTimeout: () {});
     }
     if (_error case final error?) throw error;
+    if (_closed) throw const CoreError('The screen connection was closed.');
   }
 
   Uint8List? picture() {

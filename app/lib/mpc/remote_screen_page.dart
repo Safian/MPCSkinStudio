@@ -10,6 +10,7 @@ import 'remote_overlay.dart';
 import 'remote_screen_client.dart';
 import '../widgets/page_header.dart';
 import 'remote_screen_settings.dart';
+import 'shared_screen.dart';
 import 'xl_remote_view.dart';
 import 'xl_screen.dart';
 
@@ -41,7 +42,11 @@ class RemoteScreenPage extends StatefulWidget {
     this.fallback,
     this.hardware,
     this.switchOn,
+    this.shared,
   });
+
+  /// The connection that outlives this page; without it the page has its own.
+  final SharedScreen Function(String password)? shared;
 
   /// Switches Remote Screen on at the MPC, which restarts the MPC app.
   final Future<void> Function()? switchOn;
@@ -69,7 +74,7 @@ class RemoteScreenPage extends StatefulWidget {
 
 class _RemoteScreenPageState extends State<RemoteScreenPage> {
   final _password = TextEditingController();
-  RemoteScreenClient? _client;
+  SharedScreen? _screen;
   var _loading = true;
   var _switchedOff = false;
   var _fromMpc = false;
@@ -87,8 +92,19 @@ class _RemoteScreenPageState extends State<RemoteScreenPage> {
     unawaited(_load());
   }
 
+  SharedScreen _open(String password) =>
+      widget.shared?.call(password) ??
+      SharedScreen(RemoteScreenClient(host: widget.host, password: password));
+
+  /// A connection of the page's own ends with it; a shared one stays for the next view.
+  void _forget() {
+    if (widget.shared == null) _screen?.close();
+    _screen = null;
+  }
+
   @override
   void dispose() {
+    _forget();
     _password.dispose();
     super.dispose();
   }
@@ -98,7 +114,7 @@ class _RemoteScreenPageState extends State<RemoteScreenPage> {
       _loading = true;
       _switchedOff = false;
       _fromMpc = false;
-      _client = null;
+      _forget();
     });
     String? password;
     try {
@@ -138,20 +154,21 @@ class _RemoteScreenPageState extends State<RemoteScreenPage> {
     if (!mounted) return;
     setState(() {
       _loading = false;
-      if (password != null) _client = RemoteScreenClient(host: widget.host, password: password);
+      if (password != null) _screen = _open(password);
     });
   }
 
   void _connect() {
     setState(() {
-      _client = RemoteScreenClient(host: widget.host, password: _password.text);
+      _screen = _open(_password.text);
     });
   }
 
   /// Keeps a typed password only once it has brought a picture.
-  Stream<XlScreen> _frames(RemoteScreenClient client) async* {
+  Stream<XlScreen> _frames(SharedScreen screen) async* {
+    final client = screen.client;
     var saved = _fromMpc;
-    await for (final frame in client.frames()) {
+    await for (final frame in screen.frames()) {
       if (!saved) {
         saved = true;
         unawaited(
@@ -238,7 +255,8 @@ class _RemoteScreenPageState extends State<RemoteScreenPage> {
   void _newPassword() {
     unawaited(mpcSecureStorage.delete(key: _key).catchError((Object _) {}));
     _password.clear();
-    setState(() => _client = null);
+    _screen?.close();
+    setState(() => _screen = null);
   }
 
   @override
@@ -271,8 +289,8 @@ class _RemoteScreenPageState extends State<RemoteScreenPage> {
         if (other != null) TextButton(onPressed: other.onPressed, child: Text(other.label)),
       ]);
     }
-    final client = _client;
-    if (client == null) {
+    final screen = _screen;
+    if (screen == null) {
       return _message(context, '$_howToSwitchOn Enter the password that the MPC shows.', [
         TextField(
           controller: _password,
@@ -287,24 +305,24 @@ class _RemoteScreenPageState extends State<RemoteScreenPage> {
       ]);
     }
     return XlRemoteView(
-      key: ObjectKey(client),
+      key: ObjectKey(screen),
       endpoint: '${widget.host}:$remoteScreenPort',
       frames: () {
         final overlay = widget.overlay;
         _pluginShown = false;
         return overlay == null
-            ? _frames(client)
-            : withOverlay(_frames(client), overlay, onShown: (shown) => _pluginShown = shown);
+            ? _frames(screen)
+            : withOverlay(_frames(screen), overlay, onShown: (shown) => _pluginShown = shown);
       },
       onTap: (x, y) {
         final tap = widget.pluginTap;
-        return _touch(tap == null ? null : () => tap(x, y), () => client.tap(x, y));
+        return _touch(tap == null ? null : () => tap(x, y), () => screen.client.tap(x, y));
       },
       onDrag: (x1, y1, x2, y2) {
         final drag = widget.pluginDrag;
         return _touch(
           drag == null ? null : () => drag(x1, y1, x2, y2),
-          () => client.drag(x1, y1, x2, y2),
+          () => screen.client.drag(x1, y1, x2, y2),
         );
       },
       deviceName: widget.deviceName,

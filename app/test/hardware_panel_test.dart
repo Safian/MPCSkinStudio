@@ -197,7 +197,133 @@ void main() {
     await slide(tester);
     await tester.tap(find.bySemanticsLabel('Close the controls'));
     await slide(tester);
-    expect(find.text('Controls: off'), findsOneWidget);
+    expect(find.text('Controls'), findsOneWidget);
+    expect(find.text('Shift'), findsNothing);
+  });
+
+  testWidgets('phone: one connection lasts through turns, full screen and the controls', (
+    tester,
+  ) async {
+    var connections = 0;
+    final screens = StreamController<XlScreen>();
+    await pump(
+      tester,
+      on: true,
+      size: const Size(430, 932),
+      frames: () {
+        connections++;
+        return screens.stream;
+      },
+    );
+    for (final size in const [Size(932, 430), Size(430, 932)]) {
+      tester.view.physicalSize = size;
+      await slide(tester);
+    }
+    await tester.tap(find.byTooltip('Full screen'));
+    await slide(tester);
+    await tester.tap(find.byTooltip('Exit full screen'));
+    await slide(tester);
+    await tester.tap(find.bySemanticsLabel('Close the controls'));
+    await slide(tester);
+    await tester.tap(find.text('Controls'));
+    await slide(tester);
+    expect(connections, 1);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a screen that is still taken is asked for again before it is said', (tester) async {
+    var connections = 0;
+    await pump(
+      tester,
+      on: true,
+      size: const Size(430, 932),
+      frames: () {
+        connections++;
+        return Stream<XlScreen>.error('Another viewer is already connected to this MPC.');
+      },
+    );
+    expect(find.textContaining('Another viewer'), findsNothing);
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(connections, 6);
+    expect(find.textContaining('Another viewer'), findsWidgets);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  /// The phone turned from one way to the other.
+  Future<void> turn(WidgetTester tester, Size size) async {
+    tester.view.physicalSize = size;
+    await slide(tester);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(tester.takeException(), isNull);
+  }
+
+  const upright = Size(430, 932), sideways = Size(932, 430);
+
+  testWidgets('phone: turning keeps the plain view plain, both ways', (tester) async {
+    await pump(tester, on: true, size: upright);
+    await tester.tap(find.bySemanticsLabel('Close the controls'));
+    await slide(tester);
+    for (var i = 0; i < 2; i++) {
+      expect(find.text('Screenshot'), findsOneWidget);
+      expect(find.text('Full screen'), findsOneWidget);
+      await turn(tester, sideways);
+      // The picture alone, with its buttons beside it.
+      expect(find.text('Shift'), findsNothing);
+      expect(find.text('Screen'), findsNothing);
+      expect(find.byTooltip('Screenshot'), findsOneWidget);
+      expect(find.byTooltip('Exit full screen'), findsNothing);
+      await turn(tester, upright);
+      expect(find.text('Shift'), findsNothing);
+    }
+    // The tile brings the controls, which then stay through a turn.
+    await tester.tap(find.text('Controls'));
+    await slide(tester);
+    expect(find.text('Shift'), findsOneWidget);
+    await turn(tester, sideways);
+    expect(find.text('Q bank'), findsOneWidget);
+    await turn(tester, upright);
+    expect(find.text('Shift'), findsOneWidget);
+  });
+
+  testWidgets('phone: the full screen button turns the picture by itself, and it stays through '
+      'a turn', (tester) async {
+    final orientations = <Object?>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (
+      call,
+    ) async {
+      if (call.method == 'SystemChrome.setPreferredOrientations') {
+        orientations.add(call.arguments);
+      }
+      return null;
+    });
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
+    );
+    await pump(tester, on: true, size: upright);
+    await tester.tap(find.bySemanticsLabel('Close the controls'));
+    await slide(tester);
+    await tester.tap(find.text('Full screen'));
+    await slide(tester);
+    // The rotation lock does not hold it upright: the app asks for the picture sideways.
+    expect(orientations.last, [
+      'DeviceOrientation.landscapeLeft',
+      'DeviceOrientation.landscapeRight',
+    ]);
+    await turn(tester, sideways);
+    expect(find.byTooltip('Exit full screen'), findsOneWidget);
+    await turn(tester, upright);
+    await turn(tester, sideways);
+    await tester.tap(find.byTooltip('Exit full screen'));
+    await slide(tester);
+    expect(orientations.last, isEmpty);
+    await turn(tester, upright);
+    expect(find.text('Screenshot'), findsOneWidget);
     expect(find.text('Shift'), findsNothing);
   });
 

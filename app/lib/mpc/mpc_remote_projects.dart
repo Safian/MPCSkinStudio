@@ -91,6 +91,7 @@ Widget buildMpcRemoteControlPage(
   return RemoteScreenPage(
     key: ValueKey('remote-screen-${session.address.endpoint}'),
     host: session.address.host,
+    shared: session.screenFor,
     deviceName: deviceName ?? session.displayName,
     headerActions: headerActions,
     settings: () async => parseRemoteScreenSettings(

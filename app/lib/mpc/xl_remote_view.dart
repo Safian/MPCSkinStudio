@@ -362,12 +362,25 @@ class _XlRemoteViewState extends State<XlRemoteView> {
     return '$mins:$secs';
   }
 
+  /// How often a screen that is taken has been asked for again.
+  var _takenTries = 0;
+
   void _lost(Object error) {
     StudioLog.error('remote', 'XlRemoteView stream lost', error: error);
     unawaited(_stop());
+    final taken = '$error'.startsWith('Another viewer');
+    // The MPC can hold our own last connection for a moment, as after the app was suspended.
+    if (taken && _takenTries < 5) {
+      _takenTries++;
+      setState(() => _captureError = null);
+      _retryTimer = Timer(const Duration(seconds: 3), () {
+        if (mounted) _start();
+      });
+      return;
+    }
     setState(() => _captureError = error);
     // The MPC app restarting closes the connection for a while; a taken screen is not asked again.
-    if (!'$error'.startsWith('Another viewer')) {
+    if (!taken) {
       _retryTimer = Timer(const Duration(seconds: 5), () {
         if (mounted) _start();
       });
@@ -545,6 +558,176 @@ class _XlRemoteViewState extends State<XlRemoteView> {
     ];
   }
 
+  /// One of the phone's buttons: its picture over its name.
+  Widget _tile(
+    IconData icon,
+    String label,
+    VoidCallback? onTap, {
+    required double height,
+    bool on = false,
+    Color? color,
+  }) {
+    final tokens = context.studio;
+    final ink = onTap == null ? tokens.textMuted : (color ?? (on ? tokens.accent : null));
+    return Material(
+      color: tokens.surface2,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(color: on ? tokens.accent : tokens.borderSubtle),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: SizedBox(
+          height: height,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(icon, size: 30, color: ink),
+                const SizedBox(height: 8),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(label, style: tokens.body.copyWith(color: ink)),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// The plain view on a phone held upright: the picture across the screen, the buttons under it.
+  Widget _buildPhonePlain(StudioTokens tokens) => LayoutBuilder(
+    builder: (context, bounds) {
+      final gap = tokens.spaceSm, edge = tokens.spaceMd;
+      final picture = bounds.maxWidth * XlScreen.height / XlScreen.width;
+      // Full screen and two rows of buttons fill what the picture leaves of the page.
+      final row = ((bounds.maxHeight - picture - 2 * edge - 2 * gap - 56) / 2).clamp(72.0, 180.0);
+      return _phonePlain(tokens, row);
+    },
+  );
+
+  Widget _phonePlain(StudioTokens tokens, double row) {
+    final ready = _image != null && !_savingCapture;
+    final recording = _recorder.isRecording;
+    final tiles = [
+      _tile(
+        _touchEnabled ? Icons.touch_app : Icons.do_not_touch_outlined,
+        _touchEnabled ? 'Touch on' : 'Touch off',
+        () => setState(() => _touchEnabled = !_touchEnabled),
+        on: _touchEnabled,
+        height: row,
+      ),
+      _tile(
+        Icons.photo_camera_outlined,
+        'Screenshot',
+        ready ? () => unawaited(_takeScreenshot()) : null,
+        height: row,
+      ),
+      _tile(
+        recording ? Icons.stop_circle_outlined : Icons.fiber_manual_record_outlined,
+        recording ? 'Stop ${_formatRecElapsed(_recorder.elapsed)}' : 'Record',
+        ready ? () => unawaited(_toggleRecording()) : null,
+        color: recording ? tokens.danger : null,
+        height: row,
+      ),
+      if (widget.hardware != null)
+        _tile(Icons.tune, 'Controls', () => setState(() => _showHardware = true), height: row),
+    ];
+    return SingleChildScrollView(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AspectRatio(
+            aspectRatio: XlScreen.width / XlScreen.height,
+            child: _buildPicture(tokens, framed: false),
+          ),
+          Padding(
+            padding: EdgeInsets.all(tokens.spaceMd),
+            child: Column(
+              children: [
+                // Under the picture, so that nothing covers what the MPC shows.
+                SizedBox(
+                  width: double.infinity,
+                  height: 56,
+                  child: FilledButton.icon(
+                    onPressed: _toggleFullScreen,
+                    icon: const Icon(Icons.open_in_full),
+                    label: const Text('Full screen'),
+                  ),
+                ),
+                SizedBox(height: tokens.spaceSm),
+                for (var start = 0; start < tiles.length; start += 2) ...[
+                  if (start > 0) SizedBox(height: tokens.spaceSm),
+                  Row(
+                    children: [
+                      Expanded(child: tiles[start]),
+                      SizedBox(width: tokens.spaceSm),
+                      Expanded(
+                        child: start + 1 < tiles.length ? tiles[start + 1] : const SizedBox(),
+                      ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// A phone's full screen: the picture as tall as the phone, the buttons beside it.
+  Widget _buildPhoneFull(StudioTokens tokens) {
+    final ready = _image != null && !_savingCapture;
+    final recording = _recorder.isRecording;
+    Widget button(String name, IconData icon, VoidCallback? onPressed, {Color? color}) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: IconButton.outlined(
+        tooltip: name,
+        onPressed: onPressed,
+        icon: Icon(icon, color: onPressed == null ? null : color ?? tokens.accent),
+      ),
+    );
+    return Row(
+      children: [
+        Expanded(child: _buildPicture(tokens, framed: false)),
+        SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+          child: Column(
+            children: [
+              // Turning the phone back leaves a full screen that turning it brought.
+              if (_fullScreen) button('Exit full screen', Icons.close, _toggleFullScreen),
+              button(
+                _touchEnabled ? 'Turn touch off' : 'Turn touch on',
+                _touchEnabled ? Icons.touch_app : Icons.do_not_touch_outlined,
+                () => setState(() => _touchEnabled = !_touchEnabled),
+              ),
+              button(
+                'Screenshot',
+                Icons.photo_camera_outlined,
+                ready ? () => unawaited(_takeScreenshot()) : null,
+              ),
+              button(
+                recording ? 'Stop recording' : 'Record',
+                recording ? Icons.stop_circle_outlined : Icons.fiber_manual_record_outlined,
+                ready ? () => unawaited(_toggleRecording()) : null,
+                color: recording ? tokens.danger : null,
+              ),
+              if (widget.hardware != null && !_fullScreen && !_showHardware)
+                button('Controls', Icons.tune, () => setState(() => _showHardware = true)),
+              for (final action in widget.actions)
+                button(action.label, action.icon, action.onPressed),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
   String get _statusText {
     if (_touchError != null) return _touchError.toString();
     if (!_touchEnabled) return 'View only. Turn touch on to control the MPC.';
@@ -584,7 +767,13 @@ class _XlRemoteViewState extends State<XlRemoteView> {
                         style: framed ? tokens.body : tokens.body.copyWith(color: Colors.white70),
                       ),
                     ),
-                    TextButton(onPressed: _start, child: const Text('Retry')),
+                    TextButton(
+                      onPressed: () {
+                        _takenTries = 0;
+                        _start();
+                      },
+                      child: const Text('Retry'),
+                    ),
                   ],
                 ),
               ),
@@ -715,6 +904,9 @@ class _XlRemoteViewState extends State<XlRemoteView> {
         MediaQuery.orientationOf(context) == Orientation.landscape;
     final full = autoFull || _fullScreen;
     final narrow = size.width < 600;
+    final phone = !isDesktop && size.shortestSide < 600;
+    // A phone held upright without the controls has its own page.
+    final phonePlain = phone && narrow && (widget.hardware == null || !_showHardware);
     final canPop = Navigator.of(context).canPop();
     _syncSystemUi(full);
 
@@ -745,21 +937,16 @@ class _XlRemoteViewState extends State<XlRemoteView> {
               ],
             ),
             ?widget.notice,
-            Expanded(child: _buildStage(tokens, narrow: narrow)),
-            if (narrow && !isDesktop)
-              Padding(
-                padding: EdgeInsets.all(tokens.spaceSm),
-                child: Text('Turn the phone sideways for full screen', style: tokens.caption),
-              ),
+            Expanded(
+              child: phonePlain ? _buildPhonePlain(tokens) : _buildStage(tokens, narrow: narrow),
+            ),
             _buildStatusLine(tokens, narrow: narrow),
-            if (narrow)
+            if (narrow && !phonePlain)
               Padding(
                 padding: EdgeInsets.fromLTRB(tokens.spaceMd, 0, tokens.spaceMd, tokens.spaceSm),
                 child: Row(
                   children: [
-                    // Full screen comes from turning the phone.
-                    for (final (index, button)
-                        in controls.take(controls.length - (isDesktop ? 0 : 1)).indexed) ...[
+                    for (final (index, button) in controls.indexed) ...[
                       if (index > 0) SizedBox(width: tokens.spaceSm),
                       Expanded(child: button),
                     ],
@@ -784,21 +971,8 @@ class _XlRemoteViewState extends State<XlRemoteView> {
                 child: Material(
                   color: Colors.black,
                   child: SafeArea(
-                    child: _turned
-                        ? Stack(
-                            children: [
-                              Positioned.fill(child: _buildPicture(tokens)),
-                              Positioned(
-                                top: 8,
-                                right: 8,
-                                child: IconButton.outlined(
-                                  tooltip: 'Exit full screen',
-                                  onPressed: _toggleFullScreen,
-                                  icon: Icon(Icons.close, color: tokens.accent),
-                                ),
-                              ),
-                            ],
-                          )
+                    child: phone
+                        ? _buildPhoneFull(tokens)
                         : Column(
                             children: [
                               Padding(

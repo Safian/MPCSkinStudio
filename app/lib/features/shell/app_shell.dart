@@ -57,6 +57,10 @@ class AppShell extends ConsumerStatefulWidget {
 
 class _AppShellState extends ConsumerState<AppShell> {
   late ShellTab _tab;
+
+  /// The pages move between the wide and the narrow shell, as when a phone is turned, and keep
+  /// their state.
+  final _bodyKey = GlobalKey();
   final Set<ShellTab> _activatedTabs = <ShellTab>{};
 
   List<mpc_picker.MpcDeviceEntry> _devices = const [];
@@ -588,7 +592,9 @@ class _AppShellState extends ConsumerState<AppShell> {
                         const StudioThemeButton(),
                       ],
               ),
-              Expanded(child: _buildTabBody(const [])),
+              Expanded(
+                child: KeyedSubtree(key: _bodyKey, child: _buildTabBody(const [])),
+              ),
             ],
           ),
         ),
@@ -599,7 +605,10 @@ class _AppShellState extends ConsumerState<AppShell> {
         value: tokens.dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
         child: Scaffold(
           backgroundColor: tokens.surface1,
-          body: SafeArea(bottom: false, child: _buildTabBody(_phoneActions())),
+          body: SafeArea(
+            bottom: false,
+            child: KeyedSubtree(key: _bodyKey, child: _buildTabBody(_phoneActions())),
+          ),
           bottomNavigationBar: NavigationBar(
             selectedIndex: _tab.index,
             onDestinationSelected: (index) => _switchToTab(ShellTab.values[index]),
