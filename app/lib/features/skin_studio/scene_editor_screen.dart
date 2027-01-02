@@ -1107,11 +1107,13 @@ class _SceneEditorScreenState extends ConsumerState<SceneEditorScreen> {
         ],
       );
     }
+    // Half a laptop screen: narrower side panels, so the skin stays large enough to work on.
+    final narrow = MediaQuery.sizeOf(context).width < 1160;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SizedBox(
-          width: 320,
+          width: narrow ? 240 : 320,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -1133,7 +1135,7 @@ class _SceneEditorScreenState extends ConsumerState<SceneEditorScreen> {
           ),
         ),
         VerticalDivider(width: 1, color: tokens.borderSubtle),
-        SizedBox(width: 280, child: _inspector()),
+        SizedBox(width: narrow ? 220 : 280, child: _inspector()),
       ],
     );
   }
