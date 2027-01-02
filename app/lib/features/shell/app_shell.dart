@@ -372,7 +372,7 @@ class _AppShellState extends ConsumerState<AppShell> {
           visible: _tab == ShellTab.devices,
           shellDevices: _devices,
           headerActions: headerActions,
-          onSelectDevice: _setActiveDevice,
+
           onDevicesChanged: () => unawaited(_syncDevices()),
           onOpenWorkspace: _switchToTab,
           onOpenProject: _openSamplesProject,

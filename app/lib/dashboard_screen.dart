@@ -73,7 +73,6 @@ class DashboardScreen extends StatefulWidget {
   const DashboardScreen({
     super.key,
     required this.activeEndpoint,
-    required this.onSelectDevice,
     required this.onOpenWorkspace,
     required this.onOpenProject,
     required this.onDevicesChanged,
@@ -85,7 +84,6 @@ class DashboardScreen extends StatefulWidget {
   });
 
   final String? activeEndpoint;
-  final void Function(String endpoint, String title) onSelectDevice;
   final void Function(ShellTab tab, {String? endpoint, String? title}) onOpenWorkspace;
   final void Function(String endpoint, String title, MpcRemoteProject project) onOpenProject;
 
@@ -274,10 +272,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
     return (items, otherCount);
   }
 
+  /// A tap on an MPC opens its screen, after connecting to it if needed.
+  void _openScreen(_Device device) =>
+      widget.onOpenWorkspace(ShellTab.screen, endpoint: device.endpoint, title: device.title);
+
   Future<void> _onTapDevice(_Device device) async {
     if (_connectingEndpoint != null) return;
     if (device.connected) {
-      widget.onSelectDevice(device.endpoint, device.title);
+      _openScreen(device);
       return;
     }
 
@@ -300,7 +302,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     if (!connectedNow) return;
     final (items, _) = _buildDevices();
     final updated = items.where((d) => d.endpoint == device.endpoint && d.connected).firstOrNull;
-    if (updated != null) widget.onSelectDevice(updated.endpoint, updated.title);
+    if (updated != null) _openScreen(updated);
   }
 
   Future<void> _disconnectDevice(_Device device) async {

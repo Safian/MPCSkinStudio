@@ -93,8 +93,18 @@ Future<bool> connectMpcEntry(BuildContext context, MpcDeviceEntry entry) async {
   );
   final session = await quickConnectSavedMpc(device);
   if (session != null) return true;
+  // The login form then says why it is there.
+  final saved = await hasSavedMpcLogin(device);
   if (!context.mounted) return false;
-  await newFromMpcLan(context, startAdding: true, prefill: device.address);
+  await newFromMpcLan(
+    context,
+    startAdding: true,
+    prefill: device.address,
+    notice: saved
+        ? 'Could not connect with the saved login. Check that the MPC is on and on this '
+              'network, then enter its password again.'
+        : 'There is no saved login for this MPC. Enter its password to connect.',
+  );
   return sessions.any((s) => !s.device.isClosed && s.address.endpoint == entry.endpoint);
 }
 

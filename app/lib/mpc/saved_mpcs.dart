@@ -223,6 +223,13 @@ Future<void> replaceSavedMpc(String oldEndpoint, SavedMpcDevice updated) => _syn
   }
 });
 
+/// Whether [quickConnectSavedMpc] has a key and a login to try.
+Future<bool> hasSavedMpcLogin(SavedMpcDevice device) async {
+  final pin = await mpcSecureStorage.read(key: device.address.pinKey);
+  final credentials = await mpcSecureStorage.read(key: device.address.credentialKey);
+  return (pin?.isNotEmpty ?? false) && (credentials?.isNotEmpty ?? false);
+}
+
 Future<LanSession?> quickConnectSavedMpc(SavedMpcDevice device) async {
   for (final existing in sessions) {
     if (existing.address.endpoint == device.endpoint && !existing.device.isClosed) {
