@@ -50,6 +50,9 @@ class _HardwarePanelState extends State<HardwarePanel> {
   var _on = false;
   Object? _error;
 
+  /// The plain button list shown in the picture's place.
+  var _list = false;
+
   /// The phone's layout covers the app's own bars.
   final _overlay = OverlayPortalController()..show();
 
@@ -148,64 +151,103 @@ class _HardwarePanelState extends State<HardwarePanel> {
     context: context,
     useRootNavigator: true,
     isScrollControlled: true,
-    builder: (sheet) {
-      final tokens = sheet.studio;
-      final xl = controls.model == MpcHardwareModel.xl;
-      Widget key(String label, int note, [IconData? icon]) => SizedBox(
-        width: 104,
-        child: DeckKey(
-          label: label,
-          icon: icon,
-          onDown: () => controls.down(note),
-          onUp: () => controls.up(note),
+    builder: (sheet) => SafeArea(
+      child: SingleChildScrollView(
+        padding: EdgeInsets.all(sheet.studio.spaceMd),
+        child: _everything(
+          sheet,
+          controls,
+          onOff: () {
+            Navigator.pop(sheet);
+            unawaited(_switch(false));
+          },
         ),
-      );
-      var strip = 0.0;
-      return SafeArea(
-        child: SingleChildScrollView(
-          padding: EdgeInsets.all(tokens.spaceMd),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Wrap(
-                spacing: tokens.spaceXs,
-                runSpacing: tokens.spaceXs,
-                alignment: WrapAlignment.center,
-                children: [
-                  for (final (label, note) in mpcButtons(controls.model)) key(label, note),
-                  key('Enter', dataWheelPress),
-                  key('Left', xl ? cursorLeft.xl : cursorLeft.key61, Icons.arrow_back),
-                  key('Up', xl ? cursorUp.xl : cursorUp.key61, Icons.arrow_upward),
-                  key('Down', xl ? cursorDown.xl : cursorDown.key61, Icons.arrow_downward),
-                  key('Right', xl ? cursorRight.xl : cursorRight.key61, Icons.arrow_forward),
-                ],
-              ),
-              SizedBox(height: tokens.spaceMd),
-              Text('Touch strip', style: tokens.caption),
-              StatefulBuilder(
-                builder: (context, setStrip) => Slider(
-                  value: strip,
-                  onChangeStart: (_) => controls.stripStart(),
-                  onChanged: (value) {
-                    setStrip(() => strip = value);
-                    controls.stripMove(value);
-                  },
-                  onChangeEnd: (_) => controls.stripEnd(),
-                ),
-              ),
-              TextButton(
-                onPressed: () {
-                  Navigator.pop(sheet);
-                  unawaited(_switch(false));
-                },
-                child: const Text('Turn hardware controls off'),
-              ),
-            ],
-          ),
-        ),
-      );
-    },
+      ),
+    ),
   );
+
+  /// Every button, the data wheel and the sliding controls as a plain list, for a model whose
+  /// picture does not match what the MPC answers to.
+  Widget _everything(
+    BuildContext context,
+    HardwareControls controls, {
+    required VoidCallback onOff,
+  }) {
+    final tokens = context.studio;
+    final model = controls.model;
+    Widget key(String label, int note, [IconData? icon]) => SizedBox(
+      width: 104,
+      child: DeckKey(
+        label: label,
+        icon: icon,
+        onDown: () => controls.down(note),
+        onUp: () => controls.up(note),
+      ),
+    );
+    final cursor = mpcCursor(model);
+    var strip = 0.0;
+    var fader = .5;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (!mpcHardwareTried(model)) ...[
+          Text(
+            'Not yet tried on this model. If a control does nothing, use the screen itself.',
+            textAlign: TextAlign.center,
+            style: tokens.caption,
+          ),
+          SizedBox(height: tokens.spaceSm),
+        ],
+        Wrap(
+          spacing: tokens.spaceXs,
+          runSpacing: tokens.spaceXs,
+          alignment: WrapAlignment.center,
+          children: [
+            for (final (label, note) in mpcButtons(model)) key(label, note),
+            for (final (label, note) in mpcTransport(model)) key(label, note),
+            key('−', dataMinus),
+            key('+', dataPlus),
+            key('Enter', dataWheelPress),
+            if (cursor != null) ...[
+              key('Left', cursor.left, Icons.arrow_back),
+              key('Up', cursor.up, Icons.arrow_upward),
+              key('Down', cursor.down, Icons.arrow_downward),
+              key('Right', cursor.right, Icons.arrow_forward),
+            ],
+          ],
+        ),
+        if (mpcStripNote(model) != null) ...[
+          SizedBox(height: tokens.spaceMd),
+          Text('Touch strip', style: tokens.caption),
+          StatefulBuilder(
+            builder: (context, setStrip) => Slider(
+              value: strip,
+              onChangeStart: (_) => controls.stripStart(),
+              onChanged: (value) {
+                setStrip(() => strip = value);
+                controls.stripMove(value);
+              },
+              onChangeEnd: (_) => controls.stripEnd(),
+            ),
+          ),
+        ],
+        if (model == MpcHardwareModel.force) ...[
+          SizedBox(height: tokens.spaceMd),
+          Text('Crossfader', style: tokens.caption),
+          StatefulBuilder(
+            builder: (context, setFader) => Slider(
+              value: fader,
+              onChanged: (value) {
+                setFader(() => fader = value);
+                controls.crossfade(value);
+              },
+            ),
+          ),
+        ],
+        TextButton(onPressed: onOff, child: const Text('Turn hardware controls off')),
+      ],
+    );
+  }
 
   /// The screen, with why there are no controls beside or below it.
   Widget _without(Widget message) => LayoutBuilder(
@@ -260,7 +302,7 @@ class _HardwarePanelState extends State<HardwarePanel> {
               children: [
                 Text(
                   model == null
-                      ? 'Hardware controls work with MPC Key 61 and MPC XL.'
+                      ? 'There are no hardware controls for this model.'
                       : 'Hardware controls are off on this MPC.',
                   textAlign: TextAlign.center,
                 ),
@@ -304,20 +346,45 @@ class _HardwarePanelState extends State<HardwarePanel> {
         child: const SizedBox.expand(),
       );
     }
+    final listButton = OutlinedButton.icon(
+      onPressed: () => setState(() => _list = !_list),
+      icon: Icon(_list ? Icons.photo_outlined : Icons.grid_view, size: 16),
+      label: Text(_list ? 'Picture' : 'Button list'),
+    );
     return Stack(
       fit: StackFit.expand,
       children: [
         Positioned.fill(
-          child: PhotoDeck(
-            controls: controls,
-            screen: widget.screen,
-            onFullScreen: widget.onFullScreen,
-            menu: OutlinedButton.icon(
-              onPressed: () => unawaited(_more(controls)),
-              icon: const Icon(Icons.more_horiz, size: 16),
-              label: const Text('More'),
-            ),
-          ),
+          child: _list
+              ? _without(
+                  SingleChildScrollView(
+                    padding: EdgeInsets.all(tokens.spaceSm),
+                    child: Column(
+                      children: [
+                        listButton,
+                        SizedBox(height: tokens.spaceSm),
+                        _everything(context, controls, onOff: () => unawaited(_switch(false))),
+                      ],
+                    ),
+                  ),
+                )
+              : PhotoDeck(
+                  controls: controls,
+                  screen: widget.screen,
+                  onFullScreen: widget.onFullScreen,
+                  menu: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      listButton,
+                      SizedBox(width: tokens.spaceXs),
+                      OutlinedButton.icon(
+                        onPressed: () => unawaited(_more(controls)),
+                        icon: const Icon(Icons.more_horiz, size: 16),
+                        label: const Text('More'),
+                      ),
+                    ],
+                  ),
+                ),
         ),
         _failed(controls.error),
       ],

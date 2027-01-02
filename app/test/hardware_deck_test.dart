@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tuiskindeck/mpc/hardware_controls.dart';
+import 'package:tuiskindeck/mpc/hardware_layouts.dart';
 import 'package:tuiskindeck/mpc/hardware_map.dart';
 import 'package:tuiskindeck/mpc/hardware_phone_deck.dart';
 import 'package:tuiskindeck/mpc/hardware_photo_deck.dart';
@@ -85,9 +86,7 @@ void main() {
     if (!phone) {
       await tester.runAsync(
         () => precacheImage(
-          AssetImage(
-            'assets/devices/photos/mpc_${model == MpcHardwareModel.xl ? 'xl' : 'key_61'}.png',
-          ),
+          AssetImage(deckLayout(model).asset),
           tester.element(find.byKey(const Key('screen'))),
         ),
       );
@@ -113,11 +112,12 @@ void main() {
         expect(tester.takeException(), isNull);
         await tester.tap(find.text('1').first);
         await drain(tester);
-        expect(sent, [padDown(padNotes[0]), padUp(padNotes[0])]);
+        expect(sent, [padDown(mpcPads(model)[0]), padUp(mpcPads(model)[0])]);
         sent.clear();
         await tester.tap(find.text('Menu'));
         await drain(tester);
-        expect(sent, [buttonDown(0x7B), buttonUp(0x7B)]);
+        final menu = mpcNotes(model)['Menu']!;
+        expect(sent, [buttonDown(menu), buttonUp(menu)]);
         sent.clear();
         await tester.drag(find.text('DATA'), const Offset(0, -60));
         await drain(tester);
@@ -142,16 +142,66 @@ void main() {
         phone: false,
       );
       expect(tester.takeException(), isNull);
-      for (final name in ['Menu', 'Main', 'Play', 'Pad 1', 'Pad 16']) {
+      // Every button on the picture is there to be pressed and sends its own note.
+      final notes = mpcNotes(model);
+      for (final name in {for (final key in deckLayout(model).keys) key.$1}) {
+        if (name == 'Shift') continue;
         sent.clear();
-        await tester.tap(find.byTooltip(name));
+        await tester.tap(find.byTooltip(name).first);
         await drain(tester);
-        expect(sent, hasLength(2), reason: name);
+        expect(sent, [buttonDown(notes[name]!), buttonUp(notes[name]!)], reason: name);
+      }
+      for (final pad in [1, mpcPads(model).length]) {
+        sent.clear();
+        await tester.tap(find.byTooltip('Pad $pad'));
+        await drain(tester);
+        expect(sent.first, padDown(mpcPads(model)[pad - 1]), reason: 'pad $pad');
       }
       final screen = tester.getRect(find.byKey(const Key('screen')));
       expect(screen.width / screen.height, closeTo(1.6, .05));
     });
+
+    testWidgets('photo ${model.name}: the screen in the MPC', (tester) async {
+      if (deckLayout(model).large == null) return;
+      await pump(tester, 'dev-${model.name}', model, const Size(1400, 900), phone: false);
+      await tester.tap(find.byTooltip('Show the screen in the MPC'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await shoot(tester, 'dev-${model.name}');
+    });
   }
+
+  test('controls lie on the picture and none covers another', () {
+    for (final model in MpcHardwareModel.values) {
+      final layout = deckLayout(model);
+      Rect rect(Box b) => Rect.fromLTWH(b.$1, b.$2, b.$3, b.$4);
+      final spots = <(String, Rect)>[
+        ('display', rect(layout.display)),
+        for (final (name, x, y, w, h) in layout.keys) (name, Rect.fromLTWH(x, y, w, h)),
+        for (final (i, bank) in layout.banks.indexed) ('bank $i', rect(bank)),
+        for (final (i, knob) in layout.knobs.indexed)
+          if (knob != null) ('knob $i', rect(knob)),
+        if (layout.wheel case final wheel?) ('wheel', rect(wheel)),
+        if (layout.strip case final strip?) ('strip', rect(strip)),
+        if (layout.fader case final fader?) ('fader', rect(fader)),
+        if (layout.pads case (final first, final last))
+          ('pads', rect(first).expandToInclude(rect(last))),
+      ];
+      expect(layout.knobs.length, layout.knobs.isEmpty ? 0 : mpcKnobs(model).length);
+      for (final (i, (name, a)) in spots.indexed) {
+        final reason = '${model.name} $name';
+        expect(a.left, greaterThanOrEqualTo(0), reason: reason);
+        expect(a.top, greaterThanOrEqualTo(0), reason: reason);
+        expect(a.right, lessThanOrEqualTo(layout.units.width), reason: reason);
+        expect(a.bottom, lessThanOrEqualTo(layout.units.height), reason: reason);
+        for (final (other, b) in spots.skip(i + 1)) {
+          final both = a.intersect(b);
+          // Round knobs and neighbouring outlines may touch by a hair.
+          expect(both.width > 2 && both.height > 2, isFalse, reason: '$reason and $other');
+        }
+      }
+    }
+  });
 
   testWidgets('photo key61: the small display shows the screen in the MPC and back', (
     tester,

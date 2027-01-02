@@ -36,6 +36,7 @@ flutter:
     - assets/sdk_widgets.json
     - assets/app_icon.png
     - assets/devices/photos/
+    - assets/devices/deck/
     - assets/scene/
     - assets/hardware/
   fonts:

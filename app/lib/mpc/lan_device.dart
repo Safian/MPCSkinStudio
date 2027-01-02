@@ -427,7 +427,8 @@ if test -r /proc/asound/seq/clients; then head -n 40 /proc/asound/seq/clients; f
         operationTimeout: const Duration(seconds: 4),
       );
       final model = RegExp(
-        r'\bMPC +(XL|Key +(?:61|37)|Live +(?:III|II)|Live|One\+|One|X +SE|X|Touch)(?![A-Za-z0-9+])',
+        r'\b(?:MPC +(?:XL|Key +(?:61|37)|Live +(?:III|II)|Live|One\+|One|X +SE|X|Touch)|Force)'
+        r'(?![A-Za-z0-9+])',
         caseSensitive: false,
       ).firstMatch(utf8.decode(identity, allowMalformed: true));
       final name = model?.group(0)?.replaceAll(RegExp(' +'), ' ');

@@ -49,7 +49,37 @@ class PhoneDeck extends StatelessWidget {
     },
   );
 
-  bool get _xl => controls.model == MpcHardwareModel.xl;
+  bool get _force => controls.model == MpcHardwareModel.force;
+
+  /// A key's label and the name of its button; a model shows those it has.
+  static const _modes = [
+    ('Menu', 'Menu'),
+    ('Main', 'Main'),
+    ('Browse', 'Browse'),
+    ('Program', 'Program edit'),
+    ('Mixer', 'Mixer'),
+  ];
+  static const _forceModes = [
+    ('Menu', 'Menu'),
+    ('Load', 'Browse'),
+    ('Matrix', 'Matrix'),
+    ('Clip', 'Clip'),
+    ('Mixer', 'Mixer'),
+  ];
+
+  List<(String, String)> get _modeKeys => _force ? _forceModes : _modes;
+
+  /// The keys of [wanted] that the model has.
+  List<Widget> _has(List<(String, String)> wanted, double height) {
+    final notes = mpcNotes(controls.model);
+    return [
+      for (final (label, name) in wanted)
+        if (notes[name] case final note?) _key(label, note, height),
+    ];
+  }
+
+  /// A row of [keys], or nothing where the model has none of them.
+  List<Widget> _maybeRow(double gap, List<Widget> keys) => [if (keys.isNotEmpty) _row(gap, keys)];
 
   Widget _upright(BuildContext context, bool shift, int bank) => Column(
     children: [
@@ -60,51 +90,55 @@ class PhoneDeck extends StatelessWidget {
         child: Column(
           children: _spaced(6, [
             _nav(context, named: true),
-            if (_xl) ...[
-              _knobRow(0, 8, 44),
-              _knobRow(8, 16, 44),
+            if (_knobs > 4) ...[
+              for (var from = 0; from + 8 <= _knobs; from += 8) _knobRow(from, from + 8, 44),
               _row(5, [..._cursor(40), _data(40)]),
             ] else ...[
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [..._key61Knobs(64), _data(84)],
+                children: [..._columnKnobs(64), _data(84)],
               ),
               _row(5, _cursor(40)),
             ],
-            _row(5, [
-              _shiftKey(shift, 40),
-              for (final (label, name) in const [
-                ('Menu', 'Menu'),
-                ('Main', 'Main'),
-                ('Browse', 'Browse'),
-                ('Program', 'Program edit'),
-                ('Mixer', 'Mixer'),
-              ])
-                _named(label, name, 40),
-            ]),
-            _row(5, [
-              for (final (label, name) in [
-                ('Sample', 'Sample edit'),
-                ('Grid', 'Grid'),
-                ('Mute', 'Track mute'),
-                _xl ? ('Next seq', 'Next seq') : ('Touch FX', 'Touch FX'),
-                ('Undo', 'Undo'),
-                ('Erase', 'Erase'),
-              ])
-                _named(label, name, 40),
-            ]),
+            _row(5, [_shiftKey(shift, 40), ..._has(_modeKeys, 40)]),
+            ..._maybeRow(
+              5,
+              _has(
+                _force
+                    ? const [
+                        ('Navig.', 'Navigate'),
+                        ('Knobs', 'Knobs'),
+                        ('Launch', 'Launch'),
+                        ('Notes', 'Notes'),
+                        ('Step', 'Step seq'),
+                        ('Undo', 'Undo'),
+                      ]
+                    : const [
+                        ('Sample', 'Sample edit'),
+                        ('Grid', 'Grid'),
+                        ('Mute', 'Track mute'),
+                        ('Next seq', 'Next seq'),
+                        ('Touch FX', 'Touch FX'),
+                        ('Undo', 'Undo'),
+                        ('Erase', 'Erase'),
+                      ],
+                40,
+              ),
+            ),
             Row(
               children: [
-                Expanded(child: _pads(_xl ? 48 : 59, 5)),
-                const SizedBox(width: 6),
-                SizedBox(
-                  width: 48,
-                  child: Column(
-                    children: _spaced(5, [
-                      for (var i = 0; i < 4; i++) _bankKey(i, bank, _xl ? 48 : 59),
-                    ]),
+                Expanded(child: _pads(_force ? 29 : _padHeight, _force ? 3 : 5)),
+                if (mpcPadBanks(controls.model) > 0) ...[
+                  const SizedBox(width: 6),
+                  SizedBox(
+                    width: 48,
+                    child: Column(
+                      children: _spaced(5, [
+                        for (var i = 0; i < 4; i++) _bankKey(i, bank, _padHeight),
+                      ]),
+                    ),
                   ),
-                ),
+                ],
               ],
             ),
             _transport(48),
@@ -121,21 +155,31 @@ class PhoneDeck extends StatelessWidget {
         width: 248,
         child: Column(
           children: _spaced(6, [
-            _pads(55, 5),
-            _row(4, [
-              for (var i = 0; i < 4; i++) _bankKey(i, bank, 34),
-              _named('Full', 'Full level', 34),
-              _named('16', '16 level', 34),
+            _pads(_force ? 27 : 55, _force ? 3 : 5),
+            ..._maybeRow(4, [
+              for (var i = 0; i < mpcPadBanks(controls.model); i++) _bankKey(i, bank, 34),
+              ..._has(const [('Full', 'Full level'), ('16', '16 level')], 34),
             ]),
-            _row(5, [
-              for (final (label, name) in [
-                ('Undo', 'Undo'),
-                ('Erase', 'Erase'),
-                ('Mute', 'Track mute'),
-                _xl ? ('Next', 'Next seq') : ('Touch FX', 'Touch FX'),
-              ])
-                _named(label, name, 40),
-            ]),
+            ..._maybeRow(
+              5,
+              _has(
+                _force
+                    ? const [
+                        ('Mute', 'Mute'),
+                        ('Solo', 'Solo'),
+                        ('Arm', 'Record arm'),
+                        ('Stop clip', 'Clip stop'),
+                      ]
+                    : const [
+                        ('Undo', 'Undo'),
+                        ('Erase', 'Erase'),
+                        ('Mute', 'Track mute'),
+                        ('Next', 'Next seq'),
+                        ('Touch FX', 'Touch FX'),
+                      ],
+                40,
+              ),
+            ),
             _transport(44),
             // Here there is room for the whole name.
             Text(
@@ -153,28 +197,30 @@ class PhoneDeck extends StatelessWidget {
         child: Column(
           children: _spaced(6, [
             SizedBox(height: 250, child: screen),
-            _row(5, [
-              _shiftKey(shift, 40),
-              for (final (label, name) in const [
-                ('Menu', 'Menu'),
-                ('Main', 'Main'),
-                ('Browse', 'Browse'),
-                ('Program', 'Program edit'),
-                ('Mixer', 'Mixer'),
-              ])
-                _named(label, name, 40),
-            ]),
-            _row(5, [
-              for (final (label, name) in const [
-                ('Sample', 'Sample edit'),
-                ('Grid', 'Grid'),
-                ('Q bank', 'Q-Link bank'),
-                ('Copy', 'Copy'),
-                ('Delete', 'Delete'),
-                ('TC', 'TC'),
-              ])
-                _named(label, name, 40),
-            ]),
+            _row(5, [_shiftKey(shift, 40), ..._has(_modeKeys, 40)]),
+            ..._maybeRow(
+              5,
+              _has(
+                _force
+                    ? const [
+                        ('Navig.', 'Navigate'),
+                        ('Step', 'Step seq'),
+                        ('Edit', 'Edit'),
+                        ('Copy', 'Copy'),
+                        ('Delete', 'Delete'),
+                        ('Undo', 'Undo'),
+                      ]
+                    : const [
+                        ('Sample', 'Sample edit'),
+                        ('Grid', 'Grid'),
+                        ('Q bank', 'Q-Link bank'),
+                        ('Copy', 'Copy'),
+                        ('Delete', 'Delete'),
+                        ('TC', 'TC'),
+                      ],
+                40,
+              ),
+            ),
             _row(5, _cursor(40)),
           ]),
         ),
@@ -184,15 +230,18 @@ class PhoneDeck extends StatelessWidget {
         width: 156,
         child: Column(
           children: _spaced(6, [
-            if (_xl) ...[
-              for (var row = 0; row < 4; row++) _knobRow(row * 4, row * 4 + 4, 36),
-              Center(child: _data(76)),
+            if (_knobs > 4) ...[
+              for (var from = 0; from + 4 <= _knobs; from += 4) _knobRow(from, from + 4, 36),
+              Center(child: _data(_knobs >= 16 ? 76 : 112)),
             ] else ...[
-              Wrap(spacing: 10, runSpacing: 10, children: _key61Knobs(70)),
+              Wrap(spacing: 10, runSpacing: 10, children: _columnKnobs(70)),
               Center(child: _data(112)),
             ],
-            _row(6, [_named('Repeat', 'Note repeat', 36), _named('Metron.', 'Metronome', 36)]),
-            _row(6, [_named('Autom.', 'Automation', 36), _key('Enter', dataWheelPress, 36)]),
+            ..._maybeRow(6, _has(const [('Repeat', 'Note repeat'), ('Metron.', 'Metronome')], 36)),
+            _row(6, [
+              ..._has(const [('Autom.', 'Automation')], 36),
+              _key('Enter', dataWheelPress, 36),
+            ]),
             _nav(context, named: false),
           ]),
         ),
@@ -260,7 +309,11 @@ class PhoneDeck extends StatelessWidget {
     );
   }
 
-  List<Widget> _key61Knobs(double size) {
+  int get _knobs => mpcKnobs(controls.model).length;
+
+  double get _padHeight => _knobs > 8 ? 48 : 59;
+
+  List<Widget> _columnKnobs(double size) {
     final knobs = mpcKnobs(controls.model);
     // The list runs from the top knob, Q4, down to Q1.
     return [for (final knob in knobs.reversed) _knob(knob, size)];
@@ -290,12 +343,14 @@ class PhoneDeck extends StatelessWidget {
   );
 
   List<Widget> _cursor(double height) => [
-    _key('Left', _xl ? cursorLeft.xl : cursorLeft.key61, height, icon: Icons.arrow_back),
-    _key('Up', _xl ? cursorUp.xl : cursorUp.key61, height, icon: Icons.arrow_upward),
-    _key('Down', _xl ? cursorDown.xl : cursorDown.key61, height, icon: Icons.arrow_downward),
-    _key('Right', _xl ? cursorRight.xl : cursorRight.key61, height, icon: Icons.arrow_forward),
-    _key('−', 0x37, height),
-    _key('+', 0x36, height),
+    if (mpcCursor(controls.model) case final cursor?) ...[
+      _key('Left', cursor.left, height, icon: Icons.arrow_back),
+      _key('Up', cursor.up, height, icon: Icons.arrow_upward),
+      _key('Down', cursor.down, height, icon: Icons.arrow_downward),
+      _key('Right', cursor.right, height, icon: Icons.arrow_forward),
+    ],
+    _key('−', dataMinus, height),
+    _key('+', dataPlus, height),
   ];
 
   Widget _key(String label, int note, double height, {IconData? icon}) => DeckKey(
@@ -305,9 +360,6 @@ class PhoneDeck extends StatelessWidget {
     onDown: () => controls.down(note),
     onUp: () => controls.up(note),
   );
-
-  Widget _named(String label, String name, double height) =>
-      _key(label, mpcButtons(controls.model).firstWhere((b) => b.$1 == name).$2, height);
 
   Widget _shiftKey(bool shift, double height) => DeckKey(
     label: 'Shift',
@@ -329,31 +381,37 @@ class PhoneDeck extends StatelessWidget {
   );
 
   Widget _transport(double height) => _row(5, [
-    for (final (name, icon, color) in const [
-      ('Play start', Icons.skip_previous, null),
-      ('Play', Icons.play_arrow, Color(0xff6fd39a)),
-      ('Stop', Icons.stop, null),
-      ('Rec', Icons.fiber_manual_record, Color(0xffff5d5d)),
-      ('Overdub', Icons.radio_button_checked, Color(0xffff5d5d)),
-      ('Tap tempo', null, null),
-    ])
+    for (final (name, note) in mpcTransport(controls.model))
       DeckKey(
-        label: icon == null ? 'TAP' : name,
-        icon: icon,
-        color: color,
+        label: name == 'Tap tempo' ? 'TAP' : name,
+        icon: _transportIcons[name]?.$1,
+        color: _transportIcons[name]?.$2,
         height: height,
-        onDown: () => controls.down(transport.firstWhere((t) => t.$1 == name).$2),
-        onUp: () => controls.up(transport.firstWhere((t) => t.$1 == name).$2),
+        onDown: () => controls.down(note),
+        onUp: () => controls.up(note),
       ),
   ]);
 
-  Widget _pads(double height, double gap) => Column(
-    children: _spaced(gap, [
-      // Pad 1 is bottom left.
-      for (final row in [3, 2, 1, 0])
-        _row(gap, [for (var column = 0; column < 4; column++) _pad(row * 4 + column, height)]),
-    ]),
-  );
+  static const _transportIcons = <String, (IconData, Color?)>{
+    'Play start': (Icons.skip_previous, null),
+    'Play': (Icons.play_arrow, Color(0xff6fd39a)),
+    'Stop': (Icons.stop, null),
+    'Rec': (Icons.fiber_manual_record, Color(0xffff5d5d)),
+    'Overdub': (Icons.radio_button_checked, Color(0xffff5d5d)),
+  };
+
+  Widget _pads(double height, double gap) {
+    final side = _force ? 8 : 4;
+    return Column(
+      children: _spaced(gap, [
+        // Pad 1 is bottom left.
+        for (var row = side - 1; row >= 0; row--)
+          _row(gap, [
+            for (var column = 0; column < side; column++) _pad(row * side + column, height),
+          ]),
+      ]),
+    );
+  }
 
   Widget _pad(int index, double height) => Held(
     onDown: () => controls.padStart(index),
@@ -362,7 +420,7 @@ class PhoneDeck extends StatelessWidget {
       final tokens = context.studio;
       return Container(
         height: height,
-        padding: const EdgeInsets.all(5),
+        padding: EdgeInsets.all(_force ? 2 : 5),
         alignment: Alignment.bottomLeft,
         decoration: BoxDecoration(
           color: down ? tokens.accent : tokens.surface2,
@@ -371,7 +429,10 @@ class PhoneDeck extends StatelessWidget {
         ),
         child: Text(
           '${index + 1}',
-          style: tokens.caption.copyWith(color: down ? tokens.surface0 : tokens.textMuted),
+          style: tokens.caption.copyWith(
+            fontSize: _force ? 9 : null,
+            color: down ? tokens.surface0 : tokens.textMuted,
+          ),
         ),
       );
     },

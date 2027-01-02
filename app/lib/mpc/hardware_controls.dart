@@ -48,8 +48,10 @@ class HardwareControls {
   void down(int note) => _press(0x100 + note, buttonDown(note));
   void up(int note) => _queue(0x100 + note, () => send(buttonUp(note)));
 
-  void padStart(int index) => _press(0x200 + index, padDown(padNotes[index]));
-  void padEnd(int index) => _queue(0x200 + index, () => send(padUp(padNotes[index])));
+  void padStart(int index) => _press(0x200 + index, padDown(mpcPads(model)[index]));
+  void padEnd(int index) => _queue(0x200 + index, () => send(padUp(mpcPads(model)[index])));
+
+  void crossfade(double position) => _queue(0x400, () => send(crossfader(position)));
 
   void toggleShift() {
     shift.value = !shift.value;
@@ -79,7 +81,8 @@ class HardwareControls {
     });
   }
 
-  int get _stripNote => model == MpcHardwareModel.xl ? 0x41 : 0x4E;
+  /// Only called on models that have a strip.
+  int get _stripNote => mpcStripNote(model)!;
 
   void stripStart() => _queue(0x300, () => send(buttonDown(_stripNote)));
   void stripMove(double position) => _queue(0x300, () => send(strip(position)));

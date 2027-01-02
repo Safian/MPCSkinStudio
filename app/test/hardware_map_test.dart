@@ -10,6 +10,21 @@ void main() {
     expect(padNotes.toSet().length, 16);
   });
 
+  test('every model is known by name and names each button once', () {
+    for (final name in const [
+      'MPC Key 61', 'MPC XL', 'MPC One', 'MPC One+', 'MPC Live', 'MPC Live II', //
+      'MPC Live III', 'MPC X', 'MPC X SE', 'MPC Key 37', 'Force',
+    ]) {
+      expect(mpcHardwareModel(name), isNotNull, reason: name);
+    }
+    for (final model in MpcHardwareModel.values) {
+      final names = [for (final (name, _) in mpcButtons(model)) name];
+      expect(names.toSet().length, names.length, reason: model.name);
+    }
+    expect(mpcPads(MpcHardwareModel.force), hasLength(64));
+    expect(crossfader(1), [0xB0, 0x20, 127]);
+  });
+
   test('buttons send the note of the model in hand', () {
     int? note(MpcHardwareModel model, String name) =>
         mpcButtons(model).where((b) => b.$1 == name).firstOrNull?.$2;

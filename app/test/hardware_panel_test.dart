@@ -76,6 +76,24 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
   }
 
+  testWidgets('desktop: the button list takes the picture’s place and gives it back', (
+    tester,
+  ) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    final device = await pump(tester, on: true, size: const Size(1400, 900), model: 'MPC Live III');
+    await tester.tap(find.text('Button list'));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.textContaining('Not yet tried'), findsOneWidget);
+    await tester.tap(find.text('Menu'));
+    await drain(tester);
+    expect(device.sent, [buttonDown(0x7B), buttonUp(0x7B)]);
+    await tester.tap(find.text('Picture'));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.byTooltip('Step 16'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
   testWidgets('desktop: the picture of the MPC with its controls, and More', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
     final device = await pump(tester, on: true, size: const Size(1280, 800));
