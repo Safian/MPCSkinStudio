@@ -214,19 +214,31 @@ ${all ? 'The user wants to decide everything: cover era and materials, colours, 
     String instruction, {
     String? elementId,
     Scene? other,
-  }) => _propose(
-    brief,
-    _opening(
+  }) {
+    final only =
+        'Change only what this asks, keep ids and everything else, and return the whole scene: $instruction';
+    return _propose(
       brief,
-      _rules,
-      '${_brief(brief)}\nCurrent scene:\n${jsonEncode(current.source)}\n'
-      '${other == null ? '' : 'Second scene to borrow from:\n${jsonEncode(other.source)}\n'}'
-      '${elementId == null ? '' : 'The user points at element "$elementId".\n'}'
-      'Change only what this asks, keep ids and everything else, and return the whole scene: $instruction',
-    ),
-  );
+      _opening(
+        brief,
+        '$_rules\nYou are editing the user\'s existing skin, not designing a new one.',
+        '${_brief(brief)}\nCurrent scene:\n${jsonEncode(current.source)}\n'
+        '${other == null ? '' : 'Second scene to borrow from:\n${jsonEncode(other.source)}\n'}'
+        '${elementId == null ? '' : 'The user points at element "$elementId".\n'}'
+        '$only',
+      ),
+      // The visual check and the repairs repeat the request, or an agent starts designing again.
+      reminder: ' $only',
+      keep: {for (final page in current.pages) for (final element in page.elements) element.id},
+    );
+  }
 
-  Future<SceneProposal> _propose(SceneBrief brief, List<SceneJson> messages) async {
+  Future<SceneProposal> _propose(
+    SceneBrief brief,
+    List<SceneJson> messages, {
+    String reminder = '',
+    Set<String> keep = const {},
+  }) async {
     final history = [...messages];
     SceneProposal? usable;
     Object? failure;
@@ -237,14 +249,22 @@ ${all ? 'The user wants to decide everything: cover era and materials, colours, 
       String correction;
       try {
         usable = _parse(brief, reply);
-        if (usable.findings.isNotEmpty) {
-          correction = 'Fix these and return the whole object again: ${usable.findings.join('; ')}';
+        final left = {
+          for (final page in usable.scene.pages)
+            for (final element in page.elements) element.id,
+        };
+        if (attempt < repairs && keep.difference(left).length > keep.length / 2) {
+          correction =
+              'That is a different skin. Start again from the current scene and keep its elements.$reminder';
+        } else if (usable.findings.isNotEmpty) {
+          correction =
+              'Fix these and return the whole object again: ${usable.findings.join('; ')}.$reminder';
         } else if (!looked && attempt < repairs) {
           looked = true;
           history.add(
             imageMessage!(
               'This is the rendered screen. Look for overlaps, unreadable or cramped text, misaligned '
-              'groups and dead areas. Return the whole object again, unchanged if it is good.',
+              'groups and dead areas. Return the whole object again, unchanged if it is good.$reminder',
               await render!(usable.scene),
             ),
           );
