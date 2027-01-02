@@ -14,6 +14,10 @@ abstract interface class PlainAwareBridge implements ToolBridge {
   set plainParameters(bool value);
 }
 
+class AiBudgetException extends BridgeException {
+  const AiBudgetException() : super('AI request budget exhausted.');
+}
+
 class BridgeException implements Exception {
   const BridgeException(this.message);
   final String message;
