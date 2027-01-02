@@ -145,15 +145,10 @@ Rules:
     'request': brief.request,
     'answers': brief.answers,
     'fixedQLinks': brief.qlinks,
-    'parameters': [
-      for (final p in brief.parameters)
-        {
-          'id': p.id,
-          'index': p.index,
-          'name': p.name,
-          'preview': p.preview,
-          'previewText': p.previewText,
-        },
+    // One short line each: a plugin has over a thousand, and an agent that gets too long a message has it
+    // cut, which loses the request. The app fills in the preview values itself.
+    'parameters (id|index|name|shown value)': [
+      for (final p in brief.parameters) '${p.id}|${p.index}|${p.name}|${p.previewText}',
     ],
   });
 
@@ -198,8 +193,9 @@ ${all ? 'The user wants to decide everything: cover era and materials, colours, 
         _opening(
           brief,
           _rules,
-          '${_brief(brief)}\nVariant ${i + 1}. $direction'
-          '${earlier.isEmpty ? '' : '\nAlready proposed, do something else: ${earlier.join('; ')}'}',
+          'Variant ${i + 1}. $direction'
+          '${earlier.isEmpty ? '' : '\nAlready proposed, do something else: ${earlier.join('; ')}'}'
+          '\n${_brief(brief)}',
         ),
       );
       earlier.add(proposal.note);
@@ -223,7 +219,7 @@ ${all ? 'The user wants to decide everything: cover era and materials, colours, 
       _opening(
         brief,
         '$_rules\nYou are editing the user\'s existing skin, not designing a new one.',
-        '${_brief(brief)}\nCurrent scene:\n${jsonEncode(current.source)}\n'
+        '$only\n${_brief(brief)}\nCurrent scene:\n${jsonEncode({...current.source}..remove('parameters'))}\n'
         '${other == null ? '' : 'Second scene to borrow from:\n${jsonEncode(other.source)}\n'}'
         '${elementId == null ? '' : 'The user points at element "$elementId".\n'}'
         '$only',
