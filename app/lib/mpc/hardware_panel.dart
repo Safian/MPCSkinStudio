@@ -84,9 +84,9 @@ class _HardwarePanelState extends State<HardwarePanel> {
       context: context,
       builder: (context) => AlertDialog(
         title: Text(on ? 'Turn hardware controls on?' : 'Turn hardware controls off?'),
-        content: const Text(
+        content: Text(
           'The MPC app restarts and an unsaved project is lost. Save your project on the MPC '
-          'first. The controls stay on until the MPC is switched off.',
+          'first.${on ? ' The controls stay on until the MPC is switched off.' : ''}',
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
