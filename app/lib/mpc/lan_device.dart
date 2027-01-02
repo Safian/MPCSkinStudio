@@ -441,6 +441,61 @@ if test -r /proc/asound/seq/clients; then head -n 40 /proc/asound/seq/clients; f
     }
   }
 
+  static const _hwFifo = '/tmp/hwctl/hw_0_0_1.fifo';
+  static const _hwDropIn = '/run/systemd/system/acvs.service.d/zz-tuiskindeck-hwctl.conf';
+
+  /// Whether the running MPC app takes control-surface bytes from this app.
+  Future<bool> hardwareControlsOn() async {
+    final answer = await _run(
+      'if [ -p $_hwFifo ] && grep -q hwshim "/proc/\$(pidof MPC)/maps"; then echo on; fi',
+      limit: 64,
+      operationTimeout: const Duration(seconds: 4),
+    );
+    return utf8.decode(answer, allowMalformed: true).trim() == 'on';
+  }
+
+  /// The processor of the MPC, as `uname -m` names it.
+  Future<String> architecture() async => utf8
+      .decode(await _run('uname -m', limit: 64, operationTimeout: const Duration(seconds: 4)))
+      .trim();
+
+  /// Puts [shim] into the MPC app and restarts the app, which loses an unsaved project. It
+  /// lasts until the MPC is switched off. Libraries that are already preloaded stay.
+  Future<void> enableHardwareControls(Uint8List shim) async {
+    await _run(
+      '''
+set -e
+mkdir -p /tmp/tuiskindeck /run/systemd/system/acvs.service.d
+cat > /tmp/tuiskindeck/hwshim.so.new
+mv /tmp/tuiskindeck/hwshim.so.new /tmp/tuiskindeck/hwshim.so
+keep=\$(tr '\\0' '\\n' < "/proc/\$(pidof MPC)/environ" | sed -n 's/^LD_PRELOAD=//p' | tr ': ' '\\n\\n' | grep -v '/hwshim\\.so\$' | tr '\\n' ':')
+printf '[Service]\\nEnvironment="LD_PRELOAD=%s/tmp/tuiskindeck/hwshim.so"\\n' "\$keep" > $_hwDropIn
+rm -rf /tmp/hwctl
+systemctl daemon-reload
+systemctl restart acvs
+''',
+      input: shim,
+      limit: 4096,
+      operationTimeout: const Duration(seconds: 60),
+    );
+  }
+
+  /// Takes the library out again and restarts the MPC app.
+  Future<void> disableHardwareControls() async {
+    await _run(
+      'rm -f $_hwDropIn && systemctl daemon-reload && systemctl restart acvs',
+      limit: 4096,
+      operationTimeout: const Duration(seconds: 60),
+    );
+  }
+
+  /// Sends control-surface MIDI to the MPC app, as its own panel would.
+  Future<void> sendHardware(List<int> bytes) {
+    final escaped = bytes.map((b) => '\\x${(b & 0xFF).toRadixString(16).padLeft(2, '0')}').join();
+    // The test keeps a missing FIFO from becoming an ordinary file.
+    return _sendFastTouch("[ -p $_hwFifo ] && printf '$escaped' > $_hwFifo");
+  }
+
   Future<SftpClient> openSftp() => _client.sftp().timeout(const Duration(seconds: 15));
 
   /// Streams [data] into the stdin of [command] without buffering the whole

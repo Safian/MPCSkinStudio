@@ -24,6 +24,7 @@ import 'mpc_file_transport.dart' as transport;
 import 'mpc_remote_models.dart';
 import 'remote_screen_page.dart';
 import 'remote_screen_settings.dart';
+import 'hardware_panel.dart';
 import 'xl_remote_view.dart';
 
 export 'remote_screen_page.dart' show showRemoteScreen;
@@ -90,6 +91,7 @@ Widget buildMpcRemoteControlPage(
     overlay: session.device.watchOverlay,
     pluginTap: session.device.remoteTap,
     pluginDrag: session.device.remoteDrag,
+    hardware: HardwarePanel(key: ValueKey(session.address.endpoint), device: session.device),
     fallback: (back) => XlRemoteView(
       endpoint: session.device.peer,
       frames: session.device.watchXlScreen,
@@ -97,6 +99,7 @@ Widget buildMpcRemoteControlPage(
       onDrag: session.device.remoteDrag,
       deviceName: deviceName ?? session.displayName,
       headerActions: headerActions,
+      hardware: HardwarePanel(key: ValueKey(session.address.endpoint), device: session.device),
       actions: [back],
     ),
   );

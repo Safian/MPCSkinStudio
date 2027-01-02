@@ -38,7 +38,11 @@ class XlRemoteView extends StatefulWidget {
     this.deviceName,
     this.connection = 'SSH',
     this.headerActions = const [],
+    this.hardware,
   });
+
+  /// The MPC's buttons, pads and knobs, shown beside the picture or below it.
+  final Widget? hardware;
 
   /// The MPC's name in the header, and how its picture arrives.
   final String? deviceName;
@@ -75,8 +79,10 @@ class _XlRemoteViewState extends State<XlRemoteView> {
   bool _framesPausedForTouch = false;
   bool _decoding = false;
   bool _touchEnabled = true;
+  bool _showHardware = false;
   bool _immersive = false;
   bool _fullScreen = false;
+
   /// Always showing; it draws something only in full screen.
   final OverlayPortalController _overlay = OverlayPortalController()..show();
   bool _loggedFirstFrame = false;
@@ -230,17 +236,28 @@ class _XlRemoteViewState extends State<XlRemoteView> {
       previous?.dispose();
       if (_recorder.isRecording) {
         unawaited(
-          frame.png().then((png) {
-            if (_recorder.isRecording) return _recorder.addFrame(png);
-            return Future<void>.value();
-          }).catchError((Object _) {}),
+          frame
+              .png()
+              .then((png) {
+                if (_recorder.isRecording) return _recorder.addFrame(png);
+                return Future<void>.value();
+              })
+              .catchError((Object _) {}),
         );
       }
       if (!_loggedFirstFrame) {
         _loggedFirstFrame = true;
-        StudioLog.info('remote', 'XlRemoteView first frame rendered', durationMs: watch.elapsedMilliseconds);
+        StudioLog.info(
+          'remote',
+          'XlRemoteView first frame rendered',
+          durationMs: watch.elapsedMilliseconds,
+        );
       } else if (watch.elapsedMilliseconds >= 250) {
-        StudioLog.warn('remote', 'XlRemoteView slow frame decode', durationMs: watch.elapsedMilliseconds);
+        StudioLog.warn(
+          'remote',
+          'XlRemoteView slow frame decode',
+          durationMs: watch.elapsedMilliseconds,
+        );
       }
     } catch (error) {
       if (mounted && generation == _generation) _lost(error);
@@ -467,6 +484,11 @@ class _XlRemoteViewState extends State<XlRemoteView> {
         style: recording ? OutlinedButton.styleFrom(foregroundColor: context.studio.danger) : null,
         child: Text(recording ? 'Stop ${_formatRecElapsed(_recorder.elapsed)}' : 'Record'),
       ),
+      if (widget.hardware != null)
+        OutlinedButton(
+          onPressed: () => setState(() => _showHardware = !_showHardware),
+          child: Text(_showHardware ? 'Controls: on' : 'Controls: off'),
+        ),
       // A phone held sideways is full screen until it is turned back.
       if (!autoFull)
         OutlinedButton(
@@ -499,7 +521,10 @@ class _XlRemoteViewState extends State<XlRemoteView> {
                     Padding(
                       padding: const EdgeInsets.all(12),
                       child: Text(
-                        '${widget.captureHint}\n$_captureError',
+                        // A taken screen needs no advice about switching anything on.
+                        '$_captureError'.startsWith('Another viewer')
+                            ? '$_captureError'
+                            : '${widget.captureHint}\n$_captureError',
                         textAlign: TextAlign.center,
                         style: tokens.body,
                       ),
@@ -544,11 +569,7 @@ class _XlRemoteViewState extends State<XlRemoteView> {
                     if (_dragCurrent case final current?)
                       IgnorePointer(
                         child: CustomPaint(
-                          painter: _TouchMarkerPainter(
-                            current,
-                            tokens.accent,
-                            origin: _press?.$2,
-                          ),
+                          painter: _TouchMarkerPainter(current, tokens.accent, origin: _press?.$2),
                         ),
                       )
                     else if (_lastTouchMarker case final marker?)
@@ -568,7 +589,9 @@ class _XlRemoteViewState extends State<XlRemoteView> {
   Widget _buildStatusLine(StudioTokens tokens, {required bool narrow}) => Container(
     width: double.infinity,
     padding: EdgeInsets.symmetric(horizontal: tokens.spaceLg, vertical: tokens.spaceXs),
-    decoration: BoxDecoration(border: Border(top: BorderSide(color: tokens.borderSubtle))),
+    decoration: BoxDecoration(
+      border: Border(top: BorderSide(color: tokens.borderSubtle)),
+    ),
     child: Wrap(
       alignment: WrapAlignment.spaceBetween,
       crossAxisAlignment: WrapCrossAlignment.center,
@@ -598,6 +621,30 @@ class _XlRemoteViewState extends State<XlRemoteView> {
       ],
     ),
   );
+
+  /// The picture, with the hardware controls beside it, or below it on a narrow window.
+  Widget _buildStage(StudioTokens tokens, {required bool narrow}) {
+    final picture = Padding(
+      padding: EdgeInsets.all(narrow ? tokens.spaceSm : tokens.spaceXl),
+      child: _buildPicture(tokens),
+    );
+    final hardware = widget.hardware;
+    if (hardware == null || !_showHardware) return picture;
+    return narrow
+        ? Column(
+            children: [
+              Expanded(flex: 2, child: picture),
+              Expanded(flex: 3, child: hardware),
+            ],
+          )
+        : Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(child: picture),
+              SizedBox(width: 320, child: hardware),
+            ],
+          );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -637,12 +684,7 @@ class _XlRemoteViewState extends State<XlRemoteView> {
                 ...widget.headerActions,
               ],
             ),
-            Expanded(
-              child: Padding(
-                padding: EdgeInsets.all(narrow ? tokens.spaceSm : tokens.spaceXl),
-                child: _buildPicture(tokens),
-              ),
-            ),
+            Expanded(child: _buildStage(tokens, narrow: narrow)),
             if (narrow && !isDesktop)
               Padding(
                 padding: EdgeInsets.all(tokens.spaceSm),
@@ -655,7 +697,8 @@ class _XlRemoteViewState extends State<XlRemoteView> {
                 child: Row(
                   children: [
                     // Full screen comes from turning the phone.
-                    for (final (index, button) in controls.take(isDesktop ? 4 : 3).indexed) ...[
+                    for (final (index, button)
+                        in controls.take(controls.length - (isDesktop ? 0 : 1)).indexed) ...[
                       if (index > 0) SizedBox(width: tokens.spaceSm),
                       Expanded(child: button),
                     ],

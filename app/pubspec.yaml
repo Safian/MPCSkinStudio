@@ -38,6 +38,7 @@ flutter:
     - assets/devices/
     - assets/devices/photos/
     - assets/scene/
+    - assets/hardware/
   fonts:
     - family: Titillium Web
       fonts:
