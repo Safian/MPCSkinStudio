@@ -132,6 +132,15 @@ Future<ui.Image> material(String name, int width, int height, int scale, SceneRa
         1.18,
         .82,
       );
+    case 'metal.satin':
+      return surface(
+        width,
+        height,
+        0xffbcb4a2,
+        grain(random, width, height, 3, cellX: 6.0 * scale),
+        1.12,
+        .86,
+      );
     case 'metal.brushed' || 'metal.navy':
       return surface(
         width,

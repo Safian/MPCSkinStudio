@@ -26,6 +26,7 @@ const restyleMaterials = [
   'paint.cream',
   'paint.red',
   'metal.champagne',
+  'metal.satin',
   'metal.gunmetal',
   'metal.brushed',
   'metal.navy',
@@ -195,6 +196,18 @@ Future<Uint8List> _key(Pixels label, PictureRule rule, int frames) async {
 }
 
 /// The scene the decoration of a backdrop is drawn from.
+/// A wrong id or a size outside the schema is not worth a lost round.
+Map<String, Object?> _bounded(Map<String, Object?> element, int index) {
+  num within(Object? value, num low, num high) => (value as num).clamp(low, high);
+  final kind = element['kind'];
+  return {
+    ...element,
+    'id': 'b$index',
+    if (kind == 'text' && element['size'] is num) 'size': within(element['size'], 11, 96),
+    if (kind != 'screw' && element['radius'] is num) 'radius': within(element['radius'], 0, 64),
+  };
+}
+
 Scene _backdropScene(Backdrop backdrop, String schema) => Scene.parse(
   jsonEncode({
     'format': 'tuiskindeck-scene',
@@ -205,7 +218,10 @@ Scene _backdropScene(Backdrop backdrop, String schema) => Scene.parse(
     'styles': <String, Object?>{},
     'parameters': <Object?>[],
     'pages': [
-      {'name': 'page', 'elements': backdrop.elements},
+      {
+        'name': 'page',
+        'elements': [for (final (i, e) in backdrop.elements.indexed) _bounded(e, i)],
+      },
     ],
   }),
   schema,

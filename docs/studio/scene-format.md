@@ -24,8 +24,8 @@ A scene describes a generated skin: which parts sit where, what they are made of
 | `vu` | `rect` (234 × 156), `label`, `param` | background and needle film strip |
 | `reel` | `center`, `radius`, `tapeRadius`, `param` | film strip |
 
-Materials: `wood.walnut`, `paint.olive-hammer`, `paint.black`, `paint.cream`, `paint.red`, `metal.champagne`,
-`metal.gunmetal`, `metal.brushed`, `metal.navy`, `solid.dark`.
+Materials: `wood.walnut`, `paint.olive-hammer`, `paint.black`, `paint.cream`, `paint.red`, `metal.champagne`, `metal.satin` (nearly
+smooth champagne), `metal.gunmetal`, `metal.brushed`, `metal.navy`, `solid.dark`.
 
 Looks, set in `styles`: knobs `knurled-aluminium`, `black-skirt`, `arc-collar` (arc in the style `color`),
 `white-pot`; keys `lamp-key`, `lamp-square`, `toggle`. `readout` frames a knob's value text.

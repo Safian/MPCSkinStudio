@@ -22,9 +22,13 @@ imports and pictures, and `colors.json` when the plugin reads a theme.
    - nothing visible before is invisible now, and no shape that had edges is flat;
    - no opaque text sits on a ground of about its own brightness, no backdrop text runs into a control;
    - the given theme colour pairs keep a contrast of 3;
+   - a repainted faceplate is not much coarser than the example;
    - baked button labels keep their distance from the ground under them;
    - the first page has about the balance of dark and light of the example picture;
    - every requested fault is answered, and what it says it changed did change; no rule matches nothing.
+
+A spec that cannot be applied costs no round (up to two). The result with the fewest problems is kept, not the
+last one, and its note says when problems remain.
 
 5. **Verification**: when faults were requested, a second call without the agent's claims compares the pages
    before and after, and every fault that still shows is a finding.

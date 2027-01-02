@@ -97,6 +97,8 @@ Actions: tint maps the dark parts of a picture to "from" and the light parts to 
 with a material (backgrounds); window makes a recessed dark window of colour "from" (value boxes, graph grounds);
 knob redraws a rotating film strip; key puts a key body of colour "from" under a label and writes it in "to".
 The first matching rule wins; unmatched pictures are kept.
+Pick a material whose grain matches the example: "metal.champagne" has a coarse brush, "metal.satin" is the same
+colour and nearly smooth. "inks" name the "from" colour as it is in "textColours".
 A backdrop element is one of {"kind":"plate","id":string,"rect":[x,y,w,h],"material":name,"radius":n},
 {"kind":"display","id":string,"rect":[x,y,w,h],"radius":n} (a dark window), {"kind":"grille","id":string,
 "rect":[x,y,w,h]}, {"kind":"screw","id":string,"center":[x,y],"radius":n}, {"kind":"text","id":string,
@@ -149,7 +151,8 @@ most places and wrong in a few. The skin must look like one physical device, and
 
     RestyleResult? best;
     Object? failure;
-    for (var round = 0; round < rounds; round++) {
+    var bestScore = 0, invalid = 0;
+    for (var round = 0; round < rounds + invalid; round++) {
       final String reply;
       try {
         reply = await model(history, _tokens);
@@ -161,7 +164,7 @@ most places and wrong in a few. The skin must look like one physical device, and
       final findings = <String>[];
       List<(String, Uint8List)> pages = const [];
       RestyleSpec? applied;
-      SkinFiles? result;
+      RestyleResult? candidate;
       try {
         final spec = RestyleSpec.parse(_object(reply));
         final files = rehash(original, await repaint(recolour(original, spec), spec));
@@ -176,18 +179,19 @@ most places and wrong in a few. The skin must look like one physical device, and
           ..addAll(labelFindings(inventory, before, after, pictures))
           ..addAll(lostDetail(inventory, before, after, pictures))
           ..addAll(referenceFindings(after, pictures, references))
+          ..addAll(grainFindings(after, pictures, references))
           ..addAll(structureChanges(original, files))
           ..addAll(themeFindings(files, job.pairs))
           ..addAll(visibilityFindings(inventory, was, after, now));
-        best = RestyleResult(files, jsonEncode(_object(reply)), spec.note, findings);
+        candidate = RestyleResult(files, jsonEncode(_object(reply)), spec.note, findings);
         if (render != null && imageMessage != null) {
           pages = await render!(files);
           applied = spec;
-          result = files;
         }
       } on CoreError catch (error) {
         failure = error;
         findings.add(error.message);
+        if (invalid < 2) invalid++;
       }
       log?.call(
         SceneLogEntry(
@@ -199,7 +203,22 @@ most places and wrong in a few. The skin must look like one physical device, and
         ),
       );
       // Logged as a step of its own, after the step it checks.
-      if (applied != null) findings.addAll(await _verify(original, result!, job, applied));
+      if (applied != null) {
+        findings.addAll(await _verify(original, candidate!.files, job, applied));
+      }
+      // A later round that made things worse does not win.
+      String? worse;
+      if (candidate != null) {
+        final score = findingScore(findings);
+        if (best == null || score <= bestScore) {
+          best = candidate;
+          bestScore = score;
+        } else {
+          worse =
+              'That made the result worse than an earlier one, which is kept. Start again from this spec and '
+              'change only what its problems need: ${best.spec} Its problems: ${best.findings.take(20).join('; ')}. ';
+        }
+      }
       // The first good spec is looked at once more; a later one with nothing to fix is final.
       if (findings.isEmpty && (round > 0 || pages.isEmpty)) break;
       for (final (name, png) in pages) {
@@ -209,11 +228,16 @@ most places and wrong in a few. The skin must look like one physical device, and
           'Judge the result like a strict art director and against the faults. '
           '${job.references.isEmpty ? '' : 'Compare it with the reference picture and remove every clear difference. '}'
           '${findings.isEmpty ? '' : 'The checks found: ${findings.take(40).join('; ')}. '}'
+          '${worse ?? ''}'
           'Return the whole corrected spec, unchanged if it is good.';
       history.add({'role': 'user', 'content': sent});
     }
     if (best == null) throw CoreError('The agent could not produce a usable style: $failure');
-    return best;
+    if (best.findings.isEmpty) return best;
+    // The model's note is its own claim; what the checks still find comes first.
+    final note =
+        'Not finished: the checks still report ${best.findings.length} problems. The agent says: ${best.note}';
+    return RestyleResult(best.files, best.spec, note, best.findings);
   }
 
   static const _judge = '''You check whether requested faults of a skin are really gone. You get pages before and after a change and

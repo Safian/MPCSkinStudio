@@ -519,7 +519,11 @@ SkinFiles recolour(SkinFiles files, RestyleSpec spec) {
         final value = unraw(pair.value);
         if (_isColourKey(pair.key) && value is String && value.length == 8) {
           final now = '#${value.substring(2).toLowerCase()}';
-          final next = inks.where((rule) => rule.from == now).firstOrNull?.to ?? spec.colors[now];
+          // A rule may name the colour as it is in the skin or as "colors" rewrites it.
+          final next =
+              inks.where((rule) => rule.from == now).firstOrNull?.to ??
+              inks.where((rule) => rule.from == spec.colors[now]).firstOrNull?.to ??
+              spec.colors[now];
           if (next != null) {
             pair.value = '${value.substring(0, 2)}${next.substring(1)}';
             changed = true;
@@ -693,13 +697,21 @@ List<String> requestFindings(
     }
   }
   final inventory = SkinInventory.read(before);
+  final idle = <String>{};
   for (final rule in spec.inks) {
-    if (!inventory.elements.any(
-      (e) =>
-          rule.matches(e.component) && e.ink?.substring(2).toLowerCase() == rule.from.substring(1),
-    )) {
-      findings.add('the ink rule "${rule.component}" finds no ${rule.from} text');
+    if (!inventory.elements.any((e) {
+      if (e.ink == null || !rule.matches(e.component)) return false;
+      final now = '#${e.ink!.substring(2).toLowerCase()}';
+      return now == rule.from || spec.colors[now] == rule.from;
+    })) {
+      idle.add('"${rule.component}" ${rule.from}');
     }
+  }
+  if (idle.isNotEmpty) {
+    findings.add(
+      'these ink rules find no text, remove or correct them ("component" is a name in "layout", "from" a '
+      'colour in "textColours"): ${idle.take(20).join(', ')}',
+    );
   }
   return findings;
 }
@@ -996,6 +1008,67 @@ List<String> referenceFindings(
   ];
 }
 
+/// Typical step between a light pixel and the one under it: the strength of a surface's grain.
+double _roughness(Pixels picture) {
+  final steps = List.filled(256, 0);
+  var total = 0;
+  for (var y = 0; y < picture.height - 1; y++) {
+    for (var x = 0; x < picture.width; x++) {
+      final i = (y * picture.width + x) * 4, j = i + picture.width * 4;
+      final a = _grey(picture.data[i], picture.data[i + 1], picture.data[i + 2]);
+      final b = _grey(picture.data[j], picture.data[j + 1], picture.data[j + 2]);
+      if (a < 110 || b < 110) continue;
+      steps[(a - b).abs().round().clamp(0, 255)]++;
+      total++;
+    }
+  }
+  var seen = 0, step = 0;
+  while (step < 255 && (seen += steps[step]) * 2 < total) {
+    step++;
+  }
+  return step.toDouble();
+}
+
+/// A repainted faceplate with a much coarser grain than the example picture.
+List<String> grainFindings(
+  SkinInventory inventory,
+  Map<String, Pixels> pictures,
+  List<Pixels> references,
+) {
+  if (references.isEmpty) return const [];
+  final wanted = references.map(_roughness).reduce(math.max);
+  for (final e in inventory.elements) {
+    final name = e.picture;
+    if (!e.background || name == null || !name.startsWith(backdropPrefix)) continue;
+    final picture = pictures[name];
+    if (picture == null) continue;
+    final found = _roughness(picture);
+    if (found > math.max(4, wanted * 2 + 1)) {
+      return [
+        'the surface of page ${e.page} is much coarser than the example picture (grain ${found.round()} '
+            'against ${wanted.round()}): use a smoother material such as "metal.satin" for large plates',
+      ];
+    }
+  }
+  return const [];
+}
+
+/// How much is wrong with a result: the places its findings name. Rules that match nothing change no pixel.
+int findingScore(List<String> findings) {
+  var score = 0;
+  for (final finding in findings) {
+    if (finding.contains('ink rule') || finding.contains('picture rule')) {
+      score += 1;
+    } else if (finding.startsWith('fault ') || finding.startsWith('far from')) {
+      score += 100;
+    } else {
+      final places = RegExp(r'(\d+) (?:times|places)').firstMatch(finding);
+      score += places == null ? 20 : int.parse(places[1]!);
+    }
+  }
+  return score;
+}
+
 /// Source-over of [source] stretched to the box; with [frames] only the middle frame of a strip.
 void composite(
   Pixels target,
@@ -1062,6 +1135,8 @@ List<double?> visibility(SkinInventory inventory, Map<String, Pixels> pictures) 
           final row = frameHeight * (e.frames ~/ 2) + (y - e.y) * frameHeight ~/ e.height;
           final s = (row * picture.width + (x - e.x) * picture.width ~/ e.width) * 4;
           final over = picture.data[s + 3] / 255;
+          // Only what is drawn counts: a thin pointer on a large clear square is still seen.
+          if (over < .2) continue;
           final seen = _grey(picture.data[s], picture.data[s + 1], picture.data[s + 2]) * over;
           differences.add((seen + below * (1 - over) - below).abs());
         }
@@ -1075,8 +1150,9 @@ List<double?> visibility(SkinInventory inventory, Map<String, Pixels> pictures) 
         final ink = _grey(value >> 16 & 255, value >> 8 & 255, value & 255);
         return (ink * alpha + median * (1 - alpha) - median).abs();
       }
+      if (differences.isEmpty) return 0;
       differences.sort();
-      return differences[(differences.length * .98).floor().clamp(0, differences.length - 1)];
+      return differences[(differences.length * .9).floor().clamp(0, differences.length - 1)];
     }
 
     if (e.background || RestyleSpec.protectedPicture.hasMatch(e.picture ?? '')) {
@@ -1089,7 +1165,8 @@ List<double?> visibility(SkinInventory inventory, Map<String, Pixels> pictures) 
     final targets = e.gated ? [every] : [plain, every];
     for (final target in targets) {
       if (e.background && e.fill != null) _fill(target, e.fill!, e.x, e.y, e.width, e.height);
-      if (picture != null && (e.background || e.kind == 'Image')) {
+      // A knob's ring carries the body its pointer is drawn on.
+      if (picture != null && (e.background || e.kind == 'Image' || e.kind == 'Knob')) {
         composite(target, picture, e.x, e.y, e.width, e.height, frames: e.frames);
       }
     }
