@@ -555,10 +555,18 @@ class _XlRemoteViewState extends State<XlRemoteView> {
     return isDesktop ? 'Click is a tap, drag is a swipe.' : 'Tap and swipe as on the MPC.';
   }
 
-  /// The picture in its frame; nothing of the app is drawn over it.
-  Widget _buildPicture(StudioTokens tokens) {
+  /// The picture; nothing of the app is drawn over it. [framed] gives it a black edge of its
+  /// own; without one it fills the place it is given, such as a display in a photo.
+  Widget _buildPicture(StudioTokens tokens, {bool framed = true}) {
+    // The same shape before the picture arrives, so that nothing behind it shows.
+    Widget unframed(Widget child) => Center(
+      child: AspectRatio(
+        aspectRatio: XlScreen.width / XlScreen.height,
+        child: ColoredBox(color: Colors.black, child: child),
+      ),
+    );
     if (_image == null) {
-      return Center(
+      final waiting = Center(
         child: _captureError == null
             ? const CircularProgressIndicator()
             : SingleChildScrollView(
@@ -573,7 +581,7 @@ class _XlRemoteViewState extends State<XlRemoteView> {
                             ? '$_captureError'
                             : '${widget.captureHint}\n$_captureError',
                         textAlign: TextAlign.center,
-                        style: tokens.body,
+                        style: framed ? tokens.body : tokens.body.copyWith(color: Colors.white70),
                       ),
                     ),
                     TextButton(onPressed: _start, child: const Text('Retry')),
@@ -581,7 +589,46 @@ class _XlRemoteViewState extends State<XlRemoteView> {
                 ),
               ),
       );
+      return framed ? waiting : unframed(waiting);
     }
+    final live = LayoutBuilder(
+      builder: (context, bounds) {
+        final scale = bounds.maxWidth / XlScreen.width;
+        return Listener(
+          behavior: HitTestBehavior.opaque,
+          onPointerDown: (event) => _down(event, scale),
+          onPointerMove: (event) => _move(event, scale),
+          onPointerUp: (event) => unawaited(_up(event, scale)),
+          onPointerCancel: (event) {
+            if (_press?.$1 == event.pointer) {
+              setState(() {
+                _press = null;
+                _dragCurrent = null;
+              });
+              _scheduleResumeFrames();
+            }
+          },
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              RawImage(image: _image, fit: BoxFit.contain),
+              // Where the finger or the pointer is, while it touches.
+              if (_dragCurrent case final current?)
+                IgnorePointer(
+                  child: CustomPaint(
+                    painter: _TouchMarkerPainter(current, tokens.accent, origin: _press?.$2),
+                  ),
+                )
+              else if (_lastTouchMarker case final marker?)
+                IgnorePointer(
+                  child: CustomPaint(painter: _TouchMarkerPainter(marker, tokens.accent)),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+    if (!framed) return unframed(live);
     return Center(
       child: Container(
         padding: const EdgeInsets.all(6),
@@ -589,46 +636,7 @@ class _XlRemoteViewState extends State<XlRemoteView> {
           color: Colors.black,
           borderRadius: BorderRadius.circular(tokens.radiusMd),
         ),
-        child: AspectRatio(
-          aspectRatio: XlScreen.width / XlScreen.height,
-          child: LayoutBuilder(
-            builder: (context, bounds) {
-              final scale = bounds.maxWidth / XlScreen.width;
-              return Listener(
-                behavior: HitTestBehavior.opaque,
-                onPointerDown: (event) => _down(event, scale),
-                onPointerMove: (event) => _move(event, scale),
-                onPointerUp: (event) => unawaited(_up(event, scale)),
-                onPointerCancel: (event) {
-                  if (_press?.$1 == event.pointer) {
-                    setState(() {
-                      _press = null;
-                      _dragCurrent = null;
-                    });
-                    _scheduleResumeFrames();
-                  }
-                },
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    RawImage(image: _image, fit: BoxFit.contain),
-                    // Where the finger or the pointer is, while it touches.
-                    if (_dragCurrent case final current?)
-                      IgnorePointer(
-                        child: CustomPaint(
-                          painter: _TouchMarkerPainter(current, tokens.accent, origin: _press?.$2),
-                        ),
-                      )
-                    else if (_lastTouchMarker case final marker?)
-                      IgnorePointer(
-                        child: CustomPaint(painter: _TouchMarkerPainter(marker, tokens.accent)),
-                      ),
-                  ],
-                ),
-              );
-            },
-          ),
-        ),
+        child: AspectRatio(aspectRatio: XlScreen.width / XlScreen.height, child: live),
       ),
     );
   }
@@ -674,7 +682,7 @@ class _XlRemoteViewState extends State<XlRemoteView> {
     final hardware = widget.hardware;
     if (hardware != null && _showHardware) {
       return hardware(
-        _buildPicture(tokens),
+        _buildPicture(tokens, framed: false),
         onFullScreen: _toggleFullScreen,
         onActive: (on) {
           if (mounted && on != _controlsOn) setState(() => _controlsOn = on);

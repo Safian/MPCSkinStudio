@@ -69,7 +69,8 @@ class _PhotoDeckState extends State<PhotoDeck> {
     const width = 1840.0, k = width / 1560, left = 40.0;
     final top = _large ? 596.0 : 40.0;
     Rect at(num x, num y, num w, num h) => Rect.fromLTWH(left + x * k, top + y * k, w * k, h * k);
-    final display = at(665, 52, 240, 150);
+    // The display's lit area in the photo.
+    final display = at(666, 51.4, 236, 148);
     return [
       Positioned(
         left: left,
@@ -79,9 +80,10 @@ class _PhotoDeckState extends State<PhotoDeck> {
         child: Image.asset('assets/devices/photos/mpc_key_61.png', fit: BoxFit.fill),
       ),
       if (_large) Positioned(left: 512, top: 12, width: 896, height: 560, child: widget.screen),
-      if (!_large)
-        Positioned.fromRect(rect: display, child: widget.screen)
-      else
+      if (!_large) ...[
+        _black(display.inflate(4 * k)),
+        Positioned.fromRect(rect: display, child: widget.screen),
+      ] else
         _hot(
           display,
           'Show the screen in the MPC',
@@ -154,6 +156,8 @@ class _PhotoDeckState extends State<PhotoDeck> {
     const width = 1128.0, k = width / 654;
     Rect at(num x, num y, num w, num h) => Rect.fromLTWH(x * k, y * k, w * k, h * k);
     final knobs = mpcKnobs(_c.model);
+    // The display's lit area in the photo.
+    final display = at(197, 20, 259.5, 162.5);
     return [
       Positioned(
         left: 0,
@@ -162,7 +166,9 @@ class _PhotoDeckState extends State<PhotoDeck> {
         height: 574 * k,
         child: Image.asset('assets/devices/photos/mpc_xl.png', fit: BoxFit.fill),
       ),
-      Positioned.fromRect(rect: at(197, 18, 267, 165), child: widget.screen),
+      // Black well into the bezel: the photo's own screen smears past its edge when enlarged.
+      _black(display.inflate(4 * k)),
+      Positioned.fromRect(rect: display, child: widget.screen),
       _fullScreen(const Rect.fromLTWH(820, 40, 56, 56)),
       for (var i = 0; i < 16; i++) _knob(at(24 + i * 38.6, 261, 28, 28), knobs[i]),
       _strip(at(36, 345, 40, 148)),
@@ -209,6 +215,11 @@ class _PhotoDeckState extends State<PhotoDeck> {
         ),
     ];
   }
+
+  Widget _black(Rect rect) => Positioned.fromRect(
+    rect: rect,
+    child: const ColoredBox(color: Colors.black),
+  );
 
   Widget _fullScreen(Rect rect) => Positioned.fromRect(
     rect: rect,

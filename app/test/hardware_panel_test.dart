@@ -1,5 +1,7 @@
 // Copyright (C) 2026 Safian Szabolcs
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
@@ -32,8 +34,14 @@ class _Device implements MpcLanDevice {
 }
 
 void main() {
-  Future<_Device> pump(WidgetTester tester, {required bool on, required Size size}) async {
-    final device = _Device(on: on);
+  Future<_Device> pump(
+    WidgetTester tester, {
+    required bool on,
+    required Size size,
+    String model = 'MPC Key 61',
+    Stream<XlScreen> Function()? frames,
+  }) async {
+    final device = _Device(on: on, model: model);
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -42,7 +50,7 @@ void main() {
         theme: studioTheme(Brightness.dark),
         home: XlRemoteView(
           endpoint: 'mpc',
-          frames: () => const Stream<XlScreen>.empty(),
+          frames: frames ?? () => const Stream<XlScreen>.empty(),
           hardware: (screen, {required onFullScreen, required onClose, required onActive}) =>
               HardwarePanel(
                 device: device,
@@ -82,6 +90,40 @@ void main() {
     await drain(tester);
     expect(device.sent, [buttonDown(0x7C), buttonUp(0x7C)]);
     expect(find.text('Turn hardware controls off'), findsOneWidget);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('desktop: the live picture fills the display of the XL photo', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    // Left open: a stream that ends is a lost capture.
+    final screens = StreamController<XlScreen>();
+    await pump(
+      tester,
+      on: true,
+      size: const Size(1280, 800),
+      model: 'MPC XL',
+      frames: () => screens.stream,
+    );
+    screens.add(XlScreen(Uint8List(XlScreen.width * XlScreen.height * 4)));
+    await tester.pump();
+    // The picture is decoded outside the test's clock.
+    for (var i = 0; i < 5; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    final photo = tester.getRect(
+      find.byWidgetPredicate((w) => w is Image && w.image is AssetImage),
+    );
+    final k = photo.width / 654;
+    final live = tester.getRect(
+      find.byWidgetPredicate((w) => w is RawImage && w.image?.width == XlScreen.width),
+    );
+    expect(live.left, closeTo(photo.left + 197 * k, 1));
+    expect(live.right, closeTo(photo.left + 456.5 * k, 1));
+    expect(live.top, closeTo(photo.top + 20 * k, 1));
+    expect(live.bottom, closeTo(photo.top + 182.5 * k, 1));
+    await tester.pumpWidget(const SizedBox());
     debugDefaultTargetPlatformOverride = null;
   });
 

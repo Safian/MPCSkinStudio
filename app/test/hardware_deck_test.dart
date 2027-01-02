@@ -30,6 +30,19 @@ void main() {
     }
   });
 
+  Future<void> shoot(WidgetTester tester, String name) async {
+    final folder = _shots;
+    if (folder == null) return;
+    await tester.runAsync(() async {
+      final boundary = tester.renderObject<RenderRepaintBoundary>(
+        find.byType(RepaintBoundary).first,
+      );
+      final image = await boundary.toImage(pixelRatio: 2);
+      final data = await image.toByteData(format: ui.ImageByteFormat.png);
+      File('$folder/$name.png').writeAsBytesSync(data!.buffer.asUint8List());
+    });
+  }
+
   Future<(HardwareControls, List<List<int>>)> pump(
     WidgetTester tester,
     String name,
@@ -80,17 +93,7 @@ void main() {
       );
     }
     await tester.pumpAndSettle();
-    final folder = _shots;
-    if (folder != null) {
-      await tester.runAsync(() async {
-        final boundary = tester.renderObject<RenderRepaintBoundary>(
-          find.byType(RepaintBoundary).first,
-        );
-        final image = await boundary.toImage(pixelRatio: 2);
-        final data = await image.toByteData(format: ui.ImageByteFormat.png);
-        File('$folder/$name.png').writeAsBytesSync(data!.buffer.asUint8List());
-      });
-    }
+    await shoot(tester, name);
     return (controls, sent);
   }
 
@@ -158,6 +161,7 @@ void main() {
     await tester.tap(find.byTooltip('Show the screen in the MPC'));
     await tester.pumpAndSettle();
     expect(tester.getRect(find.byKey(const Key('screen'))).width, lessThan(large.width));
+    await shoot(tester, 'mac-key61-a');
     await tester.tap(find.text('Large screen'));
     await tester.pumpAndSettle();
     expect(find.byTooltip('Show the screen in the MPC'), findsOneWidget);
