@@ -39,10 +39,14 @@ class XlRemoteView extends StatefulWidget {
     this.connection = 'SSH',
     this.headerActions = const [],
     this.hardware,
+    this.notice,
   });
 
   /// The MPC's buttons, pads and knobs, shown beside the picture or below it.
   final Widget? hardware;
+
+  /// A line about this view, above the picture.
+  final Widget? notice;
 
   /// The MPC's name in the header, and how its picture arrives.
   final String? deviceName;
@@ -68,7 +72,12 @@ class _XlRemoteViewState extends State<XlRemoteView> {
   late final AppLifecycleListener _lifecycle;
   StreamSubscription<XlScreen>? _capture;
   ui.Image? _image;
-  Timer? _frameExpiry, _markerTimer, _resumeFramesTimer, _dragDebounceTimer, _recElapsedTimer, _retryTimer;
+  Timer? _frameExpiry,
+      _markerTimer,
+      _resumeFramesTimer,
+      _dragDebounceTimer,
+      _recElapsedTimer,
+      _retryTimer;
   int _generation = 0;
   int? _lastPixelHash;
   Object? _captureError, _touchError;
@@ -681,7 +690,8 @@ class _XlRemoteViewState extends State<XlRemoteView> {
           children: [
             PageHeader(
               title: 'Screen',
-              chip: name == null ? state : '$state · $name',
+              // A phone has room for the title only; the device picker names the MPC.
+              chip: size.width < 720 ? null : (name == null ? state : '$state · $name'),
               chipColor: _image != null
                   ? tokens.success
                   : (_captureError != null ? tokens.danger : null),
@@ -691,6 +701,7 @@ class _XlRemoteViewState extends State<XlRemoteView> {
                 ...widget.headerActions,
               ],
             ),
+            ?widget.notice,
             Expanded(child: _buildStage(tokens, narrow: narrow)),
             if (narrow && !isDesktop)
               Padding(

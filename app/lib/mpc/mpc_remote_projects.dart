@@ -93,7 +93,15 @@ Widget buildMpcRemoteControlPage(
     pluginTap: session.device.remoteTap,
     pluginDrag: session.device.remoteDrag,
     hardware: HardwarePanel(key: ValueKey(session.address.endpoint), device: session.device),
-    fallback: (back) => XlRemoteView(
+    switchOn: () async {
+      await session.device.runShell(
+        remoteScreenEnableCommand,
+        limit: 4096,
+        operationTimeout: const Duration(seconds: 60),
+      );
+    },
+    fallback: (back, notice) => XlRemoteView(
+      notice: notice,
       endpoint: session.device.peer,
       frames: session.device.watchXlScreen,
       onTap: session.device.remoteTap,

@@ -40,7 +40,11 @@ class RemoteScreenPage extends StatefulWidget {
     this.pluginDrag,
     this.fallback,
     this.hardware,
+    this.switchOn,
   });
+
+  /// Switches Remote Screen on at the MPC, which restarts the MPC app.
+  final Future<void> Function()? switchOn;
 
   /// The MPC's buttons, pads and knobs.
   final Widget? hardware;
@@ -49,7 +53,7 @@ class RemoteScreenPage extends StatefulWidget {
   final String? deviceName;
   final List<Widget> headerActions;
   final Future<RemoteScreenSettings> Function()? settings;
-  final Widget Function(XlViewAction back)? fallback;
+  final Widget Function(XlViewAction back, Widget? notice)? fallback;
 
   /// The plugin graphics, which the MPC leaves out of its screen sharing.
   final Stream<RemoteOverlay?> Function()? overlay;
@@ -71,6 +75,8 @@ class _RemoteScreenPageState extends State<RemoteScreenPage> {
   var _fromMpc = false;
   var _useFallback = false;
   var _pluginShown = false;
+  var _switchingOn = false;
+  Object? _switchError;
 
   String get _key => 'studio.mpc-remote-screen.${widget.host.toLowerCase()}';
 
@@ -102,6 +108,8 @@ class _RemoteScreenPageState extends State<RemoteScreenPage> {
             setState(() {
               _loading = false;
               _switchedOff = true;
+              // The SSH picture right away, where there is one.
+              _useFallback = widget.fallback != null;
             });
           }
           return;
@@ -163,6 +171,62 @@ class _RemoteScreenPageState extends State<RemoteScreenPage> {
     await shared();
   }
 
+  Future<void> _switchOn() async {
+    final agreed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Switch Remote Screen on?'),
+        content: const Text(
+          'The MPC app restarts and an unsaved project is lost. Save your project on the MPC first.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Restart')),
+        ],
+      ),
+    );
+    if (agreed != true || !mounted) return;
+    setState(() {
+      _switchingOn = true;
+      _switchError = null;
+    });
+    try {
+      await widget.switchOn!();
+      if (!mounted) return;
+      setState(() => _useFallback = false);
+      await _load();
+    } catch (error) {
+      StudioLog.error('remote', 'Remote Screen could not be switched on', error: error);
+      if (mounted) setState(() => _switchError = error);
+    } finally {
+      if (mounted) setState(() => _switchingOn = false);
+    }
+  }
+
+  /// Said over the SSH picture while Remote Screen is off.
+  Widget _offNotice(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+    child: Wrap(
+      spacing: 12,
+      runSpacing: 4,
+      alignment: WrapAlignment.center,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Text(
+          _switchError != null
+              ? 'Remote Screen could not be switched on: $_switchError'
+              : 'Remote Screen is off on this MPC, so this slower picture comes over SSH.',
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+        if (widget.switchOn != null)
+          TextButton(
+            onPressed: _switchingOn ? null : () => unawaited(_switchOn()),
+            child: Text(_switchingOn ? 'Restarting the MPC app…' : 'Switch it on'),
+          ),
+      ],
+    ),
+  );
+
   void _newPassword() {
     unawaited(mpcSecureStorage.delete(key: _key).catchError((Object _) {}));
     _password.clear();
@@ -182,6 +246,7 @@ class _RemoteScreenPageState extends State<RemoteScreenPage> {
             unawaited(_load());
           },
         ),
+        _switchedOff ? _offNotice(context) : null,
       );
     }
     final other = fallback == null
@@ -254,7 +319,8 @@ class _RemoteScreenPageState extends State<RemoteScreenPage> {
         children: [
           PageHeader(
             title: 'Screen',
-            chip: widget.deviceName,
+            // A phone has room for the title only; the device picker names the MPC.
+            chip: MediaQuery.sizeOf(context).width < 720 ? null : widget.deviceName,
             actions: [
               if (Navigator.of(context).canPop()) const BackButton(),
               ...widget.headerActions,

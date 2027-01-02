@@ -14,6 +14,21 @@ for f in /media/az01-internal/Settings/MPC/MPC.settings /data/Settings/MPC/MPC.s
 done
 ''';
 
+/// Switches Remote Screen on in the MPC's settings. The MPC app writes its settings when it
+/// closes, so it is stopped for the change and started again; an unsaved project is lost.
+const remoteScreenEnableCommand = r'''
+set -e
+for f in /media/az01-internal/Settings/MPC/MPC.settings /data/Settings/MPC/MPC.settings; do
+    [ -w "$f" ] && break
+done
+grep -q 'name="Enhancements.RemoteScreen"' "$f" || { echo 'No Remote Screen setting.' >&2; exit 1; }
+trap 'systemctl start acvs' EXIT
+systemctl stop acvs
+cp "$f" "$f.bak-tuiskindeck"
+sed -i -e 's|\(name="Enhancements\.Enabled" val="\)0"|\11"|' \
+    -e 's|\(name="Enhancements\.RemoteScreen" val="\)0"|\11"|' "$f"
+''';
+
 /// [known] is false when the MPC has no such setting, for example before MPC OS 3.10.1.
 typedef RemoteScreenSettings = ({bool known, bool on, String password});
 
