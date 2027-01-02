@@ -9,13 +9,20 @@ imports and pictures, and `colors.json` when the plugin reads a theme.
    - `colors`: a skin colour replaced everywhere.
    - `inks`: a colour replaced inside the components matching a name pattern.
    - `theme`: `colors.json` tokens, which colour what the plugin draws.
-   - `pictures`: the first matching rule wins: `keep`, `tint`, `material`, `window` or `knob`. Size,
-     transparency and baked detail are kept; `knob` redraws rotating strips.
+   - `pictures`: the first matching rule wins: `keep`, `tint`, `material`, `window`, `knob` or `key`. Size is
+     kept, and so is baked detail; `knob` redraws rotating strips and `key` puts a key body under a label.
+   - `backdrops`: windows, plates, names and screws painted into a page's background picture, for what the skin
+     lacks compared with the example.
+   - `fixes`: for each requested fault, whether it was fixed and what was changed for it.
 3. **Repaint** (`lib/scene/restyle_renderer.dart`). Pictures the plugin reads to find a page (marker, sentinel,
    instance) are never changed. Package hashes in `manifest.json` are renewed.
-4. **Checks**: only colours, pictures and hashes differ; nothing visible before is invisible now; no opaque text
-   sits on a ground of about its own brightness; the given theme colour pairs keep a contrast of 3. Findings go
-   back to the model.
+4. **Checks**, whose findings go back to the model:
+   - only colours, pictures, backdrops and hashes differ;
+   - nothing visible before is invisible now, and no shape that had edges is flat;
+   - no opaque text sits on a ground of about its own brightness, no backdrop text runs into a control;
+   - the given theme colour pairs keep a contrast of 3;
+   - the first page has about the balance of dark and light of the example picture;
+   - every requested fault is answered, and what it says it changed did change; no rule matches nothing.
 
 Limits: the model's page pictures show the skin alone, in the selector state that reveals the most. What the
 plugin draws is missing there, so such faults have to be described in the request, and the result still needs a

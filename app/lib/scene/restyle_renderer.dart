@@ -4,13 +4,19 @@
 // Repaints the pictures of a skin by the rules of a restyle spec and draws its pages for the model to look at.
 // A repaint keeps size, transparency and the baked detail of a picture; only the knob action redraws shapes.
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:crypto/crypto.dart';
+
+import '../core/lossless_json.dart';
 import '../core/scene/restyle.dart';
+import '../core/scene/scene.dart';
 import 'scene_elements.dart';
 import 'scene_pixels.dart';
+import 'scene_renderer.dart' show sceneRaster;
 
 /// Materials a picture rule may name.
 const restyleMaterials = [
@@ -111,6 +117,7 @@ Future<Uint8List> _repaintOne(String name, Uint8List png, PictureRule rule, int 
     return encodePng(width, height * frames, rows);
   }
   final pixels = await restylePixels(png);
+  if (rule.action == 'key') return _key(pixels, rule, frames);
   final data = pixels.data;
   switch (rule.action) {
     case 'tint':
@@ -151,8 +158,121 @@ Future<Uint8List> _repaintOne(String name, Uint8List png, PictureRule rule, int 
   return encodePng(pixels.width, pixels.height, [data]);
 }
 
-/// The picture rules of [spec] applied to [files].
-Future<SkinFiles> repaintSkin(SkinFiles files, RestyleSpec spec) async {
+/// A key body under what the picture shows, which is taken to be its label.
+Future<Uint8List> _key(Pixels label, PictureRule rule, int frames) async {
+  final (r, g, b) = _rgb(rule.from ?? '#e8e2d2');
+  final ink = rule.to == null ? null : _rgb(rule.to!);
+  final width = label.width, height = label.height ~/ frames;
+  final recorder = ui.PictureRecorder();
+  final canvas = ui.Canvas(recorder);
+  for (var frame = 0; frame < frames; frame++) {
+    final face = ui.Rect.fromLTWH(3, frame * height + 2, width - 6, height - 6);
+    final shape = ui.RRect.fromRectAndRadius(face, const ui.Radius.circular(5));
+    sceneShadow(canvas, face, 5, offset: const ui.Offset(0, 3), blur: 3);
+    canvas.drawRRect(
+      shape,
+      ui.Paint()
+        ..shader = ui.Gradient.linear(face.topCenter, face.bottomCenter, [
+          ui.Color.lerp(ui.Color.fromARGB(255, r, g, b), const ui.Color(0xffffffff), .18)!,
+          ui.Color.lerp(ui.Color.fromARGB(255, r, g, b), const ui.Color(0xff000000), .14)!,
+        ]),
+    );
+  }
+  final picture = recorder.endRecording();
+  final image = await picture.toImage(width, label.height);
+  picture.dispose();
+  final body = Pixels(width, label.height, Uint8List.fromList(await rgbaOf(image)));
+  image.dispose();
+  if (ink != null) {
+    for (var i = 0; i < label.data.length; i += 4) {
+      label.data[i] = ink.$1;
+      label.data[i + 1] = ink.$2;
+      label.data[i + 2] = ink.$3;
+    }
+  }
+  composite(body, label, 0, 0, width, label.height);
+  return encodePng(width, label.height, [body.data]);
+}
+
+/// The scene the decoration of a backdrop is drawn from.
+Scene _backdropScene(Backdrop backdrop, String schema) => Scene.parse(
+  jsonEncode({
+    'format': 'tuiskindeck-scene',
+    'version': 1,
+    'name': 'backdrop',
+    'canvas': {'width': 1280, 'height': 628, 'background': '#000000'},
+    'palette': {'ink': '#2a2722', 'inkDim': '#5a554a', 'accent': '#5a554a'},
+    'styles': <String, Object?>{},
+    'parameters': <Object?>[],
+    'pages': [
+      {'name': 'page', 'elements': backdrop.elements},
+    ],
+  }),
+  schema,
+);
+
+Future<Uint8List> _decorate(Backdrop backdrop, String schema, Uint8List? under) async {
+  final scene = _backdropScene(backdrop, schema);
+  final base = under == null ? null : await _decode(under);
+  final image = await sceneRaster(1280, 628, (canvas) async {
+    if (base != null) {
+      canvas.drawImageRect(
+        base,
+        ui.Rect.fromLTWH(0, 0, base.width.toDouble(), base.height.toDouble()),
+        const ui.Rect.fromLTWH(0, 0, 1280, 628),
+        ui.Paint(),
+      );
+    }
+    for (final element in scene.pages.single.elements) {
+      await drawDecoration(canvas, scene, element);
+    }
+  });
+  base?.dispose();
+  final rows = await rgbaOf(image);
+  image.dispose();
+  return encodePng(1280, 628, [rows]);
+}
+
+/// Gives every page with a matching backdrop a background picture with the decoration in it.
+Future<SkinFiles> _backdrops(SkinFiles files, RestyleSpec spec, String schema) async {
+  if (spec.backdrops.isEmpty) return files;
+  final folder = skinFolder(files), out = {...files};
+  final tree = parseLossless(utf8.decode(files['${folder}TUI.json']!));
+  final painted = <String, String>{};
+  var changed = false;
+  for (final tab in get(get(tree, 'pageData'), 'tabs') as List) {
+    final page = get(tab, 'tabName') as String;
+    final backdrop = spec.backdrops.where((b) => b.matches(page)).firstOrNull;
+    final definition = get(tab, 'componentDefinition');
+    if (backdrop == null || !has(definition, 'backgroundData')) continue;
+    final background = get(definition, 'backgroundData');
+    final states = [
+      for (final s in const ['focussed', 'unfocussed'])
+        if (has(background, s)) get(background, s) as Obj,
+    ];
+    final current = states.isEmpty || !has(states.last, 'image')
+        ? ''
+        : '${get(states.last, 'image')}';
+    if (states.isEmpty) continue;
+    final key = '${spec.backdrops.indexOf(backdrop)} $current';
+    var name = painted[key];
+    if (name == null) {
+      final png = await _decorate(backdrop, schema, files['$folder$current']);
+      name = '$backdropPrefix${sha256.convert(png).toString().substring(0, 12)}.png';
+      painted[key] = name;
+      out['$folder$name'] = png;
+    }
+    for (final state in states) {
+      if (has(state, 'image')) replace(state, 'image', name);
+    }
+    changed = true;
+  }
+  if (changed) out['${folder}TUI.json'] = Uint8List.fromList(dumpsBytes(tree));
+  return out;
+}
+
+/// The picture rules and backdrops of [spec] applied to [files]. [schema] is scene.schema.json.
+Future<SkinFiles> repaintSkin(SkinFiles files, RestyleSpec spec, String schema) async {
   final frames = <String, int>{
     for (final e in SkinInventory.read(files).elements)
       if (e.picture != null && e.frames > 1) e.picture!: e.frames,
@@ -162,7 +282,7 @@ Future<SkinFiles> repaintSkin(SkinFiles files, RestyleSpec spec) async {
     final rule = spec.ruleFor(name);
     if (rule != null) out[path] = await _repaintOne(name, files[path]!, rule, frames[name] ?? 1);
   }
-  return out;
+  return _backdrops(out, spec, schema);
 }
 
 /// Up to [limit] pages as the skin alone shows them. Texts filled at run time appear as `<name>`, `<value>`,

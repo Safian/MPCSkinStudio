@@ -68,7 +68,8 @@ void main() {
       final agent = RestyleAgent(
         model: (messages, _) => _ask(messages, log, command),
         decode: restylePixels,
-        repaint: repaintSkin,
+        repaint: (files, spec) =>
+            repaintSkin(files, spec, File('assets/scene/scene.schema.json').readAsStringSync()),
         render: restylePages,
         imageMessage: (text, png) {
           final name = 'picture-${pictures++}.png';

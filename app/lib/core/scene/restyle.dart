@@ -296,8 +296,18 @@ class SkinInventory {
         (rows.toList()..sort((a, b) => (b['uses']! as int) - (a['uses']! as int)))
             .take(count)
             .toList();
+    // Where the controls and texts of the first pages are, to place decoration around them.
+    final layout = {
+      for (final page in pages.take(6))
+        page: {
+          for (final e in elements)
+            if (e.page == page && e.shown && !e.background && (e.picture != null || e.ink != null))
+              '${e.kind} ${e.x},${e.y},${e.width},${e.height}',
+        }.toList(),
+    };
     return {
       'pages': pages,
+      'layout': layout,
       'textColours': top([
         for (final e in inks.entries) {'colour': e.key, 'uses': e.value},
       ], 40),
@@ -330,13 +340,40 @@ class PictureRule {
   final String pattern;
 
   /// `keep`, `tint` (dark to [from], light to [to]), `material` (fill with [material]), `window` (dark glass
-  /// [from]) or `knob` (redraw a rotating film strip as [look] with the arc colour [to]).
+  /// [from]), `knob` (redraw a rotating film strip as [look] with the arc colour [to]) or `key` (put a key
+  /// body of colour [from] under a label, the label in [to]).
   final String action;
   final String? material, from, to, look;
 
   bool matches(String name) => _glob(pattern).hasMatch(name);
 
-  static const actions = {'keep', 'tint', 'material', 'window', 'knob'};
+  static const actions = {'keep', 'tint', 'material', 'window', 'knob', 'key'};
+}
+
+/// Fixed decoration (windows, plates, names, screws) painted behind the controls of the pages matching
+/// [pages]. [elements] are scene elements.
+class Backdrop {
+  Backdrop(this.pages, this.elements);
+
+  final String pages;
+  final List<Map<String, Object?>> elements;
+
+  bool matches(String page) => _glob(pages).hasMatch(page);
+
+  static const kinds = {'plate', 'display', 'grille', 'screw', 'text', 'section'};
+}
+
+/// What the model says it did about one requested fault.
+class Fix {
+  Fix(this.fault, this.done, this.how, this.changed);
+
+  /// Number of the fault, from 1.
+  final int fault;
+  final bool done;
+  final String how;
+
+  /// Names or patterns of what was changed: pictures, components, theme tokens, colours or pages.
+  final List<String> changed;
 }
 
 class RestyleSpec {
@@ -344,6 +381,10 @@ class RestyleSpec {
 
   /// Applied before [colors].
   final List<InkRule> inks;
+
+  /// The first matching one is painted on a page.
+  List<Backdrop> backdrops = const [];
+  List<Fix> fixes = const [];
 
   final String note;
 
@@ -406,13 +447,36 @@ class RestyleSpec {
       }
       inks.add(InkRule(r['component'] as String, from.toLowerCase(), to.toLowerCase()));
     }
-    return RestyleSpec(
+    final backdrops = <Backdrop>[];
+    for (final raw in (json['backdrops'] as List? ?? const [])) {
+      final r = raw as Map;
+      final elements = [
+        for (final e in (r['elements'] as List? ?? const [])) (e as Map).cast<String, Object?>(),
+      ];
+      if (r['pages'] is! String || elements.any((e) => !Backdrop.kinds.contains(e['kind']))) {
+        throw CoreError(
+          'A backdrop needs a page pattern and elements of ${Backdrop.kinds.join(', ')}',
+        );
+      }
+      backdrops.add(Backdrop(r['pages'] as String, elements));
+    }
+    final fixes = [
+      for (final raw in (json['fixes'] as List? ?? const []))
+        if (raw is Map && raw['fault'] is int)
+          Fix(raw['fault'] as int, raw['done'] == true, '${raw['how'] ?? ''}', [
+            for (final c in (raw['changed'] as List? ?? const [])) '$c',
+          ]),
+    ];
+    final spec = RestyleSpec(
       '${json['note'] ?? ''}',
       colours('colors', keys: true),
       colours('theme'),
       rules,
       inks,
     );
+    return spec
+      ..backdrops = backdrops
+      ..fixes = fixes;
   }
 
   PictureRule? ruleFor(String name) {
@@ -498,6 +562,11 @@ SkinFiles rehash(SkinFiles before, SkinFiles after) {
   final hashes = get(tree, 'files') as Obj;
   var changed = false;
   for (final e in after.entries) {
+    if (!before.containsKey(e.key)) {
+      put(hashes, e.key, sha256.convert(e.value).toString());
+      changed = true;
+      continue;
+    }
     if (!has(hashes, e.key) || identical(e.value, before[e.key])) continue;
     replace(hashes, e.key, sha256.convert(e.value).toString());
     changed = true;
@@ -505,8 +574,17 @@ SkinFiles rehash(SkinFiles before, SkinFiles after) {
   return changed ? {...after, 'manifest.json': Uint8List.fromList(dumpsBytes(tree))} : after;
 }
 
+/// The name prefix of the background pictures a restyle adds.
+const backdropPrefix = 'backdrop_';
+
+bool _isBackdrop(Object? key, Object? value) =>
+    key == 'image' && value is String && (value.isEmpty || value.startsWith(backdropPrefix));
+
 Object? _shape(Object? node) => node is Map
-    ? {for (final e in node.entries) e.key: _isColourKey('${e.key}') ? '' : _shape(e.value)}
+    ? {
+        for (final e in node.entries)
+          e.key: _isColourKey('${e.key}') || _isBackdrop(e.key, e.value) ? '' : _shape(e.value),
+      }
     : node is List
     ? [for (final item in node) _shape(item)]
     : node;
@@ -517,7 +595,8 @@ List<String> structureChanges(SkinFiles before, SkinFiles after) {
     for (final name in before.keys)
       if (!after.containsKey(name)) '$name is gone',
     for (final name in after.keys)
-      if (!before.containsKey(name)) '$name is new',
+      if (!before.containsKey(name) && !name.split('/').last.startsWith(backdropPrefix))
+        '$name is new',
   ];
   for (final name in before.keys) {
     final next = after[name];
@@ -529,6 +608,108 @@ List<String> structureChanges(SkinFiles before, SkinFiles after) {
     }
   }
   return findings;
+}
+
+Map<String, Object?> _tokens(SkinFiles files) {
+  final path = _colorsPath(files);
+  return path == null ? const {} : _json(files, path)['colors'] as Map<String, Object?>;
+}
+
+/// Names of what differs between two versions of a skin.
+Set<String> changedThings(SkinFiles before, SkinFiles after, RestyleSpec spec) {
+  final changed = <String>{
+    for (final (name, path) in skinPictures(after))
+      if (!identical(before[path], after[path])) name,
+  };
+  final old = SkinInventory.read(before), next = SkinInventory.read(after);
+  if (old.elements.length == next.elements.length) {
+    for (var i = 0; i < old.elements.length; i++) {
+      final a = old.elements[i], b = next.elements[i];
+      if (a.ink != b.ink) changed.addAll([b.component, '#${a.ink?.substring(2)}']);
+      if (a.fill != b.fill) changed.addAll([b.page, '#${a.fill?.substring(2)}']);
+      if (a.picture != b.picture) changed.add(b.page);
+    }
+  }
+  final was = _tokens(before);
+  for (final e in _tokens(after).entries) {
+    if (was[e.key] != e.value) changed.add(e.key);
+  }
+  return changed;
+}
+
+/// A requested fault that has no fix behind it, and rules that changed nothing.
+List<String> requestFindings(
+  List<String> faults,
+  RestyleSpec spec,
+  SkinFiles before,
+  SkinFiles after,
+) {
+  final changed = changedThings(before, after, spec);
+  bool touched(String pattern) {
+    final glob = _glob(pattern.toLowerCase());
+    return changed.any((name) => glob.hasMatch(name.toLowerCase()));
+  }
+
+  final findings = <String>[
+    for (var n = 1; n <= faults.length; n++)
+      ...() {
+        final fix = spec.fixes.where((f) => f.fault == n).firstOrNull;
+        if (fix == null) return ['fault $n has no answer in "fixes": ${faults[n - 1]}'];
+        if (!fix.done) return ['fault $n is not fixed (${fix.how}): ${faults[n - 1]}'];
+        final missing = fix.changed.where((c) => !touched(c)).toList();
+        if (fix.changed.isEmpty || missing.isNotEmpty) {
+          return [
+            'fault $n is reported fixed, but nothing changed in '
+                '${missing.isEmpty ? 'anything' : missing.join(', ')}: ${faults[n - 1]}',
+          ];
+        }
+        return const <String>[];
+      }(),
+  ];
+  final names = [for (final (name, _) in skinPictures(before)) name];
+  for (final rule in spec.pictures) {
+    if (rule.action != 'keep' && !names.any(rule.matches)) {
+      findings.add('the picture rule "${rule.pattern}" matches no picture');
+    }
+  }
+  final inventory = SkinInventory.read(before);
+  for (final rule in spec.inks) {
+    if (!inventory.elements.any(
+      (e) =>
+          rule.matches(e.component) && e.ink?.substring(2).toLowerCase() == rule.from.substring(1),
+    )) {
+      findings.add('the ink rule "${rule.component}" finds no ${rule.from} text');
+    }
+  }
+  return findings;
+}
+
+/// Backdrop texts that run into a control or a text of the skin.
+List<String> coveredFindings(SkinInventory inventory, RestyleSpec spec) {
+  final findings = <String>{};
+  for (final page in inventory.pages) {
+    final backdrop = spec.backdrops.where((b) => b.matches(page)).firstOrNull;
+    for (final text in backdrop?.elements ?? const <Map<String, Object?>>[]) {
+      if (text['kind'] != 'text') continue;
+      final center = text['center'] as List, size = text['size'] as num;
+      final width = '${text['text']}'.length * size * .62, height = size * 1.2;
+      final left = (center[0] as num) - width / 2, top = (center[1] as num) - height / 2;
+      for (final e in inventory.elements) {
+        if (e.page == page &&
+            e.shown &&
+            !e.background &&
+            (e.ink != null || e.frames > 1) &&
+            left < e.x + e.width &&
+            left + width > e.x &&
+            top < e.y + e.height &&
+            top + height > e.y) {
+          findings.add('the backdrop text "${text['text']}" runs into ${e.where}');
+          break;
+        }
+      }
+    }
+  }
+  return findings.toList();
 }
 
 /// A text the plugin draws in a theme colour on a ground of another.
@@ -570,6 +751,126 @@ List<String> themeFindings(SkinFiles files, List<ThemePair> pairs, {double minim
 }
 
 Pixels _blank() => Pixels(1280, 628);
+
+const _cell = 32;
+
+/// A page as its fills and pictures paint it, without texts.
+Pixels _shapes(SkinInventory inventory, String page, Map<String, Pixels> pictures) {
+  final target = _blank();
+  for (final e in inventory.elements) {
+    if (e.page != page || !e.shown) continue;
+    final fill = e.fill;
+    if (e.background && fill != null) _fill(target, fill, e.x, e.y, e.width, e.height);
+    final picture = e.picture == null ? null : pictures[e.picture];
+    if (picture != null) {
+      composite(target, picture, e.x, e.y, e.width, e.height, frames: e.frames);
+    }
+  }
+  return target;
+}
+
+/// How many pixels of each cell lie on an edge stronger than [step].
+List<int> _edges(Pixels page, double step) {
+  final across = (page.width / _cell).ceil();
+  final counts = List.filled(across * (page.height / _cell).ceil(), 0);
+  final luma = Float32List(page.width * page.height);
+  for (var i = 0; i < luma.length; i++) {
+    final t = i * 4;
+    luma[i] = _grey(page.data[t], page.data[t + 1], page.data[t + 2]) * page.data[t + 3] / 255;
+  }
+  for (var y = 0; y < page.height - 1; y++) {
+    for (var x = 0; x < page.width - 1; x++) {
+      final i = y * page.width + x;
+      if ((luma[i] - luma[i + 1]).abs() > step || (luma[i] - luma[i + page.width]).abs() > step) {
+        counts[(y ~/ _cell) * across + x ~/ _cell]++;
+      }
+    }
+  }
+  return counts;
+}
+
+/// Shapes that were there and are flat now: a window, a button body, an engraved line or a baked name. Edges
+/// may turn from dark on light to light on dark; they may not disappear.
+List<String> lostDetail(
+  SkinInventory before,
+  Map<String, Pixels> was,
+  SkinInventory after,
+  Map<String, Pixels> now,
+) {
+  final across = (1280 / _cell).ceil();
+  final lost = <String, (int, String)>{};
+  for (final page in before.pages) {
+    final old = _edges(_shapes(before, page, was), 24);
+    final next = _edges(_shapes(after, page, now), 12);
+    for (var i = 0; i < old.length; i++) {
+      // A tenth of the cell was drawn and less than a third of that is left.
+      if (old[i] < _cell * _cell ~/ 20 || next[i] * 3 >= old[i]) continue;
+      final x = i % across * _cell + _cell ~/ 2, y = i ~/ across * _cell + _cell ~/ 2;
+      RestyleElement? top;
+      for (final e in after.elements) {
+        if (e.page == page &&
+            e.shown &&
+            (e.picture != null || e.fill != null) &&
+            x >= e.x &&
+            x < e.x + e.width &&
+            y >= e.y &&
+            y < e.y + e.height) {
+          top = e;
+        }
+      }
+      final name = top?.picture ?? '${top?.component} fill';
+      final entry = lost[name];
+      lost[name] = ((entry?.$1 ?? 0) + 1, entry?.$2 ?? '$page at $x,$y');
+    }
+  }
+  final sorted = lost.entries.toList()..sort((a, b) => b.value.$1 - a.value.$1);
+  return [
+    for (final e in sorted)
+      'shape lost: ${e.key} shows flat where there were edges (${e.value.$1} places, first ${e.value.$2})',
+  ];
+}
+
+/// Shares of near black, middle and near white pixels.
+List<double> _tones(Pixels picture) {
+  final tones = [0.0, 0.0, 0.0];
+  for (var i = 0; i < picture.data.length; i += 4) {
+    final luma = _grey(picture.data[i], picture.data[i + 1], picture.data[i + 2]);
+    tones[luma < 60
+        ? 0
+        : luma < 160
+        ? 1
+        : 2]++;
+  }
+  final total = picture.data.length / 4;
+  return [for (final t in tones) t / total];
+}
+
+/// A result whose first page has a wholly different balance of dark and light than the example picture.
+List<String> referenceFindings(
+  SkinInventory inventory,
+  Map<String, Pixels> pictures,
+  List<Pixels> references,
+) {
+  if (references.isEmpty || inventory.pages.isEmpty) return const [];
+  final page = _tones(_shapes(inventory, inventory.pages.first, pictures));
+  var best = 2.0;
+  late List<double> closest;
+  for (final reference in references) {
+    final tones = _tones(reference);
+    final distance = [for (var i = 0; i < 3; i++) (tones[i] - page[i]).abs()].reduce(math.max);
+    if (distance < best) {
+      best = distance;
+      closest = tones;
+    }
+  }
+  if (best <= .2) return const [];
+  String share(List<double> t) =>
+      '${(t[0] * 100).round()}% dark, ${(t[1] * 100).round()}% middle, ${(t[2] * 100).round()}% light';
+  return [
+    'far from the example picture: page ${inventory.pages.first} is ${share(page)}, the example is '
+        '${share(closest)}',
+  ];
+}
 
 /// Source-over of [source] stretched to the box; with [frames] only the middle frame of a strip.
 void composite(

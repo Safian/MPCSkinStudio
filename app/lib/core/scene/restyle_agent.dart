@@ -88,12 +88,26 @@ Return one JSON object and nothing else:
  "colors": {"#oldrrggbb": "#newrrggbb"},   // replaces that colour everywhere in the layout
  "inks": [{"component": "name*", "from": "#rrggbb", "to": "#rrggbb"}],  // that colour inside one component
  "theme": {"token": "#rrggbb"},            // colors.json tokens the plugin draws with at run time
- "pictures": [{"pattern": "name*.png", "action": "keep|tint|material|window|knob",
+ "backdrops": [{"pages": "Page name*", "elements": [element]}],  // painted behind the controls of those pages
+ "fixes": [{"fault": number, "done": boolean, "how": string, "changed": [string]}],  // one per fault
+ "pictures": [{"pattern": "name*.png", "action": "keep|tint|material|window|knob|key",
                "material": one of ${job.materials.join(', ')}, "from": "#rrggbb", "to": "#rrggbb",
                "look": "knurled-aluminium|black-skirt|arc-collar|white-pot"}]}
 Actions: tint maps the dark parts of a picture to "from" and the light parts to "to"; material fills the shape
 with a material (backgrounds); window makes a recessed dark window of colour "from" (value boxes, graph grounds);
-knob redraws a rotating film strip. The first matching rule wins; unmatched pictures are kept.
+knob redraws a rotating film strip; key puts a key body of colour "from" under a label and writes it in "to".
+The first matching rule wins; unmatched pictures are kept.
+A backdrop element is one of {"kind":"plate","id":string,"rect":[x,y,w,h],"material":name,"radius":n},
+{"kind":"display","id":string,"rect":[x,y,w,h],"radius":n} (a dark window), {"kind":"grille","id":string,
+"rect":[x,y,w,h]}, {"kind":"screw","id":string,"center":[x,y],"radius":n}, {"kind":"text","id":string,
+"center":[x,y],"text":string,"size":n,"color":"#rrggbb"}, {"kind":"section","id":string,"rect":[x,y,w,h],
+"text":string}. The first backdrop whose pattern matches a page is used; "*" matches every page. Use backdrops
+for what the skin lacks compared with the example: windows where the plugin draws, a name, panels, screws.
+Place them from "layout" so they frame the controls.
+In "fixes", "changed" lists the picture names or patterns, component names, theme tokens or pages you changed
+for that fault. Say done:false when you cannot fix it; never claim a change you did not make.
+In the page pictures "<value>" and "<name>" stand for run-time texts, and controls of different states can
+overlap: neither is a fault.
 The plugin also draws texts and curves itself, in its theme colours, over your pictures: when a fault says
 such a text is unreadable, change the picture under it or the token. Use "inks" when a colour is right in
 most places and wrong in a few. The skin must look like one physical device, and every text and control must stay readable.''';
@@ -102,6 +116,7 @@ most places and wrong in a few. The skin must look like one physical device, and
     final inventory = SkinInventory.read(original);
     final before = await _decodeAll(original);
     final was = visibility(inventory, before);
+    final references = [for (final png in job.references) await decode(png)];
     final colors = original.keys.where((n) => n.endsWith('colors.json')).firstOrNull;
     final tokens = colors == null
         ? const <String, Object?>{}
@@ -147,9 +162,14 @@ most places and wrong in a few. The skin must look like one physical device, and
         final spec = RestyleSpec.parse(_object(reply));
         final files = rehash(original, await repaint(recolour(original, spec), spec));
         final after = SkinInventory.read(files);
-        final now = visibility(after, await _decodeAll(files));
+        final pictures = await _decodeAll(files);
+        final now = visibility(after, pictures);
         findings
           ..addAll(faintTexts(after, now))
+          ..addAll(requestFindings(job.faults, spec, original, files))
+          ..addAll(coveredFindings(after, spec))
+          ..addAll(lostDetail(inventory, before, after, pictures))
+          ..addAll(referenceFindings(after, pictures, references))
           ..addAll(structureChanges(original, files))
           ..addAll(themeFindings(files, job.pairs))
           ..addAll(visibilityFindings(inventory, was, after, now));
@@ -175,6 +195,7 @@ most places and wrong in a few. The skin must look like one physical device, and
       }
       sent =
           'Judge the result like a strict art director and against the faults. '
+          '${job.references.isEmpty ? '' : 'Compare it with the reference picture and remove every clear difference. '}'
           '${findings.isEmpty ? '' : 'The checks found: ${findings.take(40).join('; ')}. '}'
           'Return the whole corrected spec, unchanged if it is good.';
       history.add({'role': 'user', 'content': sent});

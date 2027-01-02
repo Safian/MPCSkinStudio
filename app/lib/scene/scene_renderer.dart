@@ -15,7 +15,7 @@ import 'scene_pixels.dart';
 const _scale = sceneSupersampling;
 
 /// Draws [paint] in canvas pixels, supersampled, and returns an image of [width] by [height].
-Future<ui.Image> _raster(
+Future<ui.Image> sceneRaster(
   int width,
   int height,
   Future<void> Function(ui.Canvas canvas) paint,
@@ -43,7 +43,7 @@ Future<ui.Image> _raster(
 Future<Uint8List> _strip(int width, int height, int frames, FramePainter painter) async {
   final rows = <Uint8List>[];
   for (var frame = 0; frame < frames; frame++) {
-    final image = await _raster(width, height, (canvas) async {
+    final image = await sceneRaster(width, height, (canvas) async {
       canvas.clipRect(ui.Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble()));
       painter(canvas, frame);
     });
@@ -55,7 +55,7 @@ Future<Uint8List> _strip(int width, int height, int frames, FramePainter painter
 
 Future<Uint8List> _background(Scene scene, ScenePage page) async {
   final full = ui.Rect.fromLTWH(0, 0, scene.width.toDouble(), scene.height.toDouble());
-  final image = await _raster(scene.width, scene.height, (canvas) async {
+  final image = await sceneRaster(scene.width, scene.height, (canvas) async {
     canvas.clipRect(full);
     canvas.drawRect(full, ui.Paint()..color = ui.Color(scene.background));
     for (final element in page.elements) {
