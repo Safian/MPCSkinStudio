@@ -87,6 +87,10 @@ Future<AiProvider?> sceneDesigner(AiBudget budget) async {
   budget.restoreLimits(profile);
   final keys = profile['cloudKeys'] is Map ? profile['cloudKeys'] as Map : const {};
   final preferred = CloudAi.fromName(profile['agentDefault']);
+  // An installed agent CLI needs no key.
+  if (preferred?.cli != null) {
+    return StudioRole.designer.route(preferred!.text('', budget: budget));
+  }
   for (final service in [
     if (preferred != null) preferred,
     if (aiConnection.value != null) aiConnection.value!,
