@@ -36,6 +36,8 @@ class RemoteScreenPage extends StatefulWidget {
     this.headerActions = const [],
     this.settings,
     this.overlay,
+    this.pluginTap,
+    this.pluginDrag,
     this.fallback,
   });
 
@@ -48,6 +50,11 @@ class RemoteScreenPage extends StatefulWidget {
   /// The plugin graphics, which the MPC leaves out of its screen sharing.
   final Stream<RemoteOverlay?> Function()? overlay;
 
+  /// Touch as the MPC's touchscreen. Plugins read the touchscreen itself, which the screen
+  /// sharing's touch does not pass through, so these are used while plugin graphics show.
+  final Future<void> Function(int x, int y)? pluginTap;
+  final Future<void> Function(int x1, int y1, int x2, int y2)? pluginDrag;
+
   @override
   State<RemoteScreenPage> createState() => _RemoteScreenPageState();
 }
@@ -59,6 +66,7 @@ class _RemoteScreenPageState extends State<RemoteScreenPage> {
   var _switchedOff = false;
   var _fromMpc = false;
   var _useFallback = false;
+  var _pluginShown = false;
 
   String get _key => 'studio.mpc-remote-screen.${widget.host.toLowerCase()}';
 
@@ -139,6 +147,18 @@ class _RemoteScreenPageState extends State<RemoteScreenPage> {
     }
   }
 
+  /// [plugin] while a plugin draws on the screen, otherwise, or if that fails, [shared].
+  Future<void> _touch(Future<void> Function()? plugin, Future<void> Function() shared) async {
+    if (_pluginShown && plugin != null) {
+      try {
+        return await plugin();
+      } catch (error) {
+        StudioLog.warn('remote', 'Plugin touch failed: $error');
+      }
+    }
+    await shared();
+  }
+
   void _newPassword() {
     unawaited(mpcSecureStorage.delete(key: _key).catchError((Object _) {}));
     _password.clear();
@@ -194,10 +214,22 @@ class _RemoteScreenPageState extends State<RemoteScreenPage> {
       endpoint: '${widget.host}:$remoteScreenPort',
       frames: () {
         final overlay = widget.overlay;
-        return overlay == null ? _frames(client) : withOverlay(_frames(client), overlay);
+        _pluginShown = false;
+        return overlay == null
+            ? _frames(client)
+            : withOverlay(_frames(client), overlay, onShown: (shown) => _pluginShown = shown);
       },
-      onTap: client.tap,
-      onDrag: client.drag,
+      onTap: (x, y) {
+        final tap = widget.pluginTap;
+        return _touch(tap == null ? null : () => tap(x, y), () => client.tap(x, y));
+      },
+      onDrag: (x1, y1, x2, y2) {
+        final drag = widget.pluginDrag;
+        return _touch(
+          drag == null ? null : () => drag(x1, y1, x2, y2),
+          () => client.drag(x1, y1, x2, y2),
+        );
+      },
       deviceName: widget.deviceName,
       headerActions: widget.headerActions,
       connection: 'Remote Screen',

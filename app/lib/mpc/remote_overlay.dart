@@ -83,7 +83,11 @@ class RemoteOverlayReader {
 
 /// [screens] with the latest plugin plane on each, and a new picture when only the plane moved.
 /// Without the plane, for example with no grabbers on the MPC, the screens pass through.
-Stream<XlScreen> withOverlay(Stream<XlScreen> screens, Stream<RemoteOverlay?> Function() overlays) {
+Stream<XlScreen> withOverlay(
+  Stream<XlScreen> screens,
+  Stream<RemoteOverlay?> Function() overlays, {
+  void Function(bool shown)? onShown,
+}) {
   late final StreamController<XlScreen> out;
   StreamSubscription<XlScreen>? base;
   StreamSubscription<RemoteOverlay?>? top;
@@ -121,11 +125,13 @@ Stream<XlScreen> withOverlay(Stream<XlScreen> screens, Stream<RemoteOverlay?> Fu
       (next) {
         if (identical(next?.plane, overlay?.plane)) return;
         overlay = next;
+        onShown?.call(next != null);
         emit();
       },
       onError: (Object error) {
         StudioLog.warn('remote', 'Plugin graphics are unavailable: $error');
         overlay = null;
+        onShown?.call(false);
         emit();
       },
       onDone: () => retry = Timer(const Duration(seconds: 5), watch),
