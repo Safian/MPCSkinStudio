@@ -81,6 +81,7 @@ class _SceneEditorScreenState extends ConsumerState<SceneEditorScreen> {
   /// The right panel lists the parts of the screen instead of the properties.
   bool _showLayers = false;
   Map<String, double> _values = const {};
+  String? _playingId;
   Map<String, String> _texts = const {};
 
   ({String id, Offset offset, double scale})? _gesture;
@@ -450,7 +451,8 @@ class _SceneEditorScreenState extends ConsumerState<SceneEditorScreen> {
     _start = point;
     if (_mode == _Mode.play) {
       final e = _hit(point);
-      _selectedId = e != null && e.data['param'] != null && e.kind != 'key' ? e.id : null;
+      // The knob being turned is not a selection: nothing else may point at it.
+      _playingId = e != null && e.data['param'] != null && e.kind != 'key' ? e.id : null;
       return;
     }
     final selected = _element(_selectedId);
@@ -464,7 +466,7 @@ class _SceneEditorScreenState extends ConsumerState<SceneEditorScreen> {
   }
 
   void _dragUpdate(Offset point) {
-    final e = _element(_selectedId);
+    final e = _element(_mode == _Mode.play ? _playingId : _selectedId);
     if (e == null) return;
     if (_mode == _Mode.play) {
       final parameter = scene.parameters[e.data['param']]!;
