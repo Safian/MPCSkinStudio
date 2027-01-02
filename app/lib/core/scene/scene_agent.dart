@@ -15,7 +15,7 @@ typedef SceneModel = Future<String> Function(List<SceneJson> messages, int maxTo
 /// A user message carrying a picture, in the provider's own format.
 typedef SceneImageMessage = SceneJson Function(String text, Uint8List png);
 
-/// Room for one whole scene, small enough for three variants within the default session budget.
+/// Room for one whole scene.
 const sceneTokens = 9000;
 const _questionTokens = 2000;
 
