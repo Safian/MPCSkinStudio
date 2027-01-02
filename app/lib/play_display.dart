@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 
 import 'preview_state.dart';
+import 'signal_painter.dart';
 import 'studio_curves.dart';
 import 'tool_bridge.dart';
 
@@ -148,31 +149,21 @@ class _PlayDisplay extends CustomPainter {
       ..lineTo(r.right, y)
       ..lineTo(r.left, y)
       ..close();
-    if (osc) {
-      c.drawPath(area, Paint()..color = const Color(0x454e8460));
-      c.drawPath(
-        line,
-        _stroke(0x884adea2, 2)..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6),
-      );
-      c.drawPath(
-        line,
-        _stroke(0xffffffff, 1.3)
-          ..shader = const LinearGradient(
-            colors: [Color(0xffdcffed), Color(0xff98e9ac), Color(0xffffb732)],
-          ).createShader(r),
-      );
-    } else {
-      c.drawPath(
-        area,
-        Paint()
-          ..shader = const LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.center,
-            colors: [Color(0x405e886c), Color(0x005e886c)],
-          ).createShader(r),
-      );
-      c.drawPath(line, _stroke(0xff92edb1, 1.45));
-    }
+    paintSignalCurve(
+      c,
+      line,
+      r,
+      color: osc ? const Color(0xffffffff) : const Color(0xff92edb1),
+      shader: osc
+          ? const LinearGradient(
+              colors: [Color(0xffdcffed), Color(0xff98e9ac), Color(0xffffb732)],
+            ).createShader(r)
+          : null,
+      fill: area,
+      fillColor: osc ? const Color(0x454e8460) : null,
+      baseline: y,
+      width: 1.4,
+    );
   }
 
   void _envelope(Canvas c) {
@@ -236,24 +227,27 @@ class _PlayDisplay extends CustomPainter {
       caption('SUSTAIN', bandCenter, math.max(plot.top + 17, level - 16));
     }
     final paths = buildEnvPaths(plot, seg, stepsPerSegment: 96);
-    c.drawPath(
-      paths.fill,
-      Paint()
-        ..shader = const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0x40f2b58b), Color(0x00f2b58b)],
-        ).createShader(plot),
+    paintSignalCurve(
+      c,
+      paths.line,
+      plot,
+      color: const Color(0xffffb37e),
+      fill: paths.fill,
+      width: 1.5,
     );
-    c.drawPath(paths.line, _stroke(0xffffb37e, 1.5));
     for (final p in [
       plot.bottomLeft,
       Offset(peak, plot.top),
       Offset(start, level),
       if (release > 0) plot.bottomRight else Offset(off, level),
     ]) {
-      c.drawCircle(p, 6, Paint()..color = const Color(0xff100c09));
-      c.drawCircle(p, 6, _stroke(0xffffad74, 1.6));
+      paintSignalNode(
+        c,
+        p,
+        color: const Color(0xffffad74),
+        core: const Color(0xff100c09),
+        radius: 6,
+      );
     }
   }
 
